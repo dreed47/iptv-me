@@ -1,0 +1,27 @@
+services:
+  app:
+    build: .
+    container_name: ${CONTAINER_NAME:-iptv-me}
+    env_file:
+      - .env
+    ports:
+      - "${APP_PORT:-5110}:5110"
+    volumes:
+      - ./data:/app/data
+    deploy:
+      resources:
+        limits:
+          memory: ${MEMORY_LIMIT:-256m}
+          cpus: '${CPU_LIMIT:-0.5}'
+    restart: ${RESTART_POLICY:-unless-stopped}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5110/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"

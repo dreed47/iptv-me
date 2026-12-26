@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IPTV Me</title>
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#f4f6f8, #14181d); --card: light-dark(#fff, #1e242b);
+  --ink: light-dark(#1a2129, #e8ecf0); --soft: light-dark(#55616e, #a3afbb); --line: light-dark(#d5dbe1, #36404a);
+  --go: light-dark(#0b6b57, #5fd0b4); --on-go: light-dark(#fff, #0d1a17); --bad: light-dark(#a32c1c, #ff9c8a); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.5 system-ui, sans-serif; }
+main { max-width: 780px; margin: 0 auto; padding: 24px 16px 80px; }
+h1 { font-size: 28px; margin: 0 0 16px; }
+h2 { font-size: 21px; margin: 0 0 4px; }
+p { margin: 0 0 14px; color: var(--soft); }
+section, details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 18px; }
+summary { font-size: 21px; font-weight: 700; cursor: pointer; }
+details > p { margin-top: 10px; }
+label { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0; }
+input, select, button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 6px 12px; }
+input[type=number] { width: 96px; }
+input[type=search] { width: 100%; margin-bottom: 8px; }
+input[type=checkbox] { width: 24px; height: 24px; min-height: 0; accent-color: var(--go); flex: none; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+.teams { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.teams button { background: var(--go); color: var(--on-go); border-color: transparent; }
+.row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.row .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.row.off .name { color: var(--soft); }
+.row small { color: var(--soft); }
+.warn { color: var(--bad); }
+#source { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+#source input { flex: 1 1 260px; min-width: 0; }
+#sourceStatus { min-height: 1.5em; margin-bottom: 6px; }
+a { color: var(--go); }
+#note { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 8px; }
+@media (max-width: 560px) { .row { flex-wrap: wrap; } .row .name { flex-basis: 70%; } }
+</style>
+</head>
+<body>
+<main>
+<h1>IPTV Me</h1>
+
+<section>
+  <h2>Sources</h2>
+  <p>Channels come from IPTV Manager. Your provider’s addresses and logins stay there.</p>
+  <form id="source">
+    <input type="text" id="address" inputmode="url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="http://192.168.1.10:5102" aria-label="IPTV Manager address">
+    <button type="button" id="test">Test</button>
+    <button type="submit">Save</button>
+  </form>
+  <p id="sourceStatus" role="status"></p>
+  <a id="openManager" target="_blank" rel="noopener" hidden>Open IPTV Manager to change provider feeds</a>
+</section>
+
+<section>
+  <h2>Your NFL teams</h2>
+  <p>Their games go at the top of the Games screen. Select a team to remove it.</p>
+  <div class="teams" id="teams"></div>
+  <select id="addTeam" aria-label="Add a team"></select>
+</section>
+
+<section>
+  <h2>Normal picture mode</h2>
+  <p>Used for channels you haven’t set.</p>
+  <select id="default_preset" aria-label="Normal picture mode"></select>
+</section>
+
+<section>
+  <h2>Channels</h2>
+  <p>Untick a channel to hide it on the TV.</p>
+  <input type="search" id="find" placeholder="Find a channel" aria-label="Find a channel">
+  <div id="channels"></div>
+</section>
+
+<section>
+  <h2>Stops by channel</h2>
+  <p>Last 90 days, worst first. Try Smooth on a channel that stops often.</p>
+  <div id="history"></div>
+</section>
+
+<details>
+  <summary>Advanced</summary>
+  <p>Changes save by themselves.</p>
+  <div id="advanced"></div>
+  <button id="reset">Reset to normal</button>
+</details>
+</main>
+<div id="note" role="status" hidden></div>
+<script>
+const $ = id => document.getElementById(id);
+const MODES = [["FAST", "Fast"], ["BALANCED", "Balanced"], ["SMOOTH", "Smooth"]];
+const ADVANCED = [
+  ["fast_seconds", "Fast: seconds held ready", 1, 60, 1], ["balanced_seconds", "Balanced: seconds held ready", 1, 60, 1],
+  ["smooth_seconds", "Smooth: seconds held ready", 1, 60, 1], ["quick_start", "Start early, then fill up while playing"],
+  ["quick_start_seconds", "Start early after this many seconds", 1, 30, 1],
+  ["catch_up_speed", "Speed while filling up (1 is full speed)", 0.9, 0.99, 0.01],
+  ["retry_seconds", "Seconds before the first reconnect", 1, 30, 1]];
+let settings, nfl, channels = [], noteTimer;
+
+const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+function note(text) { $("note").textContent = text; $("note").hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => $("note").hidden = true, 3000); }
+async function call(path, method, body) {
+  const r = await fetch(path, method && { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(typeof e.detail === "string" ? e.detail : "That didn’t save"); }
+  return r.json();
+}
+// Save, then redraw either way, so the page always shows what is really stored.
+async function save(work, draw) {
+  try { await work(); note("Saved"); } catch (e) { note(e instanceof TypeError ? "Can’t reach the server. Not saved." : e.message); }
+  draw();
+}
+const saveSettings = changes => save(async () => { settings = await call("api/settings", "PUT", { changes }); }, drawSettings);
+
+function modes(value, extra) {
+  const s = make("select");
+  if (extra) s.append(new Option(extra, ""));
+  MODES.forEach(([k, label]) => s.append(new Option(label, k)));
+  s.value = value ?? ""; return s;
+}
+function drawSettings() {
+  const mine = settings.teams.nfl ?? [];
+  $("teams").replaceChildren(...mine.map(code => make("button", { textContent: nfl[code] + " ✕", ariaLabel: "Remove " + nfl[code],
+    onclick: () => saveSettings({ teams: { ...settings.teams, nfl: mine.filter(c => c !== code) } }) })));
+  $("addTeam").replaceChildren(new Option("Add a team…", ""), ...Object.entries(nfl).filter(([c]) => !mine.includes(c)).map(([c, n]) => new Option(n, c)));
+  $("addTeam").onchange = e => e.target.value && saveSettings({ teams: { ...settings.teams, nfl: [...mine, e.target.value] } });
+  $("default_preset").replaceChildren(...MODES.map(([k, label]) => new Option(label, k)));
+  $("default_preset").value = settings.default_preset;
+  $("default_preset").onchange = e => saveSettings({ default_preset: e.target.value });
+  $("advanced").replaceChildren(...ADVANCED.map(([key, label, min, max, step]) => {
+    const input = min === undefined ? make("input", { type: "checkbox", checked: settings[key] }) : make("input", { type: "number", min, max, step, value: settings[key] });
+    input.onchange = () => saveSettings({ [key]: min === undefined ? input.checked : Number(input.value) });
+    return make("label", {}, label, input);
+  }));
+}
+function drawSource(s) {
+  $("address").value = s.address;
+  $("openManager").hidden = !s.address; if (s.address) $("openManager").href = s.address;
+  sourceStatus(s.ok ? `Connected. ${s.channels} channels.` : s.address ? "IPTV Manager isn’t answering. The TV uses the last channel list." : "Enter IPTV Manager’s address to start.", !s.ok);
+}
+function sourceStatus(text, bad) { $("sourceStatus").textContent = text; $("sourceStatus").className = bad ? "warn" : ""; }
+async function trySource(method, path, done) {
+  const buttons = $("source").querySelectorAll("button");
+  buttons.forEach(b => b.disabled = true); sourceStatus("Checking…");
+  try { await done(await call(path, method, { address: $("address").value })); }
+  catch (e) { sourceStatus((e instanceof TypeError ? "Can’t reach this server" : e.message) + ". Nothing changed.", true); }
+  buttons.forEach(b => b.disabled = false);
+}
+$("test").onclick = () => trySource("POST", "api/source/test", r => sourceStatus(`It works. ${r.channels} channels. Select Save to use it.`));
+$("source").onsubmit = e => { e.preventDefault(); trySource("PUT", "api/source", async r => { drawSource(r); note("Saved"); channels = (await call("api/channels")).channels; drawChannels(); }); };
+function drawChannels() {
+  const want = $("find").value.trim().toLowerCase();
+  const rows = channels.filter(c => !want || c.name.toLowerCase().includes(want) || c.number.startsWith(want));
+  $("channels").replaceChildren(...rows.map(c => {
+    const put = change => save(async () => { await call("api/channels/" + encodeURIComponent(c.number), "PUT", change); Object.assign(c, change); }, drawChannels);
+    const shown = make("input", { type: "checkbox", checked: c.shown, ariaLabel: "Show " + c.name });
+    shown.onchange = () => put({ shown: shown.checked });
+    const mode = modes(c.preset, "Normal"); mode.ariaLabel = "Picture mode for " + c.name;
+    mode.onchange = () => put({ preset: mode.value || null });
+    const pinned = c.position !== null;
+    const top = make("button", { textContent: pinned ? "Unpin" : "Pin to top", ariaLabel: (pinned ? "Unpin " : "Pin to top ") + c.name });
+    top.onclick = () => save(async () => {
+      const pins = channels.filter(x => x.position !== null && x !== c).map(x => x.number);
+      await call("api/channels/order", "PUT", { numbers: pinned ? pins : [c.number, ...pins] });
+      channels = (await call("api/channels")).channels;
+    }, drawChannels);
+    return make("div", { className: "row" + (c.shown ? "" : " off") }, shown, make("span", { className: "name" }, c.name + " ", make("small", { textContent: c.number })), mode, top);
+  }));
+  if (!rows.length) $("channels").textContent = "No channels found.";
+}
+function drawHistory(rows) {
+  if (!rows.length) { $("history").textContent = "Nothing yet. This fills in as you watch."; return; }
+  $("history").replaceChildren(...rows.map(r => make("div", { className: "row" }, make("span", { className: "name", textContent: r.name }),
+    make("span", { textContent: `${r.stops} ${r.stops === 1 ? "stop" : "stops"} in ${r.watched < 3600 ? Math.round(r.watched / 60) + " min" : (r.watched / 3600).toFixed(1) + " hours"}` }))));
+}
+$("find").oninput = drawChannels;
+$("reset").onclick = e => {
+  if (e.target.dataset.sure) { delete e.target.dataset.sure; e.target.textContent = "Reset to normal"; save(async () => { settings = await call("api/settings/reset", "POST", { confirm: true }); }, drawSettings); }
+  else { e.target.dataset.sure = "1"; e.target.textContent = "Select again to reset. Sources, teams and channels stay."; }
+};
+(async () => {
+  try {
+    const [s, sports, c, h, source] = await Promise.all([call("api/settings"), call("api/sports"), call("api/channels"), call("api/history"), call("api/source")]);
+    settings = s; nfl = sports.nfl.teams; channels = c.channels;
+    drawSource(source); drawSettings(); drawChannels(); drawHistory(h);
+  } catch { note("Can’t load the settings. Reload the page to try again."); }
+})();
+</script>
+</body>
+</html>
