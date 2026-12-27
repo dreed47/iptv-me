@@ -108,6 +108,24 @@ def one_row(titles):
     return list(once.values())[:ROW_TITLES]
 
 
+def with_library(titles, library, shows, base):
+    """Titles with what the library knows about each one: its details, its place, and whether it is picked."""
+    mine, known = {}, {}
+    for kind, of in (("movie", library), ("series", shows)):
+        mine[kind] = {row["id"] for row in of.picked(base)[0] if row.get("picked", True)}
+        known[kind] = {row["id"]: row for row in of.list(base)[of.kind]}
+    blank = {
+        "movie": {"seconds": 0, "position": 0, "watched": 0},
+        "series": {"seasons": 0, "episode_count": 0, "next": None, "watched": 0},
+    }
+    return [
+        {**blank[title["kind"]], **title,
+         **{k: v for k, v in known[title["kind"]].get(title["id"], {}).items() if v},
+         "picked": title["id"] in mine[title["kind"]]}
+        for title in titles
+    ]
+
+
 class Streaming:
     """The rows for the home screen, made once a day and after a refresh in IPTV Manager."""
 
@@ -184,26 +202,12 @@ class Streaming:
         return [row for row in rows if row["titles"]]
 
     def list(self, library, shows, base):
-        """The rows, with what the library knows about each title: its place, and whether it is picked."""
-        mine, known = {}, {}
-        for kind, of in (("movie", library), ("series", shows)):
-            mine[kind] = {row["id"] for row in of.picked(base)[0] if row.get("picked", True)}
-            known[kind] = {row["id"]: row for row in of.list(base)[of.kind]}
-        blank = {
-            "movie": {"seconds": 0, "position": 0, "watched": 0},
-            "series": {"seasons": 0, "episode_count": 0, "next": None, "watched": 0},
-        }
+        """The rows, with what the library knows about each title."""
         rows = self.saved()["rows"]
+        known = with_library([title for row in rows for title in row["titles"]], library, shows, base)
+        titles = iter(known)
         return {
-            "rows": [
-                {"name": row["name"], "titles": [
-                    {**blank[title["kind"]], **title,
-                     **{k: v for k, v in known[title["kind"]].get(title["id"], {}).items() if v},
-                     "picked": title["id"] in mine[title["kind"]]}
-                    for title in row["titles"]
-                ]}
-                for row in rows
-            ],
+            "rows": [{"name": row["name"], "titles": [next(titles) for _ in row["titles"]]} for row in rows],
             "credit": CREDIT if rows else "",
             "loading": bool(self.key) and not rows,
         }

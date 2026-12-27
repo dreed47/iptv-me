@@ -97,6 +97,8 @@ private data class UpNext(val show: Series, val episode: Episode, val ask: Boole
 
 private const val GUIDE_FRESH_MILLIS = 30 * 60_000L
 private const val HOME_RETRY_MILLIS = 15_000L
+private const val SEARCH_LETTERS = 2
+private const val SEARCH_PAUSE_MILLIS = 600L
 
 @Composable
 private fun App(request: String?, visible: Boolean, untouched: Untouched) {
@@ -138,6 +140,10 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
     var showReads by remember { mutableIntStateOf(0) }
     var episodeId by remember { mutableStateOf<String?>(null) }
     var upNext by remember { mutableStateOf<UpNext?>(null) }
+    // What the provider has for the words typed: for which search, what came back, and how it is going.
+    var foundFor by remember(server) { mutableStateOf<Pair<Screen, String>?>(null) }
+    var found by remember(server) { mutableStateOf(Streaming()) }
+    var searching by remember(server) { mutableStateOf("") }
     var place by remember { mutableStateOf<Pair<String, Int>?>(null) }     // the last one saved, for coming back to the app
     val busy = playing != null || film != null || upNext != null
 
@@ -233,6 +239,47 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
         }
     }
 
+    val searchOn = screen.takeIf { !busy && (it == Screen.MOVIE_SEARCH || it == Screen.SERIES_SEARCH) }
+    val wanted = (if (searchOn == Screen.SERIES_SEARCH) seriesTyped else typed).trim()
+    LaunchedEffect(server, visible, searchOn, wanted) {
+        if (!visible || searchOn == null || foundFor == searchOn to wanted) return@LaunchedEffect
+        foundFor = null
+        found = Streaming()
+        if (wanted.length < SEARCH_LETTERS) {
+            searching = "Type part of a title"
+            return@LaunchedEffect
+        }
+        searching = "Searching everything"
+        delay(SEARCH_PAUSE_MILLIS)                   // until the typing stops
+        while (true) {
+            try {
+                found = withContext(Dispatchers.IO) { server.search(if (searchOn == Screen.SERIES_SEARCH) "series" else "movie", wanted) }
+                foundFor = searchOn to wanted
+                searching = ""
+                break
+            } catch (e: IOException) {
+                searching = "Can't search everything right now. Still trying."
+            } catch (e: JSONException) {
+                searching = "The settings server sent an answer this app can't read. Still trying."
+            }
+            delay(5_000)
+        }
+    }
+
+    // A search knows only the name and picture of a movie, so get the rest when it opens.
+    val opened = movieId.takeIf { !busy && screen == Screen.MOVIE && movieFrom == Screen.MOVIE_SEARCH }
+    LaunchedEffect(server, visible, opened) {
+        if (!visible || opened == null || found.movie(opened) == null) return@LaunchedEffect
+        try {
+            val details = withContext(Dispatchers.IO) { server.movie(opened) }
+            found = found.withDetails(details)
+        } catch (e: IOException) {
+            Log.w(LivePlayer.TAG, "movie details: ${e.message}")
+        } catch (e: JSONException) {
+            Log.w(LivePlayer.TAG, "movie details: ${e.message}")
+        }
+    }
+
     // One series with its episodes: on opening it, after watching, and after marking an episode.
     val onShow = !busy && (screen == Screen.SHOW || screen == Screen.EPISODE)
     LaunchedEffect(server, visible, onShow, showId, showReads) {
@@ -286,6 +333,7 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
     }
     fun setPicked(t: Title, on: Boolean) {
         streaming = streaming.withPicked(t, on)
+        found = found.withPicked(t, on)
         if (t is Series) {
             seriesLibrary = seriesLibrary?.withPicked(t.id, on)
             show = show?.let { if (it.id == t.id) it.copy(picked = on) else it }
@@ -350,6 +398,7 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
                             val seconds = System.currentTimeMillis() / 1000
                             library = library?.withPlace(id, position, length, seconds)
                             streaming = streaming.withPlace(id, position, length, seconds)
+                            found = found.withPlace(id, position, length, seconds)
                             server.saveMoviePlace(id, position, length)
                         }
                     },
@@ -451,13 +500,16 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
                     screen = Screen.MOVIE
                 }
             }
-            Screen.MOVIE_SEARCH -> TitleSearchScreen("Movies", library?.mine ?: emptyList(), typed, movieId, { typed = it }) {
+            Screen.MOVIE_SEARCH -> TitleSearchScreen(
+                "Movies", library?.mine ?: emptyList(), found.rows.flatMap { it.titles }.filterIsInstance<Movie>(), searching, typed, movieId,
+                onType = { typed = it }, onAdd = { add(it) },
+            ) {
                 movieId = it.id
                 movieFrom = Screen.MOVIE_SEARCH
                 screen = Screen.MOVIE
             }
             Screen.MOVIE -> {
-                val fromRow = streaming.movie(movieId)
+                val fromRow = streaming.movie(movieId) ?: found.movie(movieId)
                 val movie = library?.movies?.find { it.id == movieId }?.let { it.copy(id4k = it.id4k ?: fromRow?.id4k) } ?: fromRow
                 if (movie == null) MenuScreen("Movies", emptyList(), "This movie is no longer in your list")
                 else MovieScreen(movie, onAdd = { add(movie) }) { feature, seconds -> start(Film(feature, seconds)) }
@@ -471,7 +523,10 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
                     openShow(it.id, Screen.SERIES)
                 }
             }
-            Screen.SERIES_SEARCH -> TitleSearchScreen("Series", seriesLibrary?.mine ?: emptyList(), seriesTyped, showId, { seriesTyped = it }) {
+            Screen.SERIES_SEARCH -> TitleSearchScreen(
+                "Series", seriesLibrary?.mine ?: emptyList(), found.rows.flatMap { it.titles }.filterIsInstance<Series>(), searching, seriesTyped, showId,
+                onType = { seriesTyped = it }, onAdd = { add(it) },
+            ) {
                 openShow(it.id, Screen.SERIES_SEARCH)
             }
             Screen.SHOW, Screen.EPISODE -> {

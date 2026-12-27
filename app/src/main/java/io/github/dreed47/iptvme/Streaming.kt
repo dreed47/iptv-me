@@ -19,6 +19,9 @@ data class Streaming(val rows: List<TitleRow<Title>> = emptyList(), val credit: 
         }
     }
 
+    /** The same rows with everything known about one movie, such as its plot and where it was left. */
+    fun withDetails(movie: Movie) = changed { if (it is Movie && it.id == movie.id) movie.copy(id4k = movie.id4k ?: it.id4k, poster = movie.poster ?: it.poster) else it }
+
     private fun changed(change: (Title) -> Title) = copy(rows = rows.map { it.copy(titles = it.titles.map(change)) })
 }
 
@@ -27,14 +30,25 @@ fun mixedBadge(t: Title): String? = listOfNotNull(
     if (t is Series) "Series" else if (t is Movie && t.is4k) "4K" else null, if (t.picked) "✓" else null,
 ).joinToString(" ").ifEmpty { null }
 
+private fun JSONObject.titles() = getJSONArray("titles").objects()
+    .map<JSONObject, Title> { if (it.words("kind") == "series") series(it) else movie(it) }.distinctBy { it.homeKey }
+
+/** What the provider has for a search, as one row, so adding and watching work as they do in the other rows. */
+fun parseFound(json: String) = Streaming(listOf(TitleRow("Found", JSONObject(json).titles())))
+
+/** The viewer's own titles, then the rest of what the provider has. */
+fun <T : Title> withFound(mine: List<T>, found: List<T>): List<T> = (mine + found).distinctBy { it.id }
+
+/** The corner of a poster in a search, where all are of one kind. */
+fun searchBadge(t: Title): String? = listOfNotNull(if (t is Movie && t.is4k) "4K" else null, if (t.picked) "✓" else null).joinToString(" ").ifEmpty { null }
+
 fun parseStreaming(json: String): Streaming {
     val o = JSONObject(json)
     return Streaming(
         o.getJSONArray("rows").objects().map { r ->
             TitleRow(
                 r.getString("name"),
-                r.getJSONArray("titles").objects().map<JSONObject, Title> { if (it.words("kind") == "series") series(it) else movie(it) }
-                    .distinctBy { it.homeKey },
+                r.titles(),
             )
         }.filter { it.titles.isNotEmpty() }.distinctBy { it.name },
         o.words("credit"), o.optBoolean("loading"),

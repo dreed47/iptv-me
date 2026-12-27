@@ -32,6 +32,18 @@ class StreamingTest {
         assertNull(streaming.movie("8")!!.feature4k)
     }
 
+    @Test fun aSearchPutsTheViewersOwnTitlesFirstAndLearnsTheRestOfAMovieLater() {
+        val found = parseFound(
+            """{"titles":[{"kind":"movie","id":"1","title":"Mine","picked":true,"poster":"http://a/1.jpg"},
+                {"kind":"movie","id":"2","title":"Other","picked":false,"id_4k":"20","poster":"http://a/2.jpg"}]}"""
+        )
+        val movies = found.rows.single().titles.filterIsInstance<Movie>()
+        assertEquals(listOf("3", "1", "2"), withFound(listOf(Movie("3", "Mine too"), Movie("1", "Mine")), movies).map { it.id })
+        assertEquals(listOf("✓", null), movies.map(::searchBadge))
+        val known = found.withDetails(Movie("2", "Other", plot = "A plot", position = 90, picked = false)).movie("2")!!
+        assertEquals(listOf("A plot", "20", "http://a/2.jpg", 90), listOf(known.plot, known.id4k, known.poster, known.position))
+    }
+
     @Test fun addingChangesEveryRowButNotTheSeriesWithTheSameNumber() {
         val s = streaming.withPicked(streaming.movie("7")!!, true)
         assertEquals(listOf(true, false), titles(s, 0).map { it.picked })

@@ -9,19 +9,21 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from finding import Finder, fetch_found
 from games import Games, fetch_schedule, fetch_search, station_network
 from guide import Guide
 from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, add_title, fetch_movie, fetch_movies
 from series import Series, fetch_series, fetch_series_list
 from store import ANTENNA, NO_NETWORK, PRESETS, SPORTS, Store, check_address
-from streaming import Streaming, fetch_tmdb, find_titles
+from streaming import Streaming, fetch_tmdb, find_titles, with_library
 
 logger = logging.getLogger("uvicorn.error")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -231,15 +233,21 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
                pictures=fetch_pictures, manager_guide=fetch_manager_guide, antenna_guide=fetch_antenna_guide,
                movies=fetch_movies, movie=fetch_movie, movie_pause=DETAILS_PAUSE_SECONDS,
                series_list=fetch_series_list, series=fetch_series, watch=0,
-               tmdb_key="", tmdb=fetch_tmdb, find=find_titles, add=add_title):
+               tmdb_key="", tmdb=fetch_tmdb, find=find_titles, add=add_title,
+               found=fetch_found):
     app = FastAPI(title="IPTV Me", docs_url=None, redoc_url=None)
     app.add_middleware(GZipMiddleware, minimum_size=10_000)     # a day of listings is large, and mostly repeats
     store = Store(os.path.join(data_dir, "iptv-me.db"))
     games = Games(store, schedule, search)
     pictures = Pictures(store, pictures)
     streaming = Streaming(store, tmdb_key, tmdb, find)
-    library = Movies(store, movies, movie, movie_pause, lambda number: streaming.title("movie", number))
-    shows = Series(store, series_list, series, movie_pause, lambda number: streaming.title("series", number))
+    finder = Finder(store, found)
+
+    def not_picked(kind):
+        return lambda number: streaming.title(kind, number) or finder.title(kind, number)
+
+    library = Movies(store, movies, movie, movie_pause, not_picked("movie"))
+    shows = Series(store, series_list, series, movie_pause, not_picked("series"))
     guides = {
         "manager": Guide(store, "manager", manager_guide, MANAGER_GUIDE_FRESH_SECONDS),
         "antenna": Guide(store, "antenna", antenna_guide, ANTENNA_GUIDE_FRESH_SECONDS),
@@ -377,6 +385,25 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     @app.get("/api/movies")
     def movie_list():
         return library.list(sources["manager"].address())
+
+    @app.get("/api/search")
+    def search_everything(kind: Literal["movie", "series"], q: str = Query(max_length=100)):
+        """Everything the provider has that fits the words typed."""
+        base = sources["manager"].address()
+        try:
+            titles = finder.search(base, kind, q)
+        except Exception as exc:
+            logger.warning("Search failed: %s", type(exc).__name__)
+            raise HTTPException(502, "IPTV Manager did not answer")
+        return {"titles": with_library(titles, library, shows, base)}
+
+    @app.get("/api/movies/{number}")
+    def one_movie(number: str):
+        known_shape(number, 12, "movie")
+        found = library.one(sources["manager"].address(), number)
+        if not found:
+            raise HTTPException(404, "No such movie")
+        return found
 
     @app.put("/api/movies/{number}/place")
     def movie_place(number: str, body: Place):

@@ -152,9 +152,13 @@ fun TimeBar(part: Float, modifier: Modifier, height: Int) {
     }
 }
 
+/** [titles] are the viewer's own. [others] is what the provider has for [typed], and [status] says how that search is going. */
 @Composable
-fun <T : Title> TitleSearchScreen(name: String, titles: List<T>, typed: String, last: String?, onType: (String) -> Unit, onPick: (T) -> Unit) {
-    val found = remember(titles, typed) { searchTitles(titles, typed) }
+fun <T : Title> TitleSearchScreen(
+    name: String, titles: List<T>, others: List<T>, status: String, typed: String, last: String?,
+    onType: (String) -> Unit, onAdd: (T) -> Unit, onPick: (T) -> Unit,
+) {
+    val found = remember(titles, others, typed) { withFound(searchTitles(titles, typed), others) }
     val box = remember { FocusRequester() }
     val result = remember { FocusRequester() }
     val back = remember { found.indexOfFirst { it.id == last } }      // set when returning from a title
@@ -168,13 +172,16 @@ fun <T : Title> TitleSearchScreen(name: String, titles: List<T>, typed: String, 
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions { defaultKeyboardAction(ImeAction.Done); runCatching { result.requestFocus() } },
         )
-        if (found.isEmpty()) Text(if (typed.isBlank()) "Type part of a title" else "Nothing you picked matches", Modifier.padding(top = 14.dp), quiet, 22.sp)
+        Text(
+            status.ifEmpty { if (found.isEmpty()) "Nothing matches" else "✓ is in your library. To add another, hold OK on it." },
+            Modifier.padding(top = 14.dp), quiet, 20.sp,
+        )
         LazyVerticalGrid(
             GridCells.Adaptive(140.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             itemsIndexed(found, key = { _, m -> m.id }) { i, m ->
-                Poster(m, if (i == listed) Modifier.focusRequester(result) else Modifier) { onPick(m) }
+                Poster(m, if (i == listed) Modifier.focusRequester(result) else Modifier, searchBadge(m), { onAdd(m) }) { onPick(m) }
             }
         }
     }

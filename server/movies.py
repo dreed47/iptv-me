@@ -181,28 +181,47 @@ class Library:
             return False
         return True
 
+    def _find(self, base, number, needed=""):
+        """A title and its details, picked or not. Asks for the details now if they, or the needed one, aren't saved."""
+        picked, details, _ = self.picked(base)
+        found = next((row for row in picked if row["id"] == number), None)
+        if not found:
+            found = self.elsewhere(number)
+            if not found:
+                return None, {}
+            found = {**found, "picked": False}
+        saved = details.get(number) or {}
+        if base and not (saved.get(needed) if needed else saved) and self.load_one(base, number):
+            saved = self.store.details(self.kind)[number]["details"] or {}
+        return found, saved
+
 
 class Movies(Library):
     kind = "movies"
     keep = DETAILS
 
+    @staticmethod
+    def _row(movie, saved, place):
+        title, year = tidy_title(movie["title"], movie.get("year"))
+        return {
+            "plot": "", "genres": [], "rating": "", "poster": "", "backdrop": "", "picked": True,
+            **movie, "title": title, "year": year,
+            **{k: v for k, v in saved.items() if v},
+            "seconds": tidy_seconds(saved.get("seconds") or 0),
+            "position": round(place["position"]) if in_progress(place) else 0,
+            "watched": place["updated"] if in_progress(place) else 0,
+        }
+
     def list(self, base):
         """The picked movies with whatever details are saved so far. Missing details load in the background."""
         picked, details, loading = self.picked(base)
         places = self.store.movie_places()
-        rows = []
-        for movie in picked:
-            saved = details.get(movie["id"]) or {}
-            place = places.get(movie["id"])
-            title, year = tidy_title(movie["title"], movie.get("year"))
-            rows.append({
-                "plot": "", "genres": [], "rating": "", "poster": "", "backdrop": "", "picked": True,
-                **movie, "title": title, "year": year,
-                **{k: v for k, v in saved.items() if v},
-                "seconds": tidy_seconds(saved.get("seconds") or 0),
-                "position": round(place["position"]) if in_progress(place) else 0,
-                "watched": place["updated"] if in_progress(place) else 0,
-            })
+        rows = [self._row(movie, details.get(movie["id"]) or {}, places.get(movie["id"])) for movie in picked]
         rows = one_copy_each(rows)
         rows.sort(key=lambda row: row["title"].lower())     # tidying can change the order
         return {"movies": rows, "ok": self.ok, "loading": loading}
+
+    def one(self, base, number):
+        """One movie, or None. Asks for its details now if they aren't saved yet."""
+        found, saved = self._find(base, number)
+        return self._row(found, saved, self.store.movie_places().get(number)) if found else None

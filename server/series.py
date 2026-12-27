@@ -93,16 +93,9 @@ class Series(Library):
 
     def one(self, base, number):
         """One series with all its episodes, or None. Asks for them now if they aren't saved yet."""
-        picked, details, _ = self.picked(base)
-        show = next((row for row in picked if row["id"] == number), None)
+        show, saved = self._find(base, number, "episodes")
         if not show:
-            show = self.elsewhere(number)
-            if not show:
-                return None
-            show = {**show, "picked": False}
-        saved = details.get(number) or {}
-        if base and not saved.get("episodes") and self.load_one(base, number):
-            saved = self.store.details(self.kind)[number]["details"] or {}
+            return None
         places = self.store.episode_places(number)
         episodes = [with_place(ep, places.get(ep["id"])) for ep in saved.get("episodes") or []]
         return {**self._row(show, saved, places), "episodes": episodes}

@@ -35,6 +35,13 @@ class Server(val address: String) {
     /** Quick: the settings server makes these rows once a day by itself. */
     fun streaming(): Streaming = afterSaving { parseStreaming(request("GET", "/api/streaming", null, 30_000)) }
 
+    /** Everything the provider has that fits. The first search after IPTV Manager restarts can take a minute. */
+    fun search(kind: String, typed: String): Streaming =
+        parseFound(request("GET", "/api/search?kind=$kind&q=${URLEncoder.encode(typed, "UTF-8")}", null, 90_000))
+
+    /** One movie that was found in a search, with its plot and place. */
+    fun movie(id: String): Movie = afterSaving { movie(JSONObject(request("GET", "/api/movies/$id", null, 30_000))) }
+
     /** Blocking, so the viewer can be told when it fails. */
     fun addToLibrary(title: Title) {
         request("PUT", "/api/${if (title is Series) "series" else "movies"}/${title.id}/picked", null, 60_000)
