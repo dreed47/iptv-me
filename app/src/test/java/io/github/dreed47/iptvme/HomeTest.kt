@@ -8,15 +8,16 @@ class HomeTest {
         """{"manager_url":"http://tv.example:5102","settings":{},
         "channels":[{"number":"9","name":"A"},{"number":"3","name":"B","favorite":true}],
         "antenna":[{"key":"ant:3","number":"3","name":"C","url":"http://tuner.example/3","network":null,"favorite":true},
-                   {"key":"ant:4","number":"4","name":"D","url":"http://tuner.example/4","network":null,"favorite":false}]}"""
+                   {"key":"ant:4","number":"4","name":"D","url":"http://tuner.example/4","network":null,"favorite":false}],
+        "favorites":["ant:3","3"]}"""
     )
 
     private fun keys(last: String?, c: Config = config) = homeChannels(c, last).map { it.key }
 
-    @Test fun lastChannelComesFirstAndOnlyOnce() {
+    @Test fun lastChannelComesFirstUnlessItIsAFavorite() {
         assertEquals(listOf("ant:3", "3"), keys(null))
         assertEquals(listOf("9", "ant:3", "3"), keys("9"))
-        assertEquals(listOf("3", "ant:3"), keys("3"))
+        assertEquals(listOf("ant:3", "3"), keys("3"))
         assertEquals(listOf("ant:3", "3"), keys("gone"))
     }
 
@@ -24,6 +25,33 @@ class HomeTest {
         val less = config.withFavorite("3", false)
         assertEquals(listOf("ant:3"), keys(null, less))
         assertEquals(config, less.withFavorite("3", true))
+    }
+
+    @Test fun favoritesKeepTheViewersOrder() {
+        val mine = config.withFavoriteOrder(listOf("3", "ant:3"))
+        assertEquals(listOf("3", "ant:3"), keys(null, mine))
+        assertEquals(listOf("3", "ant:3", "ant:4"), keys(null, mine.withFavorite("ant:4", true)))     // a new one goes to the end
+        assertEquals(mine, mine.withFavorite("3", true))                                              // already one: it stays
+    }
+
+    @Test fun anOrderForSomeFavoritesLeavesTheOthersInPlace() {
+        val four = config.withFavorite("9", true).withFavorite("ant:4", true)
+        assertEquals(listOf("ant:3", "3", "9", "ant:4"), keys(null, four))
+        assertEquals(listOf("ant:4", "3", "9", "ant:3"), keys(null, four.withFavoriteOrder(listOf("ant:4", "ant:3"))))
+        assertEquals(listOf("ant:3", "9", "3", "ant:4"), keys(null, four.withFavoriteOrder(listOf("9", "gone", "9", "3"))))
+    }
+
+    @Test fun movingSlidesTheOthers() {
+        val row = listOf("a", "b", "c", "d", "e")
+        assertEquals(listOf("b", "a", "c", "d", "e"), row.slide("a", 1))
+        assertEquals(listOf("a", "b", "c", "e", "d"), row.slide("e", -1))
+        assertEquals(row, row.slide("e", 1))
+        assertEquals(row, row.slide("a", -1))
+        assertEquals(listOf("b", "c", "a", "d", "e"), row.slideLine("a", true, 2))
+        assertEquals(listOf("a", "b", "c", "e", "d"), row.slideLine("d", true, 2))     // the last line is short
+        assertEquals(row, row.slideLine("e", true, 2))
+        assertEquals(row, row.slideLine("b", false, 2))
+        assertEquals(listOf("a", "b", "e", "c", "d"), row.slideLine("e", false, 2))
     }
 
     @Test fun moviesAndSeriesMixByWhenTheyWereWatched() {

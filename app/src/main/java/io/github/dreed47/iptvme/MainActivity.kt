@@ -440,8 +440,12 @@ private fun App(
     fun favorite(c: Channel) {
         val on = config?.all?.find { it.key == c.key }?.favorite != true
         config = config?.withFavorite(c.key, on)
-        if (!busy) note = if (on) "Added ${c.name} to your favorites, at the top" else "Took ${c.name} off your favorites"
+        if (!busy) note = if (on) "Added ${c.name} to the end of your favorites" else "Took ${c.name} off your favorites"
         server.saveFavorite(c.key, on)
+    }
+    fun order(keys: List<String>) {
+        config = config?.withFavoriteOrder(keys)
+        server.saveFavoriteOrder(keys)
     }
     /** On the home screen, a channel that is no longer a favorite leaves, even when it was the last one watched. */
     fun dropOrKeep(c: Channel) {
@@ -611,7 +615,7 @@ private fun App(
                 else key(homeVisit) { HomeScreen(
                     if (alone) "IPTV Me" else person.name, items, problem, c, guide ?: emptyMap(), last, continueWatching(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()),
                     watchlist(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()), streaming, onTop = { homeVisit++ }, onChannel = { watch(it) },
-                    onFavorite = if (kids) null else { { dropOrKeep(it) } }, onList = { list(it) },
+                    onFavorite = if (kids) null else { { dropOrKeep(it) } }, onOrder = ::order, onList = { list(it) },
                 ) {
                     if (it is Series) openShow(it.id, Screen.HOME)
                     else {
@@ -630,7 +634,7 @@ private fun App(
                         small = it
                         save("blocks", if (it) "small" else "large")
                     },
-                    onFavorite = if (kids) null else { { favorite(it) } },
+                    onFavorite = if (kids) null else { { favorite(it) } }, onOrder = ::order,
                 ) { watch(it) }
             }
             Screen.GUIDE -> MenuScreen(

@@ -22,6 +22,8 @@ straight from those to the TV, so playback continues if this container is down.
   `/api/movies/ID/picked` or `/api/series/ID/picked`, passed on to IPTV Manager
 - TV app changes a profile's watchlist: `PUT` or `DELETE` on
   `/api/movies/ID/watchlist` or `/api/series/ID/watchlist`, stored here
+- App and page put a profile's favorites in order: `PUT /api/favorites?person=ID` with
+  `{"channels":["ant:2.1","5"]}`. `GET` lists them. Kids profiles have no order.
 - Page changes a profile's picture: `PUT /api/people/ID/character` with
   `{"character":"owl"}`, or `PUT /api/people/ID/photo` with a JPEG of up to
   500 KB. `GET /api/characters` lists the characters

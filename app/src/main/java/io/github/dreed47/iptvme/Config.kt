@@ -23,6 +23,7 @@ data class Channel(
     val image: String? = null,
     val network: String? = null,
     val favorite: Boolean = false,
+    val place: Int = 0,                    // where a favorite stands among the favorites
 ) {
     val label get() = if (number.isEmpty()) name else "$number  $name"
 
@@ -68,14 +69,29 @@ data class Config(
         return copy(channels = channels.set(), antenna = antenna.set())
     }
 
+    /** All favorites, in the viewer's order. */
+    val favorites get() = all.filter { it.favorite }.sortedBy { it.place }
+
+    /** A new favorite goes to the end. */
     fun withFavorite(key: String, on: Boolean): Config {
-        fun List<Channel>.set() = map { if (it.key == key) it.copy(favorite = on) else it }
+        val place = if (on) (favorites.lastOrNull()?.place ?: -1) + 1 else 0
+        fun List<Channel>.set() = map { if (it.key == key && it.favorite != on) it.copy(favorite = on, place = place) else it }
+        return copy(channels = channels.set(), antenna = antenna.set())
+    }
+
+    /** Puts these favorites in this order. Favorites that aren't named stay where they are, as on the settings server. */
+    fun withFavoriteOrder(keys: List<String>): Config {
+        val old = favorites.map { it.key }
+        val named = keys.distinct().filter { it in old }
+        val next = named.iterator()
+        val place = old.map { if (it in named) next.next() else it }.withIndex().associate { (i, key) -> key to i }
+        fun List<Channel>.set() = map { c -> place[c.key]?.let { c.copy(place = it) } ?: c }
         return copy(channels = channels.set(), antenna = antenna.set())
     }
 }
 
-/** Favorites at the top, and both parts in the order they came. */
-fun List<Channel>.favoritesFirst() = sortedByDescending { it.favorite }
+/** Favorites at the top in the viewer's order, then the others in the order they came. */
+fun List<Channel>.favoritesFirst() = sortedWith(compareBy({ !it.favorite }, { it.place }))
 
 /** A sport in the Games menu. The settings server knows it by its [key]. */
 data class Sport(val key: String, val name: String)
@@ -106,7 +122,7 @@ fun parseConfig(json: String): Config {
     val o = JSONObject(json)
     val s = o.getJSONObject("settings")
     val d = Settings()
-    return Config(
+    val config = Config(
         managerUrl = o.getString("manager_url").trimEnd('/'),
         settings = Settings(
             defaultPreset = preset(s.optString("default_preset")) ?: d.defaultPreset,
@@ -128,6 +144,11 @@ fun parseConfig(json: String): Config {
         // A settings server from before other sports leaves the list out.
         sports = o.optJSONArray("sports")?.objects()?.map { Sport(it.getString("key"), it.getString("name")) } ?: listOf(NFL),
     )
+    // A settings server from before favorites had an order leaves the list out.
+    val order = o.optJSONArray("favorites") ?: return config
+    val place = (0 until order.length()).associateBy { order.getString(it) }
+    fun List<Channel>.placed() = map { if (it.favorite) it.copy(place = place[it.key] ?: place.size) else it }
+    return config.copy(channels = config.channels.placed(), antenna = config.antenna.placed())
 }
 
 /** A settings server from before antennas leaves the list out. */

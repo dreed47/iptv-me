@@ -97,8 +97,12 @@ network or first letter.
 
 **Home** shows your favorite channels, what you were watching, and what is popular and new on
 Netflix, Prime Video, Apple TV+, Disney+, Hulu, HBO Max, Paramount+, Peacock, PBS and Hallmark+.
-To make a channel a favorite, hold OK on it. Hold OK again to remove it. Favorites are also at the
-top of the guide and of the **Antenna** and **IPTV** lists. The button at the top of a list switches between small and large blocks.
+To make a channel a favorite, hold OK on it. Favorites are also at the top of the guide and of the
+**Antenna** and **IPTV** lists. The button at the top of a list switches between small and large blocks.
+
+To move or remove a favorite, hold OK on it. Choose **Move**, slide it with the arrows, and press OK to
+drop it. Back cancels. You can also drag favorites into order on the settings page, under **Profiles** >
+**Order of favorites**. Each profile has its own order, and a new favorite goes to the end.
 
 When you are down a long page, Back takes you to its top first. At the top, Back takes you one step out,
 and always to Home in the end. At the top of Home, press it twice to close the app.

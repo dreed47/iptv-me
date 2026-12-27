@@ -138,7 +138,8 @@ Everything is also on the web page `$ME`. All calls take and return JSON. Read f
 |---|---|
 | Profiles | `POST /api/people` with `{"name":"Sam","kids":false}`. Read the list first: there is already one profile, which you can rename with `PUT /api/people/ID`. |
 | Profile pictures | `PUT /api/people/ID/character` with `{"character":"owl"}`. `GET /api/characters` lists them. For a photo, the user taps the picture on the web page, under **Profiles**. |
-| Favorites | `PUT /api/channels/NUMBER?person=ID` with `{"favorite":true}`. Give each profile 5 to 10. |
+| Favorites | `PUT /api/channels/NUMBER?person=ID` with `{"favorite":true}`. Give each profile 5 to 10. New favorites go to the end. |
+| Order of favorites | `PUT /api/favorites?person=ID` with `{"channels":["NUMBER","NUMBER"]}`, first to last (`ant:8.1` for an antenna channel). `GET` on the same address lists them. |
 | Hide a channel | `PUT /api/channels/NUMBER` with `{"shown":false}` |
 | Antenna networks | `PUT /api/channels/ant:8.1` with `{"network":"NBC"}` (`Fox`, `CBS`, `NBC` or `ABC`). Games then offers the free antenna channel first. |
 | Teams | `PUT /api/settings` with `{"changes":{"teams":{"nfl":["CHI"],"nba":["CHI"]}}}`. This replaces the teams of every sport. Get the codes from `GET /api/sports`. |
@@ -211,7 +212,7 @@ Tell the user, in a few lines:
 
 - the two web pages: IPTV Manager for channels, movies and series; IPTV Me for favorites, profiles,
   teams and playback
-- on the TV: hold OK on a channel to make it a favorite; press OK while watching for options
+- on the TV: hold OK on a channel to make it a favorite, and hold OK on a favorite to move or remove it; press OK while watching for options
 - how many people can watch at once
 - how to update: `git pull`, then `docker compose up -d --build` in `server/`, and build and
   install the app again with `install -r`, which keeps its data

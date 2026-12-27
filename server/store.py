@@ -161,7 +161,12 @@ class Store:
                     picture TEXT
                 );
                 CREATE TABLE IF NOT EXISTS photos (person INTEGER PRIMARY KEY, image BLOB NOT NULL, version TEXT NOT NULL);
-                CREATE TABLE IF NOT EXISTS favorites (person INTEGER NOT NULL, number TEXT NOT NULL, PRIMARY KEY (person, number));
+                CREATE TABLE IF NOT EXISTS favorites (
+                    person INTEGER NOT NULL,
+                    number TEXT NOT NULL,
+                    place INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (person, number)
+                );
                 CREATE TABLE IF NOT EXISTS watchlist (
                     person INTEGER NOT NULL,
                     kind TEXT NOT NULL,
@@ -209,9 +214,20 @@ class Store:
         saved = columns("channels")
         if "network" not in saved:
             con.execute("ALTER TABLE channels ADD COLUMN network TEXT")   # made before 0.3
+        unordered = "place" not in columns("favorites")                    # made before 0.17
+        if unordered:
+            con.execute("ALTER TABLE favorites ADD COLUMN place INTEGER NOT NULL DEFAULT 0")
         if "favorite" in saved:                                           # made before 0.12
-            con.execute("INSERT OR IGNORE INTO favorites SELECT ?, number FROM channels WHERE favorite", (first,))
+            unordered = True
+            con.execute("INSERT OR IGNORE INTO favorites (person, number) SELECT ?, number FROM channels WHERE favorite", (first,))
             con.execute("ALTER TABLE channels DROP COLUMN favorite")
+        if unordered:                                                     # the order they used to show in
+            rows = con.execute(
+                """SELECT person, number FROM favorites
+                   ORDER BY number NOT LIKE 'ant:%', CAST(REPLACE(number, 'ant:', '') AS REAL), number"""
+            ).fetchall()
+            con.executemany("UPDATE favorites SET place = ? WHERE person = ? AND number = ?",
+                            [(place, r["person"], r["number"]) for place, r in enumerate(rows, 1)])
         if "position" in saved:                                           # pinned channels, made before 0.13
             con.execute("ALTER TABLE channels DROP COLUMN position")
         for table, more in (("movie_places", ""), ("episode_places", "series TEXT NOT NULL,")):
@@ -396,13 +412,32 @@ class Store:
             )
 
     def favorites(self, person):
+        """Channel keys, in the order this person chose."""
         with self._db() as con:
-            return {r["number"] for r in con.execute("SELECT number FROM favorites WHERE person = ?", (person,))}
+            return self._favorites(con, person)
+
+    @staticmethod
+    def _favorites(con, person):
+        return [r["number"] for r in con.execute("SELECT number FROM favorites WHERE person = ? ORDER BY place, number", (person,))]
+
+    def order_favorites(self, person, numbers):
+        """Put the named favorites in this order. One that isn't named, such as a hidden channel, stays where it is."""
+        with self._db() as con:
+            con.execute("BEGIN IMMEDIATE")
+            now = self._favorites(con, person)
+            named = [n for n in dict.fromkeys(numbers) if n in now]
+            left = iter(named)
+            con.executemany("UPDATE favorites SET place = ? WHERE person = ? AND number = ?",
+                            [(place, person, next(left) if n in named else n) for place, n in enumerate(now, 1)])
 
     def save_favorite(self, person, number, favorite):
         with self._db() as con:
             if favorite:
-                con.execute("INSERT OR IGNORE INTO favorites VALUES (?, ?)", (person, number))
+                con.execute(
+                    """INSERT OR IGNORE INTO favorites (person, number, place)
+                       SELECT ?, ?, COALESCE(MAX(place), 0) + 1 FROM favorites WHERE person = ?""",
+                    (person, number, person),
+                )
             else:
                 con.execute("DELETE FROM favorites WHERE person = ? AND number = ?", (person, number))
 

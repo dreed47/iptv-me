@@ -1,6 +1,7 @@
 package io.github.dreed47.iptvme
 
 import android.util.Log
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -81,6 +82,11 @@ class Server(val address: String, private val person: String? = null) {
 
     fun saveFavorite(key: String, on: Boolean) = later {
         request("PUT", "/api/channels/${URLEncoder.encode(key, "UTF-8")}", JSONObject().put("favorite", on), 8_000)
+    }
+
+    /** The favorites that show on one screen, in their new order. */
+    fun saveFavoriteOrder(keys: List<String>) = later {
+        request("PUT", "/api/favorites", JSONObject().put("channels", JSONArray(keys)), 8_000)
     }
 
     /** Sends the stop counts for one viewing. Losing one only leaves a gap in the history page. */

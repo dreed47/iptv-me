@@ -17,7 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -125,9 +125,11 @@ fun MenuScreen(title: String, items: List<Pair<String, () -> Unit>>, note: Strin
 @Composable
 fun ChannelGrid(
     title: String, all: List<Channel>, guide: Guide, last: String?, small: Boolean, onSmall: (Boolean) -> Unit,
-    onFavorite: ((Channel) -> Unit)?, onPick: (Channel) -> Unit,
+    onFavorite: ((Channel) -> Unit)?, onOrder: (List<String>) -> Unit, onPick: (Channel) -> Unit,
 ) {
-    val channels = all.favoritesFirst()
+    val moving = remember { Moving() }
+    var asked by remember { mutableStateOf<Channel?>(null) }        // the favorite whose menu is open
+    val channels = moving.arrange(all.favoritesFirst())
     val favorites = all.count { it.favorite }
     val columns = if (small) 4 else 2
     // The channel that gets the focus: first the one watched last, later the neighbor of one that moved away.
@@ -142,27 +144,56 @@ fun ChannelGrid(
         state.scrollToItem(0)
         focus.requestSoon()
     }
+    BackHandler(moving.channel != null) {
+        val back = all.favoritesFirst().indexOfFirst { it.key == moving.channel?.key }.coerceAtLeast(0)
+        moving.cancel()
+        state.requestScrollToItem(gridStart(back, favorites, channels.size, columns))
+    }
+    LaunchedEffect(moving.channel, moving.order) {
+        moving.channel?.let { state.animateScrollToItem(gridStart(moving.order.indexOf(it.key), favorites, channels.size, columns)) }
+    }
+    fun stay() = state.requestScrollToItem(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
+    // The channel moves to the other part right away. The list and the focus stay where they are.
+    fun change(c: Channel) {
+        val part = channels.filter { it.favorite == c.favorite }
+        val i = part.indexOfFirst { it.key == c.key }
+        (part.getOrNull(i + 1) ?: part.getOrNull(i - 1) ?: channels.find { it.key != c.key })?.let { aim = it.key }
+        stay()
+        onFavorite?.invoke(c)
+    }
+    asked?.let { c ->
+        FavoriteMenu(
+            c, onMove = if (favorites > 1) { { aim = c.key; moving.start(c, channels.take(favorites)) } } else null,
+            onRemove = { change(c) }, onClose = { asked = null },
+        )
+    }
     Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 28.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = white, fontSize = 32.sp)
-            Text(marked(if (onFavorite == null) "" else "Hold OK on a channel to add or remove a favorite ★"), Modifier.padding(horizontal = 24.dp).weight(1f), quiet, 18.sp, maxLines = 1)
+            Text(
+                marked(moving.hint ?: if (onFavorite == null) "" else "Hold OK on a channel to add, move or remove a favorite ★"),
+                Modifier.padding(horizontal = 24.dp).weight(1f), if (moving.channel == null) quiet else white, 18.sp, maxLines = 1,
+            )
             Button({ onSmall(!small) }) { Text(if (small) "Large blocks" else "Small blocks", fontSize = 18.sp) }
         }
         LazyVerticalGrid(
-            GridCells.Fixed(columns), Modifier.fillMaxSize().padding(top = 10.dp).onPreviewKeyEvent(leaving::swallow), state,
+            GridCells.Fixed(columns), Modifier.fillMaxSize().padding(top = 10.dp)
+                .onPreviewKeyEvent { moving.press(it, columns, ::stay, onOrder) || leaving.swallow(it) },
+            state,
             PaddingValues(top = 10.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(if (small) 10.dp else 14.dp),
             horizontalArrangement = Arrangement.spacedBy(if (small) 10.dp else 18.dp),
         ) {
-            fun part(list: List<Channel>) = itemsIndexed(list, key = { _, c -> c.key }) { i, c ->
-                val modifier = if (c.key == aim) Modifier.focusRequester(focus) else Modifier
-                // The channel moves to the other part right away. The list and the focus stay where they are.
-                val hold: (() -> Unit)? = onFavorite?.let {
+            fun part(list: List<Channel>) = items(list, key = { it.key }) { c ->
+                val moves = if (moving.channel == null) Modifier else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
+                val modifier = (if (c.key == aim) Modifier.focusRequester(focus) else Modifier).then(moves).held(c.key == moving.channel?.key)
+                val hold: (() -> Unit)? = if (onFavorite == null) null else {
                     {
-                        (list.getOrNull(i + 1) ?: list.getOrNull(i - 1) ?: channels.find { o -> o.key != c.key })?.let { o -> aim = o.key }
-                        leaving.hold()
-                        state.requestScrollToItem(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
-                        it(c)
+                        if (c.favorite) asked = c
+                        else {
+                            leaving.hold()
+                            change(c)
+                        }
                     }
                 }
                 if (small) SmallChannelTile(c, guide, now, modifier, hold) { onPick(c) }

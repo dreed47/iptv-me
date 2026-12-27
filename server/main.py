@@ -196,6 +196,10 @@ class ChannelChange(BaseModel):
     favorite: bool | None = None
 
 
+class FavoriteOrder(BaseModel):
+    channels: list[Annotated[str, Field(max_length=20)]] = Field(max_length=5000)
+
+
 class Reset(BaseModel):
     confirm: bool
 
@@ -565,6 +569,8 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
                  "image": own.get(r["number"]) or images.get(same_name(r["name"]))}
                 for r in antenna_rows
             ],
+            # The order a person chose for their favorites. The kids' channels have none.
+            "favorites": [] if person["kids"] else favorites,
             "sports": [] if person["kids"] else [{"key": key, "name": sport["name"]} for key, sport in SPORTS.items()],
             "manager_ok": fresh,
         }
@@ -794,6 +800,18 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             checked(store.save_channel, number, changes)
         if favorite is not None:
             store.save_favorite(person["id"], number, favorite)
+        return {"ok": True}
+
+    @app.get("/api/favorites")
+    def favorites(person: GrownUp):
+        """This person's favorites in their order, without the hidden channels."""
+        rows = {r.get("key", r["number"]): r for r in stations()[0] + store.merge(lineup()[0]) if r["shown"]}
+        return {"channels": [{"key": key, "number": rows[key]["number"], "name": rows[key]["name"], "antenna": key.startswith("ant:")}
+                             for key in store.favorites(person["id"]) if key in rows]}
+
+    @app.put("/api/favorites")
+    def order_favorites(body: FavoriteOrder, person: GrownUp):
+        store.order_favorites(person["id"], body.channels)
         return {"ok": True}
 
     @app.post("/api/sessions")

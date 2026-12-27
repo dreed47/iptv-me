@@ -104,10 +104,53 @@ class PeopleTest(unittest.TestCase):
                 (first,) = store.people()
                 self.assertFalse(first["kids"])
                 self.assertIsNone(first["picture"])
-                self.assertEqual(store.favorites(first["id"]), {"5"})
+                self.assertEqual(store.favorites(first["id"]), ["5"])
                 self.assertEqual(store.channel_choices()["5"], {"shown": True, "preset": "FAST", "network": None})
                 self.assertEqual(store.movie_places(first["id"])["71"]["position"], 500)
                 self.assertTrue(store.episode_places(first["id"], "81")["501"]["watched"])
+
+    def test_older_favorites_keep_the_order_they_showed_in(self):
+        with tempfile.TemporaryDirectory() as old:
+            path = os.path.join(old, "iptv-me.db")
+            con = sqlite3.connect(path)
+            con.executescript("""
+                CREATE TABLE favorites (person INTEGER NOT NULL, number TEXT NOT NULL, PRIMARY KEY (person, number));
+                INSERT INTO favorites VALUES (1, '72'), (1, 'ant:13.1'), (1, '9'), (1, 'ant:8.1'), (2, '9'), (2, '100');
+            """)
+            con.close()
+            store = Store(path)
+            self.assertEqual(store.favorites(1), ["ant:8.1", "ant:13.1", "9", "72"])
+            self.assertEqual(store.favorites(2), ["9", "100"])
+            store.order_favorites(1, ["72", "9", "ant:13.1", "ant:8.1"])
+            self.assertEqual(Store(path).favorites(1), ["72", "9", "ant:13.1", "ant:8.1"])      # opening it again keeps the order
+
+    def order(self, person):
+        return self.get("/api/config", person)["favorites"]
+
+    def test_everyone_puts_their_favorites_in_their_own_order(self):
+        other = self.add("Other")
+        for person in (self.me, other):
+            for key in ("6", "ant:13.1", "5"):          # a new one goes to the end
+                self.put(f"/api/channels/{key}", person, favorite=True)
+        self.assertEqual(self.order(self.me), ["6", "ant:13.1", "5"])
+        self.assertEqual(self.put("/api/favorites", self.me, channels=["5", "6", "ant:13.1"]), 200)
+        self.assertEqual((self.order(self.me), self.order(other)), (["5", "6", "ant:13.1"], ["6", "ant:13.1", "5"]))
+        self.assertEqual([c["key"] for c in self.get("/api/favorites", self.me)["channels"]], ["5", "6", "ant:13.1"])
+        self.put("/api/channels/5", self.me, favorite=True)       # it already is one, so it stays put
+        self.assertEqual(self.order(self.me)[0], "5")
+        self.put("/api/channels/5", self.me, favorite=False)
+        self.put("/api/channels/5", self.me, favorite=True)
+        self.assertEqual(self.order(self.me), ["6", "ant:13.1", "5"])
+
+    def test_an_order_moves_only_the_favorites_it_names(self):
+        for key in ("6", "ant:13.1", "5"):
+            self.put(f"/api/channels/{key}", favorite=True)
+        self.put("/api/channels/ant:13.1", shown=False)
+        self.assertEqual([c["key"] for c in self.get("/api/favorites")["channels"]], ["6", "5"])
+        self.assertEqual(self.put("/api/favorites", channels=["5", "999", "5", "6"]), 200)
+        self.assertEqual(self.order(self.me), ["5", "ant:13.1", "6"])
+        self.assertEqual(self.put("/api/favorites", channels=["5" * 21]), 422)
+        self.assertEqual(self.put("/api/favorites", channels="5"), 422)
 
     def test_everyone_has_their_own_favorites_and_places(self):
         other = self.add("Other")
@@ -205,7 +248,8 @@ class PeopleTest(unittest.TestCase):
         place = {"position": 600, "length": 6000}
         for path, body, code in (("movies/71/picked", {}, 403), ("series/81/picked", {}, 403), ("movies/71/place", place, 404),
                                  ("series/81/episodes/501/place", place, 404), ("series/81/episodes/501/watched", {"watched": True}, 404),
-                                 ("movies/71/watchlist", {}, 404), ("series/81/watchlist", {}, 404), ("channels/5", {"favorite": True}, 403)):
+                                 ("movies/71/watchlist", {}, 404), ("series/81/watchlist", {}, 404), ("channels/5", {"favorite": True}, 403),
+                                 ("favorites", {"channels": ["5"]}, 403)):
             self.assertEqual(self.put(f"/api/{path}", kids, **body), code, path)
         self.assertEqual(self.store.kids_choices("movie"), {})      # asking for a title must not allow it
 
@@ -215,6 +259,7 @@ class PeopleTest(unittest.TestCase):
             self.assertEqual(self.put(f"/api/kids/{path}", allowed=True), 200)
         self.assertEqual(self.put("/api/kids/channel/feed:900", allowed=True, name="PUPPIES"), 200)
         self.assertEqual(self.on_home(kids), ["feed:900", "5", "ant:13.1"])
+        self.assertEqual(self.get("/api/config", kids)["favorites"], [])
         feed = self.get("/api/config", kids)["channels"][0]
         self.assertEqual((feed["name"], feed["path"]), ("PUPPIES", "/api/tv/channels/900/stream"))
         self.assertEqual(self.on_home(), [])

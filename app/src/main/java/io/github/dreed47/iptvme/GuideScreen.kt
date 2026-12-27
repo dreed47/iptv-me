@@ -71,7 +71,7 @@ fun rememberNow(): Long {
  */
 @Composable
 fun GuideScreen(title: String, all: List<Channel>, guide: Guide, last: String?, onPick: (Channel) -> Unit) {
-    // Favorites come first. In each part, channels without listings go last, so they don't break up the ones that have some.
+    // Favorites come first, in the viewer's order. Of the others, those without listings go last, so they don't break up the ones that have some.
     val channels = remember(all, guide) { all.sortedBy { it.key !in guide }.favoritesFirst() }
     val now = rememberNow()
     var picked by remember { mutableStateOf(Spot.start(channels.indexOfFirst { it.key == last }.coerceAtLeast(0), now)) }

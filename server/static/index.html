@@ -55,6 +55,8 @@ h3 { font-size: 1rem; margin: 0 0 8px; }
 .row label { padding: 0; min-height: 44px; flex: 1; min-width: 0; justify-content: flex-start; cursor: pointer; }
 .row > button { width: 48px; }
 .more { padding: 4px 0 14px 42px; } .more select, .more button { min-width: 150px; }
+.grip { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.row.moving { background: var(--bg); border-radius: 8px; box-shadow: 0 0 0 2px var(--go); } .row.moving .grip { cursor: grabbing; }
 .warn { color: var(--bad); }
 .source { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .source input:not([type=checkbox]) { flex: 1 1 260px; min-width: 0; }
@@ -114,6 +116,12 @@ a { color: var(--go); }
       <button type="submit">Add</button>
     </form>
   </section>
+  <details id="orderBox">
+    <summary>Order of favorites <small id="orderCount"></small></summary>
+    <p>Hold ≡ and drag a channel up or down. The TV shows favorites in this order.</p>
+    <select id="orderWho" class="wide" aria-label="Whose favorites"></select>
+    <div id="order" style="margin-top: 10px"></div>
+  </details>
   <section id="pinBox">
     <h2>PIN to leave Kids</h2>
     <p id="pinState"></p>
@@ -449,7 +457,62 @@ function drawPeople() {
   $("pinState").className = hasPin ? "" : "warn"; $("pinOff").hidden = !hasPin;
   if (kids) drawKids();
   drawChannels();
+  const adults = people.filter(p => !p.kids), who = $("orderWho").value;
+  $("orderWho").replaceChildren(...adults.map(p => new Option(p.name, p.id)));
+  if (adults.some(p => String(p.id) === who)) $("orderWho").value = who;
+  $("orderWho").hidden = adults.length < 2;
+  drawOrder();
 }
+async function drawOrder() {
+  const who = $("orderWho").value, box = $("order");
+  if (!who) return;
+  let rows;
+  try { rows = (await call("api/favorites?person=" + who)).channels; } catch (e) { return note(e instanceof TypeError ? "Can’t reach the server." : e.message); }
+  if (who !== $("orderWho").value || box.querySelector(".moving")) return;
+  const held = box.contains(document.activeElement) && document.activeElement.parentNode.dataset.key;
+  const keys = () => [...box.children].map(row => row.dataset.key);
+  const put = () => save(() => call("api/favorites?person=" + who, "PUT", { channels: keys() }), drawOrder);
+  $("orderCount").textContent = rows.length || "none yet";
+  box.replaceChildren(...rows.map(c => {
+    const grip = make("button", { type: "button", className: "grip", textContent: "≡", ariaLabel: `Move ${c.name}. Use the up and down arrow keys.` });
+    const row = make("div", { className: "row" }, make("span", { className: "name" }, c.name, make("small", { textContent: (c.antenna ? "Antenna " : "IPTV ") + c.number })), grip);
+    row.dataset.key = c.key;
+    // The neighbors move around the held row. Moving the row itself would let go of the finger.
+    const slide = y => {
+      const middle = e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
+      while (row.previousSibling && y < middle(row.previousSibling)) row.after(row.previousSibling);
+      while (row.nextSibling && y > middle(row.nextSibling)) row.before(row.nextSibling);
+    };
+    let y, before = null;
+    const scroll = () => {      // keeps going while the finger rests near the top or bottom
+      if (before === null) return;
+      const top = document.querySelector("header").offsetHeight + 40, by = y < top ? -8 : y > innerHeight - 60 ? 8 : 0;
+      if (by) { scrollBy(0, by); slide(y); }
+      requestAnimationFrame(scroll);
+    };
+    grip.onpointerdown = e => {
+      if (e.button || before !== null) return;
+      grip.setPointerCapture(e.pointerId); y = e.clientY; before = String(keys()); row.classList.add("moving"); requestAnimationFrame(scroll);
+    };
+    grip.onpointermove = e => { if (before !== null) { y = e.clientY; slide(y); } };
+    grip.onpointerup = grip.onpointercancel = e => {
+      if (before === null) return;
+      const changed = before !== String(keys()); before = null; row.classList.remove("moving");
+      if (e.type === "pointercancel") drawOrder(); else if (changed) put();
+    };
+    grip.oncontextmenu = e => e.preventDefault();
+    grip.onkeydown = e => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      const next = e.key === "ArrowUp" ? row.previousSibling : row.nextSibling;
+      if (next) { if (e.key === "ArrowUp") row.after(next); else row.before(next); put(); }
+    };
+    return row;
+  }));
+  if (!rows.length) box.textContent = "None yet. On the Channels tab, select ⋯ next to a channel to add one.";
+  if (held) [...box.children].find(row => row.dataset.key === held)?.querySelector("button").focus();
+}
+$("orderWho").onchange = drawOrder;
 function allow(kind, x, text, more) {
   const input = make("input", { type: "checkbox", checked: x.allowed });
   input.onchange = () => savePeople(() => call(`api/kids/${kind}/${encodeURIComponent(x.id)}`, "PUT", { allowed: input.checked, name: x.name }));
@@ -504,6 +567,7 @@ function showTab() {
   const now = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "channels";
   TABS.forEach(t => { $(t + "-page").hidden = t !== now; $("tab-" + t).ariaSelected = String(t === now); $("tab-" + t).tabIndex = t === now ? 0 : -1; });
   scrollTo(0, 0);
+  if (now === "profiles" && people.length) drawOrder();
 }
 TABS.forEach((t, i) => {
   $("tab-" + t).onclick = () => location.hash = t;

@@ -42,6 +42,16 @@ class ConfigTest {
     @Test fun favoritesComeFirstInTheirOwnOrder() {
         val list = listOf("1", "2", "3", "4").map { Channel(it, it, "/$it", favorite = it == "2" || it == "4") }
         assertEquals(listOf("2", "4", "1", "3"), list.favoritesFirst().map { it.key })
+        val moved = list.map { if (it.key == "2") it.copy(place = 1) else it }
+        assertEquals(listOf("4", "2", "1", "3"), moved.favoritesFirst().map { it.key })
+    }
+
+    @Test fun olderServerHasNoFavoriteOrder() {
+        val rest = """"manager_url":"http://tv.example","settings":{},"channels":[{"number":"1","name":"A","favorite":true},
+            {"number":"2","name":"B"},{"number":"3","name":"C","favorite":true}]"""
+        assertEquals(listOf("1", "3"), parseConfig("{$rest}").favorites.map { it.key })
+        assertEquals(listOf("3", "1"), parseConfig("""{$rest,"favorites":["3","1"]}""").favorites.map { it.key })
+        assertEquals(listOf("3", "1"), parseConfig("""{$rest,"favorites":["3"]}""").favorites.map { it.key })
     }
 
     @Test fun readsGames() {
