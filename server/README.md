@@ -11,6 +11,7 @@ straight from those to the TV, so playback continues if this container is down.
 - TV app lists games: `GET /api/games/SPORT` (`nfl`, `ncaaf`,
   `nba`, `nhl` or `mlb`; schedule from ESPN, matched by team
   names to channels in IPTV Manager, and by network to antenna channels.
+  For the NFL and MLB, the listings tell which Fox or CBS station has the game.
   `idle` is your teams with no game today)
 - TV app lists shows: `GET /api/guide` (the next 24 hours, from IPTV Manager's
   `/epg.xml` and HDHomeRun's online guide)

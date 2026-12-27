@@ -70,8 +70,8 @@ class Guide:
         self.saved = store.cache_get(self.cache) or {}
         self.worker, self.tried = None, None
 
-    def shows(self, base):
-        """{"8.1": [show, ...]} for the source at this address."""
+    def shows(self, base, wait=True):
+        """{"8.1": [show, ...]} for the source at this address. Without "wait", nothing until the first listings are in."""
         if not base:
             return {}
         with self.lock:
@@ -82,7 +82,7 @@ class Guide:
                 self.worker = threading.Thread(target=self.load, args=(base,), daemon=True)
                 self.worker.start()
             worker = self.worker
-        if worker and self.saved.get("base") != base:
+        if wait and worker and self.saved.get("base") != base:
             worker.join(FIRST_WAIT_SECONDS)
         saved = self.saved
         return saved["shows"] if saved.get("base") == base else {}

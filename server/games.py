@@ -54,6 +54,9 @@ NETWORKS = {
 }
 REGIONAL = ("Fox", "CBS")   # these show a different game in each area...
 REGIONAL_SPORTS = ("nfl", "mlb")    # ...in these sports
+INTO_GAME = timedelta(minutes=30)   # what a station lists this long after the start is its game, not the show before it
+FOREIGN = "SE|NO|DK|FI|IS|NL|DE|FR|ES|IT|PL|PT|BR"   # as in "(SE)", or at the end: ":TeliaPlay SE  16"
+FOREIGN_SERVICES = "Ruutu|VG"       # these end a channel name without a country
 
 
 def get_json(url, timeout):
@@ -167,9 +170,13 @@ def right_sport(sport, name):
 
 
 def in_english(name):
-    """Leave out other countries' channels and the Spanish copies."""
+    """Leave out other countries' channels and the copies in other languages."""
     countries = re.findall(r"(?:^|\|)\s*([A-Z]{2}):", name)
-    return all(country in ("US", "CA", "UK") for country in countries) and not re.search(r"\((ESP|SE|NO|DK|FI|BR|DE|FR)\)", name)
+    if any(country not in ("US", "CA", "UK") for country in countries) or re.search(rf"\((ESP|{FOREIGN})\)", name):
+        return False
+    if re.search(r"\b(French|Spanish) Language\b", name, re.IGNORECASE):
+        return False
+    return not re.search(rf":\s*([^:|]*\b({FOREIGN})|{FOREIGN_SERVICES})\s*\d*\s*$", name)
 
 
 def channel_label(sport, name):
@@ -246,26 +253,86 @@ def antenna_channels(game, stations, sport="nfl"):
     } for s in stations if s["network"] in game["networks"]]
 
 
+def names_both(names, words):
+    """Whether both teams are in these words, by any of their names."""
+    return all(any(set(words_in(alias)) <= words for alias in team) for team in names)
+
+
+def shows_game(shows, start, names, others, sport, sure):
+    """Whether a station's listings have this game: True, False, or None when they don't say.
+
+    "others" holds the team names of the other games in the schedule. "sure" is for listings that are certain to
+    be this station's own: only then does a show that is no game at all count against it.
+    """
+    at = (start + INTO_GAME).timestamp()
+    show = next((s for s in shows if s["start"] <= at < s["end"]), None)
+    if show is None:
+        return None
+    words = set(words_in(f"{show['title']} {show['episode']} {show['about']}"))
+    if names_both(names, words):
+        return True
+    if any(names_both(other, words) for other in others):
+        return False
+    # "NFL Football" can be any game. A show that names neither the sport nor a team is no game at all.
+    return None if not sure or (SPORT_WORDS[sport] | {"football"}) & words or any(set(words_in(alias)) <= words for team in names for alias in team) else False
+
+
 class Games:
     def __init__(self, store, schedule=fetch_schedule, search=fetch_search, now=lambda: datetime.now(timezone.utc)):
         self.store, self.schedule, self.search, self.now = store, schedule, search, now
         self.locks = {sport: threading.Lock() for sport in LEAGUES}
-        self.kept = {}      # by sport: (when it was made, IPTV Manager's address, games, problem, teams with a game today)
+        # By sport: (when it was made, IPTV Manager's address, games, problem, teams with a game today, team names by game).
+        self.kept = {}
+        self.listed = {sport: {} for sport in LEAGUES}     # what listings said, by (game, channel): they end before a long game does
 
-    def list(self, sport, base, lineup, teams, stations=()):
+    def list(self, sport, base, lineup, teams, stations=(), listings=None):
         """The games still to play or on now: chosen teams first, then live, then by start.
 
+        "listings" is what is on, by channel number, for "antenna" and "manager". It tells which game a
+        station shows where each area gets its own.
         "idle" is the chosen teams with no game today, not even one that is over.
         """
         with self.locks[sport]:
-            at, for_base, games, problem, today = self.kept.get(sport) or (None, None, [], None, None)
+            at, for_base, games, problem, today, names = self.kept.get(sport) or (None, None, [], None, None, {})
             if at is None or for_base != base or time.monotonic() - at > FRESH_SECONDS:
-                games, problem, today = self._look(sport, base, lineup)
-                self.kept[sport] = (time.monotonic(), base, games, problem, today)
-        games = [{**g, "mine": any(t in teams for t in g["teams"]), "antenna": antenna_channels(g, stations, sport)} for g in games]
+                games, problem, today, names = self._look(sport, base, lineup)
+                self.kept[sport] = (time.monotonic(), base, games, problem, today, names)
+                self.listed[sport] = {key: told for key, told in self.listed[sport].items() if key[0] in names}
+            games = [{**g, "mine": any(t in teams for t in g["teams"]),
+                      **self._by_listings(sport, g, names, antenna_channels(g, stations, sport), listings or {})} for g in games]
         games.sort(key=lambda g: (not g["mine"], not g["live"], g["start"]))
         idle = [] if today is None else [SPORTS[sport]["teams"][t] for t in teams if t not in today]
         return {"games": games, "problem": problem, "idle": sorted(idle)}
+
+    def _by_listings(self, sport, game, names, antenna, listings):
+        """The game's antenna channels and options, with what the listings say about the ones marked "other_game".
+
+        A channel listed with this game goes first and loses its mark. One listed with something else is left out.
+        """
+        start, others = parse_start(game["start"]), [pair for number, pair in names.items() if number != game["id"]]
+
+        def told(source, number):
+            key = game["id"], source, number
+            says = shows_game(listings.get(source, {}).get(number, ()), start, names[game["id"]], others, sport,
+                              sure=source == "antenna")     # a provider channel can be matched to the wrong listings
+            if says is None:
+                return self.listed[sport].get(key)
+            self.listed[sport][key] = says
+            return says
+
+        def sorted_out(source, channels, number):
+            sure, rest = [], []
+            for channel in channels:
+                says = told(source, number(channel)) if channel["other_game"] else None
+                if says:
+                    sure.append({**channel, "other_game": False})
+                elif says is None:
+                    rest.append(channel)
+            return sure, rest
+
+        sure, rest = sorted_out("antenna", antenna, lambda c: c["number"])
+        first, then = sorted_out("manager", game["options"], lambda c: c["path"].removeprefix("/auto/v"))
+        return {"antenna": sure or rest, "options": first + then}
 
     def _look(self, sport, base, lineup):
         problem, now, kept = None, self.now(), f"games-{sport}"
@@ -305,4 +372,4 @@ class Games:
                 "teams": game["teams"], "networks": game["networks"],
                 "options": game_channels(game, channels, sport, now) + network_channels(game, lineup, sport),
             })
-        return games, problem, today
+        return games, problem, today, {g["id"]: g["names"] for g in rows}

@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from finding import Finder, fetch_found
-from games import Games, fetch_schedule, fetch_search, station_network
+from games import REGIONAL_SPORTS, Games, fetch_schedule, fetch_search, station_network
 from guide import Guide
 from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, pick_title, fetch_movie, fetch_movies
 from series import Series, fetch_series, fetch_series_list
@@ -617,7 +617,8 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             raise HTTPException(404, "Unknown sport")
         rows, _ = lineup()
         shown = [r for r in stations()[0] if r["shown"]]
-        return games.list(sport, sources["manager"].address(), rows, store.settings()["teams"][sport], shown)
+        listings = {kind: guides[kind].shows(sources[kind].address(), wait=False) for kind in guides} if sport in REGIONAL_SPORTS else {}
+        return games.list(sport, sources["manager"].address(), rows, store.settings()["teams"][sport], shown, listings)
 
     @app.get("/api/services")
     def services():

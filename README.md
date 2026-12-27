@@ -107,6 +107,10 @@ and always to Home in the end. At the top of Home, press it twice to close the a
 week, with the channels that show each one. Choose your teams on the settings page, under
 **Sports**, to put their games first. A team of yours with no game today gets a row that says so.
 
+Fox and CBS show a different NFL or MLB game in each area. Games checks the TV listings: a station
+listed with your game goes first, and one listed with another game is left out. When the
+listings don't say, the channel has the note "may show a different game".
+
 The streaming rows list only titles your IPTV provider has, and play them from there. They need
 a free TMDB key: see [server/README.md](server/README.md). Titles play in regular HD, and their
 page offers 4K when there is a 4K version. To hide the rows of a

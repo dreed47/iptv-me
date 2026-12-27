@@ -113,6 +113,49 @@ class GamesTest(unittest.TestCase):
         self.assertTrue(found[0]["antenna"][0]["other_game"])
         self.assertEqual(kept.list("nfl", "http://m.test", LINEUP, [], [])["games"][0]["antenna"], [])   # not kept for a minute
 
+    def with_listings(self, antenna=None, manager=None, kept=None):
+        """The Panthers at Steelers game, on two Fox stations and channel 9, with these listings by channel."""
+        station = lambda n, name: {"key": f"ant:{n}", "number": n, "name": name, "url": f"http://a/v{n}", "preset": None, "network": "Fox"}
+        start = int(datetime(2026, 12, 27, 18, 0, tzinfo=timezone.utc).timestamp())
+        def shows(titles):
+            return {number: [{"start": start - 3600, "end": start, "title": "Panthers at Steelers preview", "episode": "", "about": ""},
+                             {"start": start, "end": start + 10800, "title": title, "episode": "", "about": about}]
+                    for number, (title, about) in (titles or {}).items()}
+        return (kept or self.games()).list("nfl", "http://m.test", LINEUP, ["PIT"], [station("8.1", "FOX"), station("27.2", "WBBB")],
+                                           {"antenna": shows(antenna), "manager": shows(manager)})["games"][0]
+
+    def antenna(self, game):
+        return [(a["number"], a["other_game"]) for a in game["antenna"]]
+
+    def test_a_station_listed_with_the_game_is_the_only_one_offered(self):
+        this = ("NFL Football", "Carolina Panthers at Pittsburgh Steelers")
+        for other in (("Car Repair Secrets!", "Save on repairs."), ("NFL Football", "Bengals at Colts"), ("NFL Football", "")):
+            self.assertEqual(self.antenna(self.with_listings({"8.1": other, "27.2": this})), [("27.2", False)], other)
+
+    def test_a_station_listed_with_something_else_is_left_out(self):
+        self.assertEqual(self.antenna(self.with_listings({"8.1": ("Car Repair Secrets!", "")})), [("27.2", True)])
+        self.assertEqual(self.antenna(self.with_listings({"8.1": ("Rams at Seahawks", "")})), [("27.2", True)])   # even one that is over
+
+    def test_a_station_that_does_not_say_which_game_keeps_the_warning(self):
+        both = [("8.1", True), ("27.2", True)]
+        self.assertEqual(self.antenna(self.with_listings()), both)
+        self.assertEqual(self.antenna(self.with_listings({"8.1": ("NFL Football", ""), "27.2": ("Steelers Football", "")})), both)
+
+    def test_a_provider_channel_listed_with_the_game_goes_first(self):
+        first = self.with_listings(manager={"9": ("Panthers at Steelers", "")})["options"][0]
+        self.assertEqual((first["path"], first["other_game"]), ("/auto/v9", False))
+        paths = [o["path"] for o in self.with_listings(manager={"9": ("Bengals at Colts", "")})["options"]]
+        self.assertEqual((len(paths), "/auto/v9" in paths), (3, False))
+
+    def test_a_provider_channel_with_the_wrong_listings_keeps_the_warning(self):
+        last = self.with_listings(manager={"9": ("Chicago Fire", "")})["options"][-1]
+        self.assertEqual((last["path"], last["other_game"]), ("/auto/v9", True))
+
+    def test_a_game_that_runs_past_its_listing_keeps_its_station(self):
+        kept = self.games()
+        self.with_listings({"27.2": ("Panthers at Steelers", "")}, kept=kept)
+        self.assertEqual(self.antenna(self.with_listings(kept=kept)), [("27.2", False)])
+
     def test_no_scores_are_sent(self):
         self.assertNotIn("score", str(self.look()))
 
@@ -186,6 +229,10 @@ class OtherSportsTest(unittest.TestCase):
     def test_other_languages_and_ended_games_are_left_out(self):
         self.assertIsNone(self.nba("Raptors vs Celtics | SE: VIAPLAY 4"))
         self.assertIsNone(self.nba("NBA | Raptors vs Celtics (ESP)"))
+        for ending in ("TeliaPlay SE  16", "Tv2Play DK  03", "Disney+ SE  06", "Viaplay NL  05", "Ruutu  09", "VG  02"):
+            self.assertIsNone(self.nba(f"NBA: Raptors @ Celtics @ Dec 27 18:00 :{ending}"), ending)
+        self.assertIsNone(self.nba("NBA: French Language Broadcast Raptors vs Celtics @ Dec 27 6:00 PM :Sportsnet+  11"))
+        self.assertIsNotNone(self.nba("NBA: Raptors @ Celtics @ Dec 27 18:00 :TSN+  33"))
         self.assertIsNone(self.nba("ENDED | Raptors vs Celtics | US: NBA PASS PPV 11"))
 
     def test_days(self):
