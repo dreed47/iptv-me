@@ -124,9 +124,9 @@ fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, proble
 }
 
 @Composable
-fun Poster(m: Title, modifier: Modifier = Modifier, onPick: () -> Unit) {
+fun Poster(m: Title, modifier: Modifier = Modifier, badge: String? = m.badge, onHold: (() -> Unit)? = null, onPick: () -> Unit) {
     Button(
-        onPick, modifier.width(140.dp).height(250.dp),
+        onPick, modifier.width(140.dp).height(250.dp), onLongClick = onHold,
         shape = ButtonDefaults.shape(RoundedCornerShape(10.dp)), scale = ButtonDefaults.scale(focusedScale = 1.05f),
         contentPadding = PaddingValues(5.dp),
     ) {
@@ -137,7 +137,7 @@ fun Poster(m: Title, modifier: Modifier = Modifier, onPick: () -> Unit) {
                 m.poster?.let { url -> AsyncImage(
                     rememberPicture(url), null, Modifier.fillMaxSize(), onSuccess = { loaded = true }, contentScale = ContentScale.Crop,
                 ) }
-                m.badge?.let { Text(it, Modifier.align(Alignment.TopEnd).background(Color(0xCC000000)).padding(horizontal = 6.dp, vertical = 2.dp), white, 13.sp) }
+                badge?.let { Text(it, Modifier.align(Alignment.TopEnd).background(Color(0xCC000000)).padding(horizontal = 6.dp, vertical = 2.dp), white, 13.sp) }
                 if (m.part > 0) TimeBar(m.part, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), 6)
             }
             Text(m.title, Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -183,11 +183,12 @@ fun <T : Title> TitleSearchScreen(name: String, titles: List<T>, typed: String, 
 
 /** One movie: what it is about, and where to start it. */
 @Composable
-fun MovieScreen(m: Movie, onPlay: (startSeconds: Int) -> Unit) {
+fun MovieScreen(m: Movie, onAdd: () -> Unit, onPlay: (Feature, startSeconds: Int) -> Unit) {
     val focus = remember { FocusRequester() }
     // A button that takes focus while the page is still appearing keeps its unfocused look, so hold focus back.
     var ready by remember(m.id) { mutableStateOf(false) }
     val button = Modifier.focusProperties { canFocus = ready }
+    val offer = remember(m.id) { !m.picked }                // the button stays after adding, so the focus does too
     Box(Modifier.fillMaxSize()) {
         if (m.backdrop != null) {
             AsyncImage(rememberPicture(m.backdrop), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.45f)
@@ -203,11 +204,17 @@ fun MovieScreen(m: Movie, onPlay: (startSeconds: Int) -> Unit) {
                 if (m.plot.isNotEmpty()) Text(m.plot, color = white, fontSize = 19.sp, lineHeight = 26.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(16.dp)) {
                     if (m.position > 0) {
-                        Button({ onPlay(m.position) }, button.focusRequester(focus)) { Text("Resume at ${clockTime(m.position.toLong())}", fontSize = 22.sp) }
-                        Button({ onPlay(0) }, button) { Text("Start over", fontSize = 22.sp) }
+                        Button({ onPlay(m.feature, m.position) }, button.focusRequester(focus)) { Text("Resume at ${clockTime(m.position.toLong())}", fontSize = 22.sp) }
+                        Button({ onPlay(m.feature, 0) }, button) { Text("Start over", fontSize = 22.sp) }
                     } else {
-                        Button({ onPlay(0) }, button.focusRequester(focus)) { Text("Play", Modifier.padding(horizontal = 20.dp), fontSize = 22.sp) }
+                        Button({ onPlay(m.feature, 0) }, button.focusRequester(focus)) { Text("Play", Modifier.padding(horizontal = 20.dp), fontSize = 22.sp) }
                     }
+                }
+                if (m.feature4k != null || offer) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    m.feature4k?.let { f ->
+                        Button({ onPlay(f, m.position) }, button) { Text(if (m.position > 0) "Resume in 4K" else "Play in 4K", fontSize = 22.sp) }
+                    }
+                    if (offer) AddButton(m.picked, button, onAdd)
                 }
             }
         }
@@ -219,6 +226,10 @@ fun MovieScreen(m: Movie, onPlay: (startSeconds: Int) -> Unit) {
         runCatching { focus.requestFocus() }
     }
 }
+
+@Composable
+fun AddButton(picked: Boolean, modifier: Modifier, onAdd: () -> Unit) =
+    Button(onAdd, modifier) { Text(if (picked) "✓ In your library" else "Add to my library", fontSize = 22.sp) }
 
 /** OK pauses and opens the menu. Left goes back 10 seconds and right goes forward 30. */
 @Composable

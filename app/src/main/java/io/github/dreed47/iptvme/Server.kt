@@ -32,6 +32,14 @@ class Server(val address: String) {
     /** One series with its episodes. The first time, the settings server may have to ask the provider for them. */
     fun series(id: String): Series = afterSaving { parseSeries(request("GET", "/api/series/$id", null, 60_000)) }
 
+    /** Quick: the settings server makes these rows once a day by itself. */
+    fun streaming(): Streaming = afterSaving { parseStreaming(request("GET", "/api/streaming", null, 30_000)) }
+
+    /** Blocking, so the viewer can be told when it fails. */
+    fun addToLibrary(title: Title) {
+        request("PUT", "/api/${if (title is Series) "series" else "movies"}/${title.id}/picked", null, 60_000)
+    }
+
     fun saveEpisodePlace(series: String, episode: String, position: Int, length: Int) = later {
         val body = JSONObject().put("position", position).put("length", length)
         request("PUT", "/api/series/$series/episodes/$episode/place", body, 8_000)

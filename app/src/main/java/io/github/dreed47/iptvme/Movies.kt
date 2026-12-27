@@ -20,18 +20,27 @@ interface Title {
 
     /** A few letters in the corner of the poster. */
     val badge: String?
+
+    /** False for a title that was started from a streaming row but is not in the library. */
+    val picked: Boolean
 }
 
-/** One movie picked in IPTV Manager. [position] is where it was left, in seconds, or 0 when there is nothing to resume. */
+/** One movie. [id4k] is the same movie in 4K, when the provider has both. [position] is where it was left, in seconds, or 0 when there is nothing to resume. */
 data class Movie(
     override val id: String, override val title: String, override val year: String? = null, val is4k: Boolean = false,
     override val added: String = "", val plot: String = "", override val genres: List<String> = emptyList(), val seconds: Int = 0,
     val rating: String = "", override val poster: String? = null, val backdrop: String? = null, val position: Int = 0,
-    override val watched: Long = 0,
+    override val watched: Long = 0, override val picked: Boolean = true, val id4k: String? = null,
 ) : Title {
     override val part get() = if (seconds > 0) position / seconds.toFloat() else 0f
     override val badge get() = if (is4k) "4K" else null
     val feature get() = Feature(id, title, seconds, "/api/tv/movies/$id/stream", "movie")
+
+    /** Keeps its place under the same [id], so either one can carry on where the other stopped. */
+    val feature4k get() = id4k?.let { Feature(id, title, seconds, "/api/tv/movies/$it/stream", "movie") }
+
+    fun at(position: Int, length: Int, now: Long) =
+        if (canResume(position, length)) copy(position = position, watched = now) else copy(position = 0, watched = 0)
 
     /** "1989  ·  2 h 8 min  ·  Drama, Sports  ·  4K" */
     val facts get() = listOfNotNull(
@@ -47,11 +56,13 @@ fun spokenRating(rating: String) = rating.toDoubleOrNull()?.takeIf { it > 0 }?.l
 
 /** [loading] means the settings server is still collecting plots and pictures. [ok] is false when its list is an old copy. */
 data class Library(val movies: List<Movie>, val ok: Boolean = true, val loading: Boolean = false) {
-    fun withPlace(id: String, position: Int, length: Int, now: Long) = copy(movies = movies.map {
-        if (it.id != id) it
-        else if (canResume(position, length)) it.copy(position = position, watched = now)
-        else it.copy(position = 0, watched = 0)
-    })
+    /** The ones to list. The others are here only to carry on with. */
+    val mine = movies.filter { it.picked }
+
+    fun withPlace(id: String, position: Int, length: Int, now: Long) =
+        copy(movies = movies.map { if (it.id == id) it.at(position, length, now) else it })
+
+    fun withPicked(id: String, picked: Boolean) = copy(movies = movies.map { if (it.id == id) it.copy(picked = picked) else it })
 }
 
 data class TitleRow<T : Title>(val name: String, val titles: List<T>)
@@ -70,17 +81,15 @@ fun JSONObject.texts(key: String): List<String> = (optJSONArray(key) ?: JSONArra
 
 fun parseMovies(json: String): Library {
     val o = JSONObject(json)
-    return Library(
-        o.getJSONArray("movies").objects().map {
-            Movie(
-                it.getString("id"), it.getString("title"), it.words("year").ifEmpty { null }, it.optBoolean("is_4k"), it.words("added"),
-                it.words("plot"), it.texts("genres"), it.optInt("seconds"), it.words("rating"),
-                it.words("poster").ifEmpty { null }, it.words("backdrop").ifEmpty { null }, it.optInt("position"), it.optLong("watched"),
-            )
-        },
-        o.optBoolean("ok", true), o.optBoolean("loading"),
-    )
+    return Library(o.getJSONArray("movies").objects().map(::movie), o.optBoolean("ok", true), o.optBoolean("loading"))
 }
+
+fun movie(o: JSONObject) = Movie(
+    o.getString("id"), o.getString("title"), o.words("year").ifEmpty { null }, o.optBoolean("is_4k"), o.words("added"),
+    o.words("plot"), o.texts("genres"), o.optInt("seconds"), o.words("rating"),
+    o.words("poster").ifEmpty { null }, o.words("backdrop").ifEmpty { null }, o.optInt("position"), o.optLong("watched"),
+    o.optBoolean("picked", true), o.words("id_4k").takeIf { it.isNotEmpty() && it != o.getString("id") },
+)
 
 /** Small genres get no row of their own. Everything is still in the last row, called [all]. */
 fun <T : Title> titleRows(titles: List<T>, all: String): List<TitleRow<T>> {

@@ -1,0 +1,42 @@
+package io.github.dreed47.iptvme
+
+import org.json.JSONObject
+
+/** What is popular and new on the streaming services, as far as the provider has it. [credit] names where the lists come from. */
+data class Streaming(val rows: List<TitleRow<Title>> = emptyList(), val credit: String = "", val loading: Boolean = false) {
+    fun movie(id: String?): Movie? = rows.firstNotNullOfOrNull { r -> r.titles.firstOrNull { it is Movie && it.id == id } as Movie? }
+
+    fun withPlace(id: String, position: Int, length: Int, now: Long) =
+        changed { if (it is Movie && it.id == id) it.at(position, length, now) else it }
+
+    /** A movie and a series can have the same number, so this needs the title itself. */
+    fun withPicked(title: Title, picked: Boolean) = changed {
+        when {
+            it.id != title.id -> it
+            it is Movie && title is Movie -> it.copy(picked = picked)
+            it is Series && title is Series -> it.copy(picked = picked)
+            else -> it
+        }
+    }
+
+    private fun changed(change: (Title) -> Title) = copy(rows = rows.map { it.copy(titles = it.titles.map(change)) })
+}
+
+/** The corner of a poster in a row that mixes movies and series. The check mark means it is in the library. */
+fun mixedBadge(t: Title): String? = listOfNotNull(
+    if (t is Series) "Series" else if (t is Movie && t.is4k) "4K" else null, if (t.picked) "✓" else null,
+).joinToString(" ").ifEmpty { null }
+
+fun parseStreaming(json: String): Streaming {
+    val o = JSONObject(json)
+    return Streaming(
+        o.getJSONArray("rows").objects().map { r ->
+            TitleRow(
+                r.getString("name"),
+                r.getJSONArray("titles").objects().map<JSONObject, Title> { if (it.words("kind") == "series") series(it) else movie(it) }
+                    .distinctBy { it.homeKey },
+            )
+        }.filter { it.titles.isNotEmpty() }.distinctBy { it.name },
+        o.words("credit"), o.optBoolean("loading"),
+    )
+}

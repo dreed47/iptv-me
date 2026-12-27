@@ -1,6 +1,5 @@
 package io.github.dreed47.iptvme
 
-
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -14,6 +13,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,12 +23,17 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import androidx.tv.material3.darkColorScheme
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -36,6 +42,7 @@ import coil3.memory.MemoryCache
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okio.Path.Companion.toOkioPath
 import org.json.JSONException
@@ -116,6 +123,9 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
     var movieId by remember { mutableStateOf<String?>(null) }
     var movieFrom by remember { mutableStateOf(Screen.MOVIES) }
     var typed by remember { mutableStateOf("") }
+    var streaming by remember(server) { mutableStateOf(Streaming()) }
+    var note by remember { mutableStateOf("") }              // a short message over whatever is on
+    val scope = rememberCoroutineScope()
 
     var seriesLibrary by remember(server) { mutableStateOf<SeriesLibrary?>(null) }
     var seriesProblem by remember(server) { mutableStateOf("") }
@@ -208,6 +218,21 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
         }
     }
 
+    // The streaming rows are extra too: Home works without them.
+    LaunchedEffect(server, visible, moviesOn == Screen.HOME) {
+        while (visible && moviesOn == Screen.HOME && address.isNotEmpty()) {
+            try {
+                streaming = withContext(Dispatchers.IO) { server.streaming() }
+                if (!streaming.loading) break
+            } catch (e: IOException) {
+                Log.w(LivePlayer.TAG, "streaming rows: ${e.message}")
+            } catch (e: JSONException) {
+                Log.w(LivePlayer.TAG, "streaming rows: ${e.message}")
+            }
+            delay(HOME_RETRY_MILLIS)
+        }
+    }
+
     // One series with its episodes: on opening it, after watching, and after marking an episode.
     val onShow = !busy && (screen == Screen.SHOW || screen == Screen.EPISODE)
     LaunchedEffect(server, visible, onShow, showId, showReads) {
@@ -259,6 +284,36 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
         config = config?.withFavorite(c.key, on)
         server.saveFavorite(c.key, on)
     }
+    fun setPicked(t: Title, on: Boolean) {
+        streaming = streaming.withPicked(t, on)
+        if (t is Series) {
+            seriesLibrary = seriesLibrary?.withPicked(t.id, on)
+            show = show?.let { if (it.id == t.id) it.copy(picked = on) else it }
+        } else library = library?.withPicked(t.id, on)
+    }
+    fun add(t: Title) {
+        if (t.picked) {
+            note = "${t.title} is already in your library"
+            return
+        }
+        setPicked(t, true)
+        note = "Adding ${t.title} to your library"
+        scope.launch {
+            val added = try {
+                withContext(Dispatchers.IO) { server.addToLibrary(t) }
+                true
+            } catch (e: IOException) {
+                Log.w(LivePlayer.TAG, "add to library: ${e.message}")
+                false
+            }
+            setPicked(t, added)                      // again: a list read meanwhile can still have the old answer
+            note = if (added) "Added ${t.title} to your library" else "Can't add ${t.title} right now. Try again later."
+        }
+    }
+    LaunchedEffect(note) {
+        delay(4_000)
+        note = ""
+    }
     LaunchedEffect(request, config != null) {
         request?.let { key -> config?.all?.find { it.key == key }?.let { watch(it) } }
     }
@@ -292,7 +347,9 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
                         place = id to position
                         if (on.show != null) server.saveEpisodePlace(on.show.id, id, position, length)
                         else {
-                            library = library?.withPlace(id, position, length, System.currentTimeMillis() / 1000)
+                            val seconds = System.currentTimeMillis() / 1000
+                            library = library?.withPlace(id, position, length, seconds)
+                            streaming = streaming.withPlace(id, position, length, seconds)
                             server.saveMoviePlace(id, position, length)
                         }
                     },
@@ -354,7 +411,7 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
                 if (c == null) key(items.isEmpty()) { MenuScreen("IPTV Me", items, problem.ifEmpty { "Connecting" }) }
                 else HomeScreen(
                     items, problem, c, guide ?: emptyMap(), last, continueWatching(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()),
-                    homeSpotted, onSpot = { homeSpotted = it }, onChannel = { watch(it) }, onFavorite = { favorite(it) },
+                    streaming, homeSpotted, onSpot = { homeSpotted = it }, onChannel = { watch(it) }, onFavorite = { favorite(it) }, onAdd = { add(it) },
                 ) {
                     if (it is Series) openShow(it.id, Screen.HOME)
                     else {
@@ -387,33 +444,34 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
                 playing = Playing.game(g)
             }
             Screen.MOVIES -> key(library == null) {
-                TitlesScreen("Movies", library?.movies, library?.ok != false, libraryProblem, spotted, onSearch = { typed = ""; movieId = null; screen = Screen.MOVIE_SEARCH }) {
+                TitlesScreen("Movies", library?.mine, library?.ok != false, libraryProblem, spotted, onSearch = { typed = ""; movieId = null; screen = Screen.MOVIE_SEARCH }) {
                     spotted = it
                     movieId = it.id
                     movieFrom = Screen.MOVIES
                     screen = Screen.MOVIE
                 }
             }
-            Screen.MOVIE_SEARCH -> TitleSearchScreen("Movies", library?.movies ?: emptyList(), typed, movieId, { typed = it }) {
+            Screen.MOVIE_SEARCH -> TitleSearchScreen("Movies", library?.mine ?: emptyList(), typed, movieId, { typed = it }) {
                 movieId = it.id
                 movieFrom = Screen.MOVIE_SEARCH
                 screen = Screen.MOVIE
             }
             Screen.MOVIE -> {
-                val movie = library?.movies?.find { it.id == movieId }
+                val fromRow = streaming.movie(movieId)
+                val movie = library?.movies?.find { it.id == movieId }?.let { it.copy(id4k = it.id4k ?: fromRow?.id4k) } ?: fromRow
                 if (movie == null) MenuScreen("Movies", emptyList(), "This movie is no longer in your list")
-                else MovieScreen(movie) { seconds -> start(Film(movie.feature, seconds)) }
+                else MovieScreen(movie, onAdd = { add(movie) }) { feature, seconds -> start(Film(feature, seconds)) }
             }
             Screen.SERIES -> key(seriesLibrary == null) {
                 TitlesScreen(
-                    "Series", seriesLibrary?.series, seriesLibrary?.ok != false, seriesProblem, seriesSpotted,
+                    "Series", seriesLibrary?.mine, seriesLibrary?.ok != false, seriesProblem, seriesSpotted,
                     onSearch = { seriesTyped = ""; showId = null; screen = Screen.SERIES_SEARCH },
                 ) {
                     seriesSpotted = it
                     openShow(it.id, Screen.SERIES)
                 }
             }
-            Screen.SERIES_SEARCH -> TitleSearchScreen("Series", seriesLibrary?.series ?: emptyList(), seriesTyped, showId, { seriesTyped = it }) {
+            Screen.SERIES_SEARCH -> TitleSearchScreen("Series", seriesLibrary?.mine ?: emptyList(), seriesTyped, showId, { seriesTyped = it }) {
                 openShow(it.id, Screen.SERIES_SEARCH)
             }
             Screen.SHOW, Screen.EPISODE -> {
@@ -427,7 +485,7 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
                         showReads++
                     }
                 } else {
-                    SeriesScreen(s, episode, onPlay = { e, seconds -> start(s, e, seconds) }) {
+                    SeriesScreen(s, episode, onAdd = { add(s) }, onPlay = { e, seconds -> start(s, e, seconds) }) {
                         episodeId = it.id
                         screen = Screen.EPISODE
                     }
@@ -442,5 +500,10 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
                 screen = Screen.HOME
             }
         }
+        if (note.isNotEmpty() && !busy) Text(
+            note, Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp)
+                .background(Color(0xF01C2C3A), RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 12.dp),
+            white, 20.sp,
+        )
     }
 }

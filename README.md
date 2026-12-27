@@ -49,6 +49,15 @@ Antenna pictures come from HDHomeRun's online guide, which the server asks once 
 channel without one borrows the picture of the IPTV channel with the same name, or shows its
 network or first letter.
 
+**Home** shows your favorite channels, what you were watching, and what is popular and new on
+Netflix, Prime Video, Apple TV+, Disney+, Hulu and HBO Max. To make a channel a favorite, hold
+OK on it. Hold OK again to remove it.
+
+The streaming rows list only titles your IPTV provider has, and play them from there. They need
+a free TMDB key: see [server/README.md](server/README.md). Titles play in regular HD, and their
+page offers 4K when there is a 4K version. Hold OK on a title to add it to your library in IPTV
+Manager. To remove it, use IPTV Manager.
+
 **Movies** and **Series** list what you picked in IPTV Manager. The app keeps your place in
 each one, and shows English subtitles when the file has them.
 

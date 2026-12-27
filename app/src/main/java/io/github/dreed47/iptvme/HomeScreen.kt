@@ -52,16 +52,18 @@ fun continueWatching(movies: List<Movie>, series: List<Series>): List<Title> =
     (movies + series).filter { it.watched > 0 }.sortedByDescending { it.watched }.take(MOST_CONTINUED)
 
 /** A movie and a series can have the same number. */
-private val Title.homeKey get() = (if (this is Series) "s:" else "m:") + id
+val Title.homeKey get() = (if (this is Series) "s:" else "m:") + id
 
 /**
- * The first screen: big buttons, then the viewer's channels, then what they were watching. [last] is what they
- * picked here before, and comes back through [onSpot].
+ * The first screen: big buttons, then the viewer's channels, then what they were watching, then the streaming
+ * services. [last] is what they picked here before, and comes back through [onSpot]. Holding OK on a title calls [onAdd].
  */
 @Composable
 fun HomeScreen(
-    menu: List<Pair<String, () -> Unit>>, problem: String, config: Config, guide: Guide, lastChannel: String?, titles: List<Title>, last: Spotted?,
-    onSpot: (Spotted) -> Unit, onChannel: (Channel) -> Unit, onFavorite: (Channel) -> Unit, onTitle: (Title) -> Unit,
+    menu: List<Pair<String, () -> Unit>>, problem: String, config: Config, guide: Guide, lastChannel: String?, titles: List<Title>,
+    streaming: Streaming, last: Spotted?,
+    onSpot: (Spotted) -> Unit, onChannel: (Channel) -> Unit, onFavorite: (Channel) -> Unit, onAdd: (Title) -> Unit,
+    onTitle: (Title) -> Unit,
 ) {
     var kept by remember { mutableStateOf(emptySet<String>()) }
     val channels = homeChannels(config, lastChannel, kept)
@@ -71,6 +73,7 @@ fun HomeScreen(
         when {
             last?.row == MENU && menu.any { it.first == last.id } -> last
             last?.row == CONTINUE && titles.any { it.homeKey == last.id } -> last
+            streaming.rows.any { r -> r.name == last?.row && r.titles.any { it.homeKey == last.id } } -> last!!
             channels.isNotEmpty() -> Spotted(CHANNELS, channels[0].key)      // what they just watched is first
             else -> Spotted(MENU, menu[0].first)
         }
@@ -78,8 +81,30 @@ fun HomeScreen(
     val focus = remember { FocusRequester() }
     fun Modifier.spot(row: String, id: String) = if (first.row == row && first.id == id) focusRequester(focus) else this
 
+    val rowsAbove = if (titles.isEmpty()) 2 else 3
+    val top = remember {
+        val i = streaming.rows.indexOfFirst { it.name == first.row }
+        if (i >= 0) rowsAbove + i else if (first.row == CONTINUE) 2 else 0
+    }
+
+    @Composable
+    fun Posters(row: String, posters: List<Title>, badge: (Title) -> String?) {
+        val at = if (first.row == row) posters.indexOfFirst { it.homeKey == first.id } else 0
+        LazyRow(
+            state = rememberLazyListState((at - 1).coerceAtLeast(0)),
+            contentPadding = PaddingValues(horizontal = 48.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            itemsIndexed(posters, key = { _, t -> t.homeKey }) { _, t ->
+                Poster(t, Modifier.spot(row, t.homeKey), badge(t), onHold = { onAdd(t) }) {
+                    onSpot(Spotted(row, t.homeKey))
+                    onTitle(t)
+                }
+            }
+        }
+    }
+
     LazyColumn(
-        Modifier.fillMaxSize(), rememberLazyListState(if (first.row == CONTINUE) 2 else 0),
+        Modifier.fillMaxSize(), rememberLazyListState(top),
         PaddingValues(vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item(key = MENU) {
@@ -115,20 +140,19 @@ fun HomeScreen(
             }
         }
         if (titles.isNotEmpty()) item(key = CONTINUE) {
-            val at = if (first.row == CONTINUE) titles.indexOfFirst { it.homeKey == first.id } else 0
             Column {
                 Text("Continue watching", Modifier.padding(start = 48.dp), white, 22.sp)
-                LazyRow(
-                    state = rememberLazyListState((at - 1).coerceAtLeast(0)),
-                    contentPadding = PaddingValues(horizontal = 48.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    itemsIndexed(titles, key = { _, t -> t.homeKey }) { _, t ->
-                        Poster(t, Modifier.spot(CONTINUE, t.homeKey)) {
-                            onSpot(Spotted(CONTINUE, t.homeKey))
-                            onTitle(t)
-                        }
-                    }
+                Posters(CONTINUE, titles) { it.badge }
+            }
+        }
+        itemsIndexed(streaming.rows, key = { _, r -> r.name }) { i, row ->
+            Column(Modifier.wholeInView()) {
+                Row(Modifier.padding(horizontal = 48.dp), verticalAlignment = Alignment.Bottom) {
+                    Text(row.name, color = white, fontSize = 22.sp)
+                    if (i == 0) Text("Hold OK on a title to add it to your library", Modifier.padding(start = 20.dp), quiet, 18.sp)
                 }
+                Posters(row.name, row.titles, ::mixedBadge)
+                if (i == streaming.rows.lastIndex) Text(streaming.credit, Modifier.padding(horizontal = 48.dp), quiet, 14.sp)
             }
         }
     }

@@ -15,12 +15,13 @@ data class Episode(
     val line get() = "$number.  ${name.ifEmpty { "Episode $number" }}"
 }
 
-/** One series picked in IPTV Manager. Only a series read on its own has its [episodes]. */
+/** One series. Only a series read on its own has its [episodes]. */
 data class Series(
     override val id: String, override val title: String, override val year: String? = null, val is4k: Boolean = false,
     override val added: String = "", val plot: String = "", override val genres: List<String> = emptyList(), val rating: String = "",
     override val poster: String? = null, val backdrop: String? = null, val seasonCount: Int = 0, val episodeCount: Int = 0,
     val next: Episode? = null, override val watched: Long = 0, val episodes: List<Episode> = emptyList(),
+    override val picked: Boolean = true,
 ) : Title {
     override val part get() = next?.takeIf { it.seconds > 0 }?.let { it.position / it.seconds.toFloat() } ?: 0f
     override val badge get() = if (watched > 0) next?.code else if (is4k) "4K" else null
@@ -47,6 +48,11 @@ data class Series(
 }
 
 data class SeriesLibrary(val series: List<Series>, val ok: Boolean = true, val loading: Boolean = false) {
+    /** The ones to list. The others are here only to carry on with. */
+    val mine = series.filter { it.picked }
+
+    fun withPicked(id: String, picked: Boolean) = copy(series = series.map { if (it.id == id) it.copy(picked = picked) else it })
+
     /** With one row brought up to date, so the list is right before it is read again. */
     fun with(show: Series) = copy(series = series.map { if (it.id == show.id) show.copy(episodes = emptyList()) else it })
 }
@@ -74,11 +80,12 @@ fun parseSeriesLibrary(json: String): SeriesLibrary {
 
 fun parseSeries(json: String): Series = series(JSONObject(json))
 
-private fun series(o: JSONObject) = Series(
+fun series(o: JSONObject) = Series(
     o.getString("id"), o.getString("title"), o.words("year").ifEmpty { null }, o.optBoolean("is_4k"), o.words("added"), o.words("plot"),
     o.texts("genres"), o.words("rating"), o.words("poster").ifEmpty { null }, o.words("backdrop").ifEmpty { null },
     o.optInt("seasons"), o.optInt("episode_count"), o.optJSONObject("next")?.let(::episode), o.optLong("watched"),
     (o.optJSONArray("episodes") ?: JSONArray()).objects().map(::episode).distinctBy { it.id },
+    o.optBoolean("picked", true),
 )
 
 private fun episode(o: JSONObject) = Episode(
