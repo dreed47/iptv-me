@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from games import Games, fetch_schedule, fetch_search, station_network
 from guide import Guide
-from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, Movies, fetch_movie, fetch_movies
+from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, fetch_movie, fetch_movies
 from series import Series, fetch_series, fetch_series_list
 from store import ANTENNA, NO_NETWORK, PRESETS, SPORTS, Store, check_address
 
@@ -227,7 +227,7 @@ def known_shape(number, digits, what):
 def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna, schedule=fetch_schedule, search=fetch_search,
                pictures=fetch_pictures, manager_guide=fetch_manager_guide, antenna_guide=fetch_antenna_guide,
                movies=fetch_movies, movie=fetch_movie, movie_pause=DETAILS_PAUSE_SECONDS,
-               series_list=fetch_series_list, series=fetch_series):
+               series_list=fetch_series_list, series=fetch_series, watch=0):
     app = FastAPI(title="IPTV Me", docs_url=None, redoc_url=None)
     app.add_middleware(GZipMiddleware, minimum_size=10_000)     # a day of listings is large, and mostly repeats
     store = Store(os.path.join(data_dir, "iptv-me.db"))
@@ -243,6 +243,19 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         "manager": Source(store, "manager", "IPTV Manager", fetch, manager_url),
         "antenna": Source(store, "antenna", "an HDHomeRun", antenna),
     }
+
+    def look_for_changes():
+        """Keep movies and series up to date while no TV is asking for them."""
+        while True:
+            for kind in (library, shows):
+                try:
+                    kind.picked(sources["manager"].address())
+                except Exception as exc:
+                    logger.warning("The check for new %s failed: %s", kind.kind, type(exc).__name__)
+            time.sleep(watch)
+
+    if watch:
+        threading.Thread(target=look_for_changes, daemon=True).start()
 
     def lineup():
         return sources["manager"].channels()
@@ -438,4 +451,4 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
 
 def from_env():
     """The real app, started by uvicorn --factory. Tests build their own on a temp folder."""
-    return create_app(os.path.join(HERE, "data"), os.environ.get("IPTV_MANAGER_URL", ""))
+    return create_app(os.path.join(HERE, "data"), os.environ.get("IPTV_MANAGER_URL", ""), watch=WATCH_SECONDS)

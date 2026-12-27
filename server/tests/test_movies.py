@@ -21,6 +21,7 @@ class MoviesTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)     # details may still be saving
         self.addCleanup(self.tmp.cleanup)
         self.picked, self.asked, self.broken = PICKED, [], {}
+        self.refreshed = None
         self.http = self.client()
 
     def client(self):
@@ -30,7 +31,7 @@ class MoviesTest(unittest.TestCase):
     def movies(self, base):
         if self.picked is None:
             raise OSError("down")
-        return self.picked
+        return {"movies": self.picked, "refreshed": self.refreshed}
 
     def movie(self, base, number):
         self.asked.append(number)
@@ -111,6 +112,16 @@ class MoviesTest(unittest.TestCase):
     def test_bad_places_are_refused(self):
         self.assertEqual([self.place("abc", 5), self.place("1" * 13, 5)], [404, 404])
         self.assertEqual([self.place("71", -1), self.place("71", 5, 0)], [422, 422])
+
+    def test_refresh_asks_again_only_for_failed_movies(self):
+        self.broken = {PICKED[0]["id"]: urllib.error.HTTPError("", 502, "", {}, None)}
+        self.loaded()
+        self.asked, self.broken = [], {}
+        time.sleep(0.002)
+        self.refreshed = time.time()
+        self.http = self.client()
+        self.loaded()
+        self.assertEqual(self.asked, [PICKED[0]["id"]])
 
 
 if __name__ == "__main__":

@@ -1,17 +1,27 @@
 """Series picked in IPTV Manager, with their episodes and how far each one was watched."""
 
+import time
+
 from movies import DETAILS, Library, _read, in_progress, tidy_title
 
 DETAILS_FRESH_SECONDS = 12 * 3600       # new episodes show up within half a day
+NIGHTLY_HOUR = 5                         # local time
 BLANK = {"plot": "", "genres": [], "rating": "", "poster": "", "backdrop": ""}
 
 
 def fetch_series_list(base):
-    return _read(f"{base}/api/tv/series")["series"]
+    return _read(f"{base}/api/tv/series")
 
 
 def fetch_series(base, number):
     return _read(f"{base}/api/tv/series/{number}")
+
+
+def last_nightly(now):
+    """The latest time the nightly check was due."""
+    day = time.localtime(now)
+    at = [time.mktime((day.tm_year, day.tm_mon, day.tm_mday - back, NIGHTLY_HOUR, 0, 0, 0, 0, -1)) for back in (0, 1)]
+    return at[0] if at[0] <= now else at[1]
 
 
 def following(episodes, episode_id):
@@ -51,6 +61,11 @@ class Series(Library):
     kind = "series"
     keep = tuple(k for k in DETAILS if k != "seconds") + ("episodes",)
     fresh = DETAILS_FRESH_SECONDS
+
+    def _outdated(self, now, ok):
+        """New episodes are looked for every night, and whenever Refresh is pressed in IPTV Manager."""
+        refreshed = self._refreshed(now)
+        return max(refreshed, last_nightly(now)) if ok else refreshed
 
     @staticmethod
     def _row(show, saved, places):

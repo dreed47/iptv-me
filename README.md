@@ -52,6 +52,10 @@ network or first letter.
 **Movies** and **Series** list what you picked in IPTV Manager. The app keeps your place in
 each one, and shows English subtitles when the file has them.
 
+A title you add or remove in IPTV Manager shows up the next time you open the list. The server
+looks for new episodes every night at 5 AM, every 12 hours, and within 5 minutes after you press
+**Refresh** on IPTV Manager's **Movies and series** page. Your TV doesn't need to be on.
+
 - Left goes back 10 seconds and Right goes forward 30 seconds.
 - OK opens a menu with subtitles and Stop watching.
 - When an episode ends, the next one starts after 10 seconds. Press Back to stop it.

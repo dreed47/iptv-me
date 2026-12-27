@@ -12,6 +12,7 @@ logger = logging.getLogger("uvicorn.error")
 LIST_FRESH_SECONDS = 60
 DETAILS_FRESH_SECONDS = 30 * 86400
 DETAILS_RETRY_SECONDS = 3600
+WATCH_SECONDS = 300             # how often to look for a refresh while no TV is asking
 DETAILS_PAUSE_SECONDS = 0.5     # one movie at a time, so the provider isn't hammered on the first run
 MAX_BYTES = 2_000_000
 STARTED_SECONDS = 60            # opened by mistake: don't offer to resume
@@ -30,7 +31,7 @@ def _read(url):
 
 
 def fetch_movies(base):
-    return _read(f"{base}/api/tv/movies")["movies"]
+    return _read(f"{base}/api/tv/movies")
 
 
 def fetch_movie(base, number):
@@ -85,6 +86,7 @@ class Library:
         self.lock = threading.Lock()
         self.at, self.base, self.ok = None, None, False
         self.worker = None
+        self.refreshed = 0      # when Refresh was last pressed in IPTV Manager
 
     def picked(self, base):
         """The picked rows, their saved details by id, and whether details are still loading in the background."""
@@ -92,7 +94,9 @@ class Library:
             if base and (base != self.base or self.at is None or time.monotonic() - self.at > LIST_FRESH_SECONDS):
                 self.at, self.base = time.monotonic(), base
                 try:
-                    self.store.cache_put(self.kind, self.fetch(base))
+                    reply = self.fetch(base)
+                    self.store.cache_put(self.kind, reply[self.kind])
+                    self.refreshed = reply.get("refreshed") or 0        # an older IPTV Manager doesn't send it
                     self.ok = True
                 except Exception as exc:
                     self.ok = False
@@ -109,7 +113,17 @@ class Library:
     def _due(self, saved):
         if not saved:
             return True
-        return time.time() - saved["at"] > (self.fresh if saved["ok"] else DETAILS_RETRY_SECONDS)
+        now = time.time()
+        if now - saved["at"] > (self.fresh if saved["ok"] else DETAILS_RETRY_SECONDS):
+            return True
+        return saved["at"] < self._outdated(now, saved["ok"])
+
+    def _outdated(self, now, ok):
+        """Details saved before this time are asked for again. A film doesn't change, so only failed ones are."""
+        return 0 if ok else self._refreshed(now)
+
+    def _refreshed(self, now):
+        return self.refreshed if self.refreshed <= now else 0       # a clock that is ahead must not ask forever
 
     def _load(self, base, numbers):
         for number in numbers:

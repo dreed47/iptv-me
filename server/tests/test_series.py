@@ -4,10 +4,12 @@ import tempfile
 import time
 import unittest
 import urllib.error
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import main
+import series
 from fastapi.testclient import TestClient
 
 PICKED = [
@@ -29,6 +31,7 @@ class SeriesTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)     # details may still be saving
         self.addCleanup(self.tmp.cleanup)
         self.picked, self.asked, self.broken = PICKED, [], {}
+        self.refreshed = None
         self.http = self.client()
 
     def client(self):
@@ -38,7 +41,7 @@ class SeriesTest(unittest.TestCase):
     def series_list(self, base):
         if self.picked is None:
             raise OSError("down")
-        return self.picked
+        return {"series": self.picked, "refreshed": self.refreshed}
 
     def series(self, base, number):
         self.asked.append(number)
@@ -156,6 +159,44 @@ class SeriesTest(unittest.TestCase):
         self.assertEqual(self.place("x", 5), 404)
         self.assertEqual(self.mark("1" * 16, True), 404)
         self.assertEqual(self.place("101", 5, 0), 422)
+
+    def asked_again(self):
+        self.asked = []
+        self.http = self.client()
+        self.loaded()
+        return sorted(self.asked)
+
+    def test_refresh_in_the_manager_asks_for_new_episodes_once(self):
+        self.loaded()
+        time.sleep(0.002)
+        self.refreshed = time.time()
+        self.assertEqual(self.asked_again(), ["11", "12"])
+        self.assertEqual(self.asked_again(), [])
+
+    def test_a_refresh_time_ahead_of_the_clock_is_left_out(self):
+        self.loaded()
+        self.refreshed = time.time() + 900
+        self.assertEqual(self.asked_again(), [])
+
+    def test_nightly_check(self):
+        five, day = time.mktime((2026, 7, 14, 5, 0, 0, 0, 0, -1)), 86400
+        self.assertEqual(series.last_nightly(five), five)
+        self.assertEqual(series.last_nightly(five + 3600), five)
+        self.assertEqual(series.last_nightly(five - 60), five - day)
+        self.loaded()
+        time.sleep(0.002)
+        night = time.time()
+        with mock.patch.object(series, "last_nightly", lambda now: night):
+            self.assertEqual(self.asked_again(), ["11", "12"])
+
+    def test_new_episodes_are_found_with_no_tv_asking(self):
+        main.create_app(self.tmp.name, "http://manager.test", movie_pause=0, watch=60, movies=lambda _: {"movies": []},
+                        series_list=self.series_list, series=self.series)
+        for _ in range(300):
+            if len(self.asked) == 2:
+                break
+            time.sleep(0.01)
+        self.assertEqual(sorted(self.asked), ["11", "12"])
 
 
 if __name__ == "__main__":
