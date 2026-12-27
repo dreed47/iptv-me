@@ -1,4 +1,4 @@
-"""This week's NFL games, matched to the channels that can show them."""
+"""The next games in each sport, matched to the channels that can show them."""
 
 import json
 import logging
@@ -13,10 +13,23 @@ from zoneinfo import ZoneInfo
 from store import STATION_NETWORKS
 
 logger = logging.getLogger("uvicorn.error")
-SCHEDULE_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
+SCHEDULE_URL = "https://site.api.espn.com/apis/site/v2/sports"
+LEAGUES = {     # by sport: its place in the schedule, and whether that is asked for by the day or gives a week or more
+    "nfl": ("football/nfl", False),
+    "ncaaf": ("football/college-football", False),
+    "nba": ("basketball/nba", True),
+    "nhl": ("hockey/nhl", True),
+    "mlb": ("baseball/mlb", True),
+}
+SPORT_WORDS = { # a channel name with another sport's word is not this game: Jets and Panthers play in two sports
+    "nfl": {"nfl"}, "ncaaf": {"ncaaf", "football", "cfb"}, "nba": {"nba", "basketball"}, "nhl": {"nhl", "hockey"},
+    "mlb": {"mlb", "baseball"}, "": {"ncaab", "ncaaw", "wnba", "ahl", "soccer", "lacrosse", "softball", "volleyball", "women", "womens"},
+}
 EASTERN = ZoneInfo("America/New_York")   # provider channel names use Eastern dates
 FRESH_SECONDS = 60
 LONGEST_GAME = timedelta(hours=5)
+DAYS_AHEAD = 7                  # the college schedule holds every bowl game
+MOST_OPTIONS = 6
 MAX_BYTES = 10_000_000
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 
@@ -28,9 +41,19 @@ NETWORKS = {
     "ABC": (r"\bABC\b", r"\bNEWS\b"),
     "ESPN": (r"^ESPN( U?HD)?$", None),
     "ESPN2": (r"^ESPN ?2\b", None),
+    "ESPNU": (r"^ESPN ?U( HD)?$", None),
     "NFL Net": (r"\bNFL NET(WORK)?\b", r"\bALT\b"),
+    "NHL Net": (r"\bNHL NET(WORK)?\b", None),
+    "MLB Net": (r"\bMLB NET(WORK)?\b", None),
+    "NBA TV": (r"\bNBA ?TV\b", None),
+    "CBSSN": (r"\bCBS SPORTS NET(WORK)?\b", None),
+    "TNT": (r"^TNT\b", r"\bSPORTS?\b"),
+    "TBS": (r"^TBS\b", None),
+    "CW": (r"\bCW\b", None),
+    "USA Net": (r"^USA NET(WORK)?\b", None),
 }
-REGIONAL = ("Fox", "CBS")   # these show a different game in each area
+REGIONAL = ("Fox", "CBS")   # these show a different game in each area...
+REGIONAL_SPORTS = ("nfl", "mlb")    # ...in these sports
 
 
 def get_json(url, timeout):
@@ -39,8 +62,16 @@ def get_json(url, timeout):
         return json.loads(response.read(MAX_BYTES))
 
 
-def fetch_schedule():
-    return parse_schedule(get_json(SCHEDULE_URL, 8))
+def fetch_schedule(sport, now):
+    """The games around now. By the day it is yesterday too, for a game that runs past midnight."""
+    path, by_day = LEAGUES[sport]
+    url = f"{SCHEDULE_URL}/{path}/scoreboard"
+    if not by_day:
+        return parse_schedule(get_json(url + ("?groups=80&limit=200" if sport == "ncaaf" else ""), 8), sport)
+    today = now.astimezone(EASTERN).date()
+    days = (today + timedelta(days=n) for n in (-1, 0, 1))
+    found = [parse_schedule(get_json(f"{url}?dates={day:%Y%m%d}", 8), sport) for day in days]
+    return list({game["id"]: game for games in found for game in games}.values())
 
 
 def fetch_search(base, words):
@@ -49,20 +80,32 @@ def fetch_search(base, words):
     return get_json(f"{base}/api/tv/channels?{query}", 30)["channels"]
 
 
-def parse_schedule(data):
+def team_names(team, sport):
+    """What to call a team, then the other names a channel may use. Colleges go by the place, not the mascot."""
+    names = (team["shortDisplayName"], team["location"]) if sport == "ncaaf" else (team["name"],)
+    return list(dict.fromkeys(names))
+
+
+def parse_schedule(data, sport="nfl"):
     games = []
     for event in data["events"]:
         try:
             match = event["competitions"][0]
             parse_start(event["date"])
             teams = {t["homeAway"]: t["team"] for t in match["competitors"]}
+            away, home = (team_names(teams[side], sport) for side in ("away", "home"))
+            codes = [teams["away"]["abbreviation"], teams["home"]["abbreviation"]]
+            if codes == ["TBD", "TBD"]:
+                continue
             games.append({
                 "id": str(event["id"]),
                 "start": event["date"],
                 "state": event["status"]["type"]["state"],
-                "away": teams["away"]["name"], "home": teams["home"]["name"],
-                "teams": [teams["away"]["abbreviation"], teams["home"]["abbreviation"]],
-                "networks": [n for b in match.get("broadcasts") or [] for n in b.get("names") or []],
+                "title": f"{away[0]} {'vs' if match.get('neutralSite') and sport == 'ncaaf' else 'at'} {home[0]}",
+                "names": [away, home],
+                "teams": codes,
+                "networks": [n for b in match.get("broadcasts") or [] if b.get("market", "national") == "national"
+                             for n in b.get("names") or []],
             })
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             logger.warning("Skipped a game in the schedule: %r", exc)
@@ -75,35 +118,102 @@ def parse_start(text):
 
 
 def named_day(name):
-    """The (month, day) in a channel name such as "12/26 8pm" or "Dec 27 13:00", else None."""
+    """The (month, day) in a channel name such as "12/26 8pm", "Dec 27 13:00", "27 Dec 14:30" or "2026-12-27", else None."""
+    found = re.search(r"\b(20\d\d)-(\d\d)-(\d\d)\b", name)
+    if found:
+        return int(found[2]), int(found[3])
+    found = re.search(r"\b(\d\d)-(\d\d)-(20\d\d)\b(?:\D+(\d\d):(\d\d))?", name)
+    if found:
+        day, month, year, hour, minute = (int(part or 0) for part in found.groups())
+        try:
+            # These say GMT, but the times are Central European. Take them to Eastern.
+            eastern = datetime(year, month, day, hour, minute) - timedelta(hours=6 if found[4] else 0)
+        except ValueError:
+            return None
+        return eastern.month, eastern.day
     found = re.search(r"\b(\d{1,2})/(\d{1,2})\b", name)
     if found:
         return int(found[1]), int(found[2])
-    found = re.search(rf"\b({'|'.join(MONTHS)})[a-z]* (\d{{1,2}})\b", name, re.IGNORECASE)
+    months = "|".join(MONTHS)
+    found = re.search(rf"\b(\d{{1,2}}) ({months})[a-z]* \d\d:\d\d", name, re.IGNORECASE)
+    if found:
+        return MONTHS.index(found[2].lower()) + 1, int(found[1])
+    found = re.search(rf"\b({months})[a-z]* (\d{{1,2}})\b", name, re.IGNORECASE)
     return (MONTHS.index(found[1].lower()) + 1, int(found[2])) if found else None
 
 
-def game_channels(game, channels):
+def search_words(game, sport):
+    """IPTV Manager wants every word in the name, so ask only for those that all of a team's names share."""
+    out = ["NFL"] if sport == "nfl" else []
+    for names in game["names"]:
+        shared = [word for word in names[0].split() if all(word in name.split() for name in names)]
+        out += shared or [names[-1]]
+    return " ".join(out)
+
+
+def words_in(text):
+    return re.findall(r"\w+", text.lower())
+
+
+def right_sport(sport, name):
+    words = words_in(name)
+    if sport == "nfl":
+        return words[:1] == ["nfl"]
+    title = re.sub(r"\|\s*[A-Z]{2}:[^|]*$", "", name)     # a game can be on "US: SOCCER PPV 61"
+    others = set().union(*(found for key, found in SPORT_WORDS.items() if key != sport))
+    if others & set(words_in(title)):
+        return False
+    return sport != "ncaaf" or bool(SPORT_WORDS[sport] & set(words))    # college names say little on their own
+
+
+def in_english(name):
+    """Leave out other countries' channels and the Spanish copies."""
+    countries = re.findall(r"(?:^|\|)\s*([A-Z]{2}):", name)
+    return all(country in ("US", "CA", "UK") for country in countries) and not re.search(r"\((ESP|SE|NO|DK|FI|BR|DE|FR)\)", name)
+
+
+def channel_label(sport, name):
+    """The part of a long channel name that tells it from the others."""
+    if re.match(rf"({sport}|nfl)\s*\d*\s*[|:]", name, re.IGNORECASE):
+        return "4K game channel" if "4k" in words_in(name) else "Game channel"
+    found = re.match(r"US \((.+?) \d+\)", name)
+    if found:
+        side = re.search(r"\(([^()]+ Broadcast)\)", name)
+        return f"{found[1]}, {side[1]}" if side else found[1]
+    parts = [part.strip() for part in re.split(r"[:|]", name) if part.strip()]
+    if re.search(r"\b(vs?|at)\b|@", parts[0], re.IGNORECASE) or parts[0].lower() in ("next", "live", "now"):
+        return " ".join(parts[-1].split())
+    return parts[0]
+
+
+def game_channels(game, channels, sport="nfl", now=None):
     """The provider's channels for this game, best first."""
     day = parse_start(game["start"]).astimezone(EASTERN)
+    today = now.astimezone(EASTERN).date() if now else None
     ranked = []
     for channel in channels:
         name = channel["name"]
-        words = re.findall(r"\w+", name.lower())
-        if not words or words[0] != "nfl" or not {game["away"].lower(), game["home"].lower()} <= set(words):
+        words = set(words_in(name))
+        if not right_sport(sport, name) or not in_english(name) or re.match(r"\s*ended\b", name, re.IGNORECASE):
             continue
-        if named_day(name) not in (None, (day.month, day.day)):
+        if not all(any(set(words_in(alias)) <= words for alias in names) for names in game["names"]):
+            continue
+        named = named_day(name)
+        if named not in (None, (day.month, day.day)):
             continue   # the same teams on another day
-        plain = re.match(r"NFL\s*\|", name) is not None
-        ranked.append(((not plain, "4k" in words), {
-            "label": "4K game channel" if "4k" in words else "Game channel" if plain else re.split(r"[:|]", name)[0].strip(),
+        if named is None and LEAGUES[sport][1] and day.date() != today:
+            continue   # the same teams can play two days in a row, and a name without a day means today
+        label = channel_label(sport, name)
+        kind = 0 if label == "Game channel" else 1 if label == "4K game channel" else 3 if "8K EXCLUSIVE" in name else 2
+        ranked.append((kind, {
+            "label": label,
             "path": f"/api/tv/channels/{channel['id']}/stream",
             "other_game": False,
         }))
-    return [option for _, option in sorted(ranked, key=lambda r: r[0])]
+    return [option for _, option in sorted(ranked, key=lambda r: r[0])][:MOST_OPTIONS]
 
 
-def network_channels(game, lineup):
+def network_channels(game, lineup, sport="nfl"):
     options = []
     for network in game["networks"]:
         wanted, unwanted = NETWORKS.get(network, (None, None))
@@ -113,7 +223,7 @@ def network_channels(game, lineup):
                 options.append({
                     "label": channel["name"],
                     "path": f"/auto/v{channel['number']}",
-                    "other_game": network in REGIONAL,
+                    "other_game": network in REGIONAL and sport in REGIONAL_SPORTS,
                 })
                 break
     return options
@@ -128,45 +238,42 @@ def station_network(name):
     return None
 
 
-def antenna_channels(game, stations):
+def antenna_channels(game, stations, sport="nfl"):
     """Every antenna channel on the game's network. Two cities' stations can show different games."""
     return [{
         "key": s["key"], "number": s["number"], "name": s["name"], "url": s["url"], "preset": s["preset"],
-        "other_game": s["network"] in REGIONAL,
+        "other_game": s["network"] in REGIONAL and sport in REGIONAL_SPORTS,
     } for s in stations if s["network"] in game["networks"]]
 
 
 class Games:
     def __init__(self, store, schedule=fetch_schedule, search=fetch_search, now=lambda: datetime.now(timezone.utc)):
         self.store, self.schedule, self.search, self.now = store, schedule, search, now
-        self.lock = threading.Lock()
-        self.at = None
-        self.base = None
-        self.found = ([], None)
+        self.locks = {sport: threading.Lock() for sport in LEAGUES}
+        self.kept = {}      # by sport: (when it was made, IPTV Manager's address, games, problem)
 
-    def nfl(self, base, lineup, teams, stations=()):
+    def list(self, sport, base, lineup, teams, stations=()):
         """The games still to play or on now: chosen teams first, then live, then by start."""
-        with self.lock:
-            if self.at is None or self.base != base or time.monotonic() - self.at > FRESH_SECONDS:
-                self.found = self._look(base, lineup)
-                self.at, self.base = time.monotonic(), base
-            games, problem = self.found
-        games = [{**g, "mine": any(t in teams for t in g["teams"]), "antenna": antenna_channels(g, stations)} for g in games]
+        with self.locks[sport]:
+            at, for_base, games, problem = self.kept.get(sport) or (None, None, [], None)
+            if at is None or for_base != base or time.monotonic() - at > FRESH_SECONDS:
+                games, problem = self._look(sport, base, lineup)
+                self.kept[sport] = (time.monotonic(), base, games, problem)
+        games = [{**g, "mine": any(t in teams for t in g["teams"]), "antenna": antenna_channels(g, stations, sport)} for g in games]
         games.sort(key=lambda g: (not g["mine"], not g["live"], g["start"]))
         return {"games": games, "problem": problem}
 
-    def _look(self, base, lineup):
-        problem = None
+    def _look(self, sport, base, lineup):
+        problem, now, kept = None, self.now(), f"games-{sport}"
         try:
-            rows = self.schedule()
-            self.store.cache_put("nfl", rows)
+            rows = self.schedule(sport, now)
+            self.store.cache_put(kept, rows)
             fresh = True
         except Exception as exc:
-            logger.warning("NFL schedule failed: %r", exc)
-            rows, fresh = self.store.cache_get("nfl") or [], False
+            logger.warning("%s schedule failed: %r", sport, exc)
+            rows, fresh = self.store.cache_get(kept) or [], False
             problem = "The game schedule is not answering, so times may be old" if rows else \
                 "The game schedule is not answering"
-        now = self.now()
         games = []
         searching = bool(base)
         if not base:
@@ -175,18 +282,20 @@ class Games:
             start = parse_start(game["start"])
             if game["state"] == "post" or (not fresh and now - start > LONGEST_GAME):
                 continue
+            if sport == "ncaaf" and start - now > timedelta(days=DAYS_AHEAD):
+                continue
             channels = []
             if searching:
                 try:
-                    channels = self.search(base, f"NFL {game['away']} {game['home']}")
+                    channels = self.search(base, search_words(game, sport))
                 except Exception as exc:
                     logger.warning("Game channel search failed: %r", exc)
                     searching = False   # don't wait for the same failure once per game
                     problem = "IPTV Manager is not answering"
             games.append({
-                "id": game["id"], "title": f"{game['away']} at {game['home']}", "start": game["start"],
+                "id": game["id"], "title": game["title"], "start": game["start"],
                 "live": game["state"] == "in" or (not fresh and start <= now),
                 "teams": game["teams"], "networks": game["networks"],
-                "options": game_channels(game, channels) + network_channels(game, lineup),
+                "options": game_channels(game, channels, sport, now) + network_channels(game, lineup, sport),
             })
         return games, problem

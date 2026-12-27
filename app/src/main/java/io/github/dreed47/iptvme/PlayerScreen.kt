@@ -48,7 +48,7 @@ data class Playing(val options: List<Option>, val index: Int = 0, val title: Str
 
     companion object {
         /** Games on IPTV share one number, so they share one Fast/Balanced/Smooth choice and one history name. */
-        const val GAME = "NFL"
+        const val GAME = "Game"
 
         fun channel(c: Channel) = Playing(listOf(Option(c)))
 

@@ -15,20 +15,18 @@ STATION_NETWORKS = ("Fox", "CBS", "NBC", "ABC")
 HISTORY_DAYS = 90
 DETAILS_TABLES = {"movies": "movie_details", "series": "series_details"}
 
-NFL_TEAMS = {
-    "ARI": "Arizona Cardinals", "ATL": "Atlanta Falcons", "BAL": "Baltimore Ravens",
-    "BUF": "Buffalo Bills", "CAR": "Carolina Panthers", "CHI": "Chicago Bears",
-    "CIN": "Cincinnati Bengals", "CLE": "Cleveland Browns", "DAL": "Dallas Cowboys",
-    "DEN": "Denver Broncos", "DET": "Detroit Lions", "GB": "Green Bay Packers",
-    "HOU": "Houston Texans", "IND": "Indianapolis Colts", "JAX": "Jacksonville Jaguars",
-    "KC": "Kansas City Chiefs", "LAC": "Los Angeles Chargers", "LAR": "Los Angeles Rams",
-    "LV": "Las Vegas Raiders", "MIA": "Miami Dolphins", "MIN": "Minnesota Vikings",
-    "NE": "New England Patriots", "NO": "New Orleans Saints", "NYG": "New York Giants",
-    "NYJ": "New York Jets", "PHI": "Philadelphia Eagles", "PIT": "Pittsburgh Steelers",
-    "SEA": "Seattle Seahawks", "SF": "San Francisco 49ers", "TB": "Tampa Bay Buccaneers",
-    "TEN": "Tennessee Titans", "WSH": "Washington Commanders",
-}
-SPORTS = {"nfl": {"name": "NFL", "teams": NFL_TEAMS}}
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "sports.json"), encoding="utf-8") as _file:
+    SPORTS = json.load(_file)   # {"nfl": {"name": "NFL", "teams": {"PIT": "Pittsburgh Steelers"}}}
+
+# The name IPTV Manager knows it by, the name to show, TMDB's US provider numbers.
+SERVICES = (
+    ("netflix", "Netflix", "8|1796"),
+    ("prime", "Prime Video", "9|2100"),
+    ("apple", "Apple TV", "350"),
+    ("disney", "Disney+", "337"),
+    ("hulu", "Hulu", "15"),
+    ("max", "HBO Max", "1899"),
+)
 
 LANGUAGES = {                   # the ones IPTV Manager can search the provider for
     "en": "English", "es": "Spanish", "fr": "French", "de": "German", "it": "Italian",
@@ -44,7 +42,8 @@ DEFAULTS = {
     "quick_start_seconds": 3,
     "catch_up_speed": 0.95,
     "retry_seconds": 1,         # first wait before reconnecting; the app backs off from here
-    "teams": {"nfl": []},
+    "teams": {sport: [] for sport in SPORTS},
+    "hidden_services": [],      # streaming services left off the home screen, so a new one starts as shown
 }
 
 _INTS = {
@@ -96,7 +95,7 @@ def check(key, value):
     if key == "teams":
         if not isinstance(value, dict):
             raise ValueError("teams must list team codes by sport")
-        clean = {}
+        clean = {sport: [] for sport in SPORTS}
         for sport, codes in value.items():
             if sport not in SPORTS or not isinstance(codes, list):
                 raise ValueError(f"Unknown sport: {sport}")
@@ -105,6 +104,11 @@ def check(key, value):
                     raise ValueError(f"Unknown team: {code}")
             clean[sport] = list(dict.fromkeys(codes))
         return clean
+    if key == "hidden_services":
+        known = [service for service, _, _ in SERVICES]
+        if not isinstance(value, list) or any(service not in known for service in value):
+            raise ValueError("hidden_services must be some of " + ", ".join(known))
+        return [service for service in known if service in value]
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{key} must be a number")
     if key == "catch_up_speed":
@@ -198,9 +202,9 @@ class Store:
         return self.settings()
 
     def reset_settings(self):
-        """Back to normal playback. The language, source, teams, channels and history stay."""
+        """Back to normal playback. The language, sources, teams, streaming services, channels and history stay."""
         with self._db() as con:
-            con.execute("DELETE FROM settings WHERE key NOT IN ('language', 'teams', 'manager_url', 'antenna_url')")
+            con.execute("DELETE FROM settings WHERE key NOT IN ('language', 'teams', 'hidden_services', 'manager_url', 'antenna_url')")
         return self.settings()
 
     def address(self, kind):

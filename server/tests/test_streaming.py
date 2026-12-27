@@ -84,6 +84,20 @@ class StreamingTest(unittest.TestCase):
         self.assertEqual(len(self.batches), 1)
         self.assertEqual(self.batches[0][0], {"kind": "movie", "title": "Film A", "year": 2026, "service": "hulu", "countries": []})
 
+    def test_a_hidden_service_has_no_rows_but_comes_back_at_once(self):
+        self.streaming.refresh("http://manager.test")
+        app = main.create_app(
+            self.tmp.name, "http://manager.test", tmdb_key=KEY, tmdb=self.tmdb, find=self.find,
+            movies=lambda base: {"movies": []}, series_list=lambda base: {"series": []},
+        )
+        shown = lambda: TestClient(app).get("/api/streaming").json()["rows"]
+        every = [row["name"] for row in shown()]
+        self.assertIn("New on Hulu", every)
+        self.streaming.store.save_settings({"hidden_services": ["hulu"]})
+        self.assertEqual([row["name"] for row in shown()], [name for name in every if "Hulu" not in name])
+        self.streaming.store.save_settings({"hidden_services": []})
+        self.assertEqual([row["name"] for row in shown()], every)
+
     def test_one_batch_fits_in_what_the_manager_accepts(self):
         from streaming import KINDS, LISTS, PAGES, SERVICES
         self.assertLessEqual(len(SERVICES) * len(LISTS) * len(KINDS) * len(PAGES) * 20, 1000)

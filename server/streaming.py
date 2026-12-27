@@ -13,19 +13,12 @@ from itertools import chain, zip_longest
 
 from movies import MAX_BYTES
 from series import last_nightly
+from store import SERVICES
 
 logger = logging.getLogger("uvicorn.error")
 TMDB = "https://api.themoviedb.org/3"
 PICTURES = "https://image.tmdb.org/t/p"
 CREDIT = "This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming data from JustWatch."
-SERVICES = (                    # the name IPTV Manager knows it by, the name to show, TMDB's US provider numbers
-    ("netflix", "Netflix", "8|1796"),
-    ("prime", "Prime Video", "9|2100"),
-    ("apple", "Apple TV", "350"),
-    ("disney", "Disney+", "337"),
-    ("hulu", "Hulu", "15"),
-    ("max", "HBO Max", "1899"),
-)
 KINDS = {"movie": ("movie", "primary_release_date"), "series": ("tv", "first_air_date")}
 LISTS = ("Popular", "New")
 PAGES = (1, 2)                  # 20 titles each. IPTV Manager takes at most 1000 titles in one go
@@ -203,11 +196,13 @@ class Streaming:
 
     def list(self, library, shows, base):
         """The rows, with what the library knows about each title."""
-        rows = self.saved()["rows"]
+        hidden = self.store.settings()["hidden_services"]
+        names = {f"{name} on {shown}" for service, shown, _ in SERVICES if service in hidden for name in LISTS}
+        rows = [row for row in self.saved()["rows"] if row["name"] not in names]
         known = with_library([title for row in rows for title in row["titles"]], library, shows, base)
         titles = iter(known)
         return {
             "rows": [{"name": row["name"], "titles": [next(titles) for _ in row["titles"]]} for row in rows],
             "credit": CREDIT if rows else "",
-            "loading": bool(self.key) and not rows,
+            "loading": bool(self.key) and not self.saved()["rows"],
         }

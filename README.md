@@ -53,10 +53,15 @@ network or first letter.
 Netflix, Prime Video, Apple TV+, Disney+, Hulu and HBO Max. To make a channel a favorite, hold
 OK on it. Hold OK again to remove it.
 
+**Games** lists games from the NFL, college football, the NBA, the NHL and MLB for the next
+week, with the channels that show each one. Choose your teams on the settings page, under
+**Sports**, to put their games first.
+
 The streaming rows list only titles your IPTV provider has, and play them from there. They need
 a free TMDB key: see [server/README.md](server/README.md). Titles play in regular HD, and their
 page offers 4K when there is a 4K version. Hold OK on a title to add it to your library in IPTV
-Manager. To remove it, use IPTV Manager.
+Manager. To remove it, use IPTV Manager. To hide the rows of a service, use the settings page,
+under **Playback**.
 
 **Movies** and **Series** list what you picked in IPTV Manager. The app keeps your place in
 each one, and shows subtitles when the file has them.

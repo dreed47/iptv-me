@@ -85,14 +85,15 @@ class ServerTest(unittest.TestCase):
         r = self.http.put("/api/settings", json={"changes": {"default_preset": "FAST", "teams": {"nfl": ["PIT", "CIN"]}}})
         self.assertEqual(r.status_code, 200)
         saved = self.client().get("/api/settings").json()
-        self.assertEqual((saved["default_preset"], saved["teams"]), ("FAST", {"nfl": ["PIT", "CIN"]}))
+        self.assertEqual((saved["default_preset"], saved["teams"]), ("FAST", {**DEFAULTS["teams"], "nfl": ["PIT", "CIN"]}))
 
     def test_bad_settings_change_nothing(self):
         for bad in (
             {"smooth_seconds": 61}, {"smooth_seconds": 1.5}, {"smooth_seconds": True}, {"smooth_seconds": "9"},
             {"catch_up_speed": 0.5}, {"quick_start": 1}, {"nope": 1}, {"teams": {"nfl": ["XXX"]}},
             {"teams": {"nfl": [["PIT"]]}}, {"teams": {"golf": []}}, {"default_preset": "slow"},
-            {"language": "xx"}, {"language": ["en"]}, {"language": None},
+            {"language": "xx"}, {"language": ["en"]}, {"language": None}, {"hidden_services": ["blockbuster"]},
+            {"hidden_services": "hulu"}, {"hidden_services": [["hulu"]]},
         ):
             r = self.http.put("/api/settings", json={"changes": {"fast_seconds": 5, **bad}})
             self.assertEqual(r.status_code, 422, bad)
@@ -106,12 +107,26 @@ class ServerTest(unittest.TestCase):
         self.http.put("/api/settings", json={"changes": {"language": "es"}})
         self.assertEqual(self.http.get("/api/config").json()["settings"]["language"], "es")
 
+    def test_the_app_and_the_page_get_every_sport_and_service(self):
+        listed = self.http.get("/api/config").json()["sports"]
+        self.assertEqual([s["key"] for s in listed], ["nfl", "ncaaf", "nba", "nhl", "mlb"])
+        self.assertEqual({s["key"]: s["name"] for s in listed}, {k: s["name"] for k, s in self.http.get("/api/sports").json().items()})
+        self.assertEqual(self.http.get("/api/services").json()["hulu"], "Hulu")
+        self.assertEqual(self.http.get("/api/games/golf").status_code, 404)
+
+    def test_teams_saved_before_there_were_more_sports_still_count(self):
+        store = Store(os.path.join(self.tmp.name, "old.db"))
+        with store._db() as con:
+            con.execute("INSERT INTO settings (key, value) VALUES ('teams', '{\"nfl\": [\"CIN\"]}')")
+        self.assertEqual(store.settings()["teams"], {**DEFAULTS["teams"], "nfl": ["CIN"]})
+
     def test_reset_keeps_language_teams_and_channels(self):
-        self.http.put("/api/settings", json={"changes": {"language": "es", "fast_seconds": 5, "teams": {"nfl": ["CIN"]}}})
+        self.http.put("/api/settings", json={"changes": {"language": "es", "fast_seconds": 5, "teams": {"nfl": ["CIN"]}, "hidden_services": ["max", "hulu"]}})
         self.http.put("/api/channels/9", json={"shown": False})
         self.assertEqual(self.http.post("/api/settings/reset", json={"confirm": False}).status_code, 422)
         s = self.http.post("/api/settings/reset", json={"confirm": True}).json()
-        self.assertEqual((s["fast_seconds"], s["teams"], s["language"]), (3, {"nfl": ["CIN"]}, "es"))
+        self.assertEqual((s["fast_seconds"], s["teams"]["nfl"], s["language"]), (3, ["CIN"], "es"))
+        self.assertEqual(s["hidden_services"], ["hulu", "max"])
         self.assertNotIn("9", self.numbers())
 
     def test_channels_hide_order_and_preset(self):

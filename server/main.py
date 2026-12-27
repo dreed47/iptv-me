@@ -22,7 +22,7 @@ from games import Games, fetch_schedule, fetch_search, station_network
 from guide import Guide
 from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, add_title, fetch_movie, fetch_movies
 from series import Series, fetch_series, fetch_series_list
-from store import ANTENNA, NO_NETWORK, PRESETS, SPORTS, Store, check_address
+from store import ANTENNA, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, check_address
 from streaming import Streaming, fetch_tmdb, find_titles, with_library
 
 logger = logging.getLogger("uvicorn.error")
@@ -331,6 +331,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
                  "image": own.get(r["number"]) or images.get(same_name(r["name"]))}
                 for r in antenna_rows if r["shown"]
             ],
+            "sports": [{"key": key, "name": sport["name"]} for key, sport in SPORTS.items()],
             "manager_ok": fresh,
         }
 
@@ -376,11 +377,17 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     def sports():
         return SPORTS
 
-    @app.get("/api/games/nfl")
-    def nfl_games():
+    @app.get("/api/games/{sport}")
+    def sport_games(sport: str):
+        if sport not in SPORTS:
+            raise HTTPException(404, "Unknown sport")
         rows, _ = lineup()
         shown = [r for r in stations()[0] if r["shown"]]
-        return games.nfl(sources["manager"].address(), rows, store.settings()["teams"]["nfl"], shown)
+        return games.list(sport, sources["manager"].address(), rows, store.settings()["teams"][sport], shown)
+
+    @app.get("/api/services")
+    def services():
+        return {service: name for service, name, _ in SERVICES}
 
     @app.get("/api/movies")
     def movie_list():

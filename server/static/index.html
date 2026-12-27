@@ -43,6 +43,9 @@ input[type=checkbox] { width: 26px; height: 26px; min-height: 0; accent-color: v
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
 .teams { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.teams:empty { display: none; }
+.sport + .sport { margin-top: 20px; }
+h3 { font-size: 1rem; margin: 0 0 8px; }
 .teams button { background: var(--go); color: var(--on-go); border-color: transparent; }
 .row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .row .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -87,10 +90,9 @@ a { color: var(--go); }
 
 <div id="sports-page" role="tabpanel" aria-labelledby="tab-sports" hidden>
   <section>
-    <h2>Your NFL teams</h2>
+    <h2>Your teams</h2>
     <p>Their games go at the top of the Games screen. Select a team to remove it.</p>
-    <div class="teams" id="teams"></div>
-    <select id="addTeam" class="wide" aria-label="Add a team"></select>
+    <div id="teams"></div>
   </section>
 </div>
 
@@ -109,6 +111,11 @@ a { color: var(--go); }
       <option value="es">Spanish</option>
       <option value="tr">Turkish</option>
     </select>
+  </section>
+  <section>
+    <h2>Streaming rows</h2>
+    <p>The “Popular” and “New” rows on the TV’s Home screen. Untick a service to hide its rows.</p>
+    <div id="services"></div>
   </section>
   <section>
     <h2>Normal picture mode</h2>
@@ -164,7 +171,7 @@ const ADVANCED = [
   ["catch_up_speed", "Speed while filling up (1 is full speed)", 0.9, 0.99, 0.01],
   ["retry_seconds", "Seconds before the first reconnect", 1, 30, 1]];
 const FIRST = 40;
-let settings, nfl, channels = [], stations = [], noteTimer, kind = "iptv", showAll = false;
+let settings, sports, services, channels = [], stations = [], noteTimer, kind = "iptv", showAll = false;
 const opened = new Set();  // channels whose options are open
 
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -188,11 +195,21 @@ function modes(value, extra) {
   s.value = value ?? ""; return s;
 }
 function drawSettings() {
-  const mine = settings.teams.nfl ?? [];
-  $("teams").replaceChildren(...mine.map(code => make("button", { textContent: nfl[code] + " ✕", ariaLabel: "Remove " + nfl[code],
-    onclick: () => saveSettings({ teams: { ...settings.teams, nfl: mine.filter(c => c !== code) } }) })));
-  $("addTeam").replaceChildren(new Option("Add a team…", ""), ...Object.entries(nfl).filter(([c]) => !mine.includes(c)).map(([c, n]) => new Option(n, c)));
-  $("addTeam").onchange = e => e.target.value && saveSettings({ teams: { ...settings.teams, nfl: [...mine, e.target.value] } });
+  $("teams").replaceChildren(...Object.entries(sports).map(([sport, { name, teams }]) => {
+    const mine = settings.teams[sport];
+    const saveTeams = codes => saveSettings({ teams: { ...settings.teams, [sport]: codes } });
+    const add = make("select", { className: "wide", ariaLabel: `Add a team, ${name}` }, new Option("Add a team…", ""),
+      ...Object.entries(teams).filter(([code]) => !mine.includes(code)).map(([code, team]) => new Option(team, code)));
+    add.onchange = () => add.value && saveTeams([...mine, add.value]);
+    return make("div", { className: "sport" }, make("h3", {}, name),
+      make("div", { className: "teams" }, ...mine.map(code => make("button", { textContent: teams[code] + " ✕", ariaLabel: "Remove " + teams[code],
+        onclick: () => saveTeams(mine.filter(c => c !== code)) }))), add);
+  }));
+  $("services").replaceChildren(...Object.entries(services).map(([service, name]) => {
+    const hidden = settings.hidden_services, input = make("input", { type: "checkbox", checked: !hidden.includes(service) });
+    input.onchange = () => saveSettings({ hidden_services: input.checked ? hidden.filter(s => s !== service) : [...hidden, service] });
+    return make("label", {}, name, input);
+  }));
   $("language").value = settings.language;
   $("language").onchange = e => saveSettings({ language: e.target.value });
   $("default_preset").replaceChildren(...MODES.map(([k, label]) => new Option(label, k)));
@@ -312,8 +329,8 @@ $("reset").onclick = e => {
 };
 (async () => {
   try {
-    const [s, sports, c, h, a, manager, antenna] = await Promise.all([call("api/settings"), call("api/sports"), call("api/channels"), call("api/history"), call("api/antenna"), call("api/source/manager"), call("api/source/antenna")]);
-    settings = s; nfl = sports.nfl.teams; channels = c.channels; stations = a.channels;
+    const [s, sp, sv, c, h, a, manager, antenna] = await Promise.all([call("api/settings"), call("api/sports"), call("api/services"), call("api/channels"), call("api/history"), call("api/antenna"), call("api/source/manager"), call("api/source/antenna")]);
+    settings = s; sports = sp; services = sv; channels = c.channels; stations = a.channels;
     drawSource("manager", manager); drawSource("antenna", antenna); drawSettings(); drawChannels(); drawHistory(h);
     if (!manager.address && !location.hash) location.hash = "sources";
   } catch { note("Can’t load the settings. Reload the page to try again."); }

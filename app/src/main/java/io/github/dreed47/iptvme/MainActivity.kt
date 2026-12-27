@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, ANTENNA, IPTV, GUIDE, ANTENNA_GUIDE, IPTV_GUIDE, SPORTS, NFL, MOVIES, MOVIE, MOVIE_SEARCH, SERIES, SHOW, EPISODE, SERIES_SEARCH, ADDRESS }
+private enum class Screen { HOME, ANTENNA, IPTV, GUIDE, ANTENNA_GUIDE, IPTV_GUIDE, SPORTS, GAMES, MOVIES, MOVIE, MOVIE_SEARCH, SERIES, SHOW, EPISODE, SERIES_SEARCH, ADDRESS }
 
 /** A movie or an episode that is on, and where it started. Only an episode has a [show]. */
 private data class Film(val feature: Feature, val startSeconds: Int, val show: Series? = null, val episode: Episode? = null)
@@ -112,6 +112,7 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
     var screen by remember { mutableStateOf(if (address.isEmpty()) Screen.ADDRESS else Screen.HOME) }
     var playing by remember { mutableStateOf<Playing?>(null) }
     var last by remember { mutableStateOf(prefs.getString("last", null)) }
+    var sport by remember { mutableStateOf(NFL) }
     var lastGame by remember { mutableStateOf<String?>(null) }
     var gamePreset by remember {
         mutableStateOf(Preset.entries.find { it.name == prefs.getString("preset.games", null) } ?: Preset.SMOOTH)
@@ -368,7 +369,7 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
 
     BackHandler(!busy && screen != Screen.HOME && address.isNotEmpty()) {
         screen = when (screen) {
-            Screen.NFL -> Screen.SPORTS
+            Screen.GAMES -> Screen.SPORTS
             Screen.MOVIE -> movieFrom
             Screen.MOVIE_SEARCH -> Screen.MOVIES
             Screen.SHOW -> showFrom
@@ -487,8 +488,11 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
                     else -> GuideScreen(title, list, shows, last) { watch(it) }
                 }
             }
-            Screen.SPORTS -> MenuScreen("Games", listOf("NFL" to { screen = Screen.NFL }))
-            Screen.NFL -> GamesScreen(server, lastGame) { g ->
+            Screen.SPORTS -> {
+                val sports = c?.sports ?: listOf(NFL)
+                MenuScreen("Games", sports.map { it.name to { sport = it; screen = Screen.GAMES } }, start = sports.indexOf(sport).coerceAtLeast(0))
+            }
+            Screen.GAMES -> GamesScreen(server, sport, lastGame) { g ->
                 lastGame = g.id
                 playing = Playing.game(g)
             }

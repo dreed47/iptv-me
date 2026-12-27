@@ -68,13 +68,13 @@ val quiet = Color(0xFFB4C0CA)
 
 /** One screen of big buttons in a column. [note] tells the viewer about a problem. */
 @Composable
-fun MenuScreen(title: String, items: List<Pair<String, () -> Unit>>, note: String = "") {
+fun MenuScreen(title: String, items: List<Pair<String, () -> Unit>>, note: String = "", start: Int = 0) {
     val focus = remember { FocusRequester() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 48.dp, vertical = 28.dp), Arrangement.spacedBy(12.dp)) {
         Text(title, color = white, fontSize = 32.sp)
         if (note.isNotEmpty()) Text(note, color = quiet, fontSize = 22.sp)
         items.forEachIndexed { i, (label, action) ->
-            Button(onClick = action, Modifier.width(520.dp).then(if (i == 0) Modifier.focusRequester(focus) else Modifier)) {
+            Button(onClick = action, Modifier.width(520.dp).then(if (i == start) Modifier.focusRequester(focus) else Modifier)) {
                 Text(label, Modifier.padding(vertical = 6.dp), fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -159,13 +159,13 @@ fun rememberPicture(url: String): ImageRequest {
 
 /** Reads the schedule again every minute, so "Live now" stays true while the list is open. */
 @Composable
-fun GamesScreen(server: Server, last: String?, onPick: (Game) -> Unit) {
+fun GamesScreen(server: Server, sport: Sport, last: String?, onPick: (Game) -> Unit) {
     var games by remember { mutableStateOf<Games?>(null) }
     var problem by remember { mutableStateOf("") }
-    LaunchedEffect(server) {
+    LaunchedEffect(server, sport) {
         while (true) {
             try {
-                games = withContext(Dispatchers.IO) { server.games() }
+                games = withContext(Dispatchers.IO) { server.games(sport) }
                 problem = games?.problem ?: ""
             } catch (e: IOException) {
                 problem = "Can't reach the settings server. Still trying."
@@ -179,7 +179,7 @@ fun GamesScreen(server: Server, last: String?, onPick: (Game) -> Unit) {
     val start = list.indexOfFirst { it.id == last }.coerceAtLeast(0)
     val focus = remember { FocusRequester() }
     Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 28.dp)) {
-        Text("NFL games", color = white, fontSize = 32.sp)
+        Text("${sport.name} games", color = white, fontSize = 32.sp)
         when {
             problem.isNotEmpty() -> Text(problem, Modifier.padding(top = 12.dp), quiet, 22.sp)
             games == null -> Text("Finding games", Modifier.padding(top = 12.dp), quiet, 22.sp)

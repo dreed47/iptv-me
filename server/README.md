@@ -8,7 +8,8 @@ container is down.
 - Web page: `http://HOST:5110/`
 - TV app reads: `GET /api/config`
 - TV app reports viewing: `POST /api/sessions`
-- TV app lists games: `GET /api/games/nfl` (schedule from ESPN, matched by team
+- TV app lists games: `GET /api/games/SPORT` (`nfl`, `ncaaf`,
+  `nba`, `nhl` or `mlb`; schedule from ESPN, matched by team
   names to channels in IPTV Manager, and by network to antenna channels)
 - TV app lists shows: `GET /api/guide` (the next 24 hours, from IPTV Manager's
   `/epg.xml` and HDHomeRun's online guide)

@@ -14,7 +14,7 @@ class Server(val address: String) {
     fun config(): String = afterSaving { request("GET", "/api/config", null, 15_000) }
 
     /** The first search after IPTV Manager restarts can take 10 seconds or more. */
-    fun games(): Games = parseGames(request("GET", "/api/games/nfl", null, 45_000))
+    fun games(sport: Sport): Games = parseGames(request("GET", "/api/games/${sport.key}", null, 45_000))
 
     /** With nothing saved yet, the server first waits for both sources. */
     fun guide(): Guide = parseGuide(request("GET", "/api/guide", null, 75_000))

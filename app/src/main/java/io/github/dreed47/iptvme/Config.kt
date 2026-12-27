@@ -53,6 +53,7 @@ data class Settings(
 data class Config(
     val managerUrl: String, val settings: Settings, val channels: List<Channel>,
     val antenna: List<Channel> = emptyList(),
+    val sports: List<Sport> = listOf(NFL),
 ) {
     val all get() = antenna + channels
 
@@ -69,6 +70,11 @@ data class Config(
         return copy(channels = channels.set(), antenna = antenna.set())
     }
 }
+
+/** A sport in the Games menu. The settings server knows it by its [key]. */
+data class Sport(val key: String, val name: String)
+
+val NFL = Sport("nfl", "NFL")
 
 data class GameOption(val label: String, val path: String, val otherGame: Boolean)
 
@@ -110,6 +116,8 @@ fun parseConfig(json: String): Config {
                 favorite = it.optBoolean("favorite"))
         },
         antenna = antennaChannels(o),
+        // A settings server from before other sports leaves the list out.
+        sports = o.optJSONArray("sports")?.objects()?.map { Sport(it.getString("key"), it.getString("name")) } ?: listOf(NFL),
     )
 }
 

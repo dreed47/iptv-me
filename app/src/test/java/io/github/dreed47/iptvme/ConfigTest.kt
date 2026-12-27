@@ -32,6 +32,13 @@ class ConfigTest {
         assertEquals(2, s.copy(seconds = s.seconds + (Preset.FAST to 2)).startSeconds(Preset.FAST))
     }
 
+    @Test fun readsSportsAndKeepsNflForAnOlderServer() {
+        val rest = """"manager_url":"http://tv.example","settings":{},"channels":[]"""
+        assertEquals(listOf(NFL), parseConfig("{$rest}").sports)
+        val c = parseConfig("""{$rest,"sports":[{"key":"nfl","name":"NFL"},{"key":"nba","name":"NBA"}]}""")
+        assertEquals(listOf(NFL, Sport("nba", "NBA")), c.sports)
+    }
+
     @Test fun readsGames() {
         val g = parseGames(
             """{"problem":null,"games":[{"id":"1","title":"Panthers at Steelers","start":"2026-12-27T18:00Z","live":false,

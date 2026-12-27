@@ -45,10 +45,10 @@ class GamesTest(unittest.TestCase):
         self.dir = tmp.name
         self.events, self.searches, self.channels = EVENTS, [], CHANNELS
 
-    def schedule(self):
+    def schedule(self, sport, now):
         if self.events is None:
             raise OSError("down")
-        return games.parse_schedule({"events": self.events})
+        return games.parse_schedule({"events": self.events}, sport)
 
     def search(self, base, words):
         self.searches.append(words)
@@ -61,7 +61,7 @@ class GamesTest(unittest.TestCase):
         return games.Games(Store(os.path.join(self.dir, "t.db")), self.schedule, self.search, now=lambda: now, **more)
 
     def look(self, teams=(), games=None):
-        return (games or self.games()).nfl("http://m.test", LINEUP, teams)
+        return (games or self.games()).list("nfl", "http://m.test", LINEUP, teams)
 
     def test_live_first_then_by_start_and_finished_games_are_left_out(self):
         found = self.look()
@@ -94,10 +94,10 @@ class GamesTest(unittest.TestCase):
                                             "preset": None, "network": network}
         stations = [station("8.1", "FOX", "Fox"), station("19.1", "WAAA", "CBS"), station("27.2", "WBBB", "Fox")]
         kept = self.games()
-        found = kept.nfl("http://m.test", LINEUP, ["PIT"], stations)["games"]
+        found = kept.list("nfl", "http://m.test", LINEUP, ["PIT"], stations)["games"]
         self.assertEqual([[a["key"] for a in g["antenna"]] for g in found], [["ant:8.1", "ant:27.2"], ["ant:19.1"], []])
         self.assertTrue(found[0]["antenna"][0]["other_game"])
-        self.assertEqual(kept.nfl("http://m.test", LINEUP, [], [])["games"][0]["antenna"], [])   # not kept for a minute
+        self.assertEqual(kept.list("nfl", "http://m.test", LINEUP, [], [])["games"][0]["antenna"], [])   # not kept for a minute
 
     def test_no_scores_are_sent(self):
         self.assertNotIn("score", str(self.look()))
@@ -131,6 +131,102 @@ class GamesTest(unittest.TestCase):
             self.dir, "http://m.test", fetch=lambda base: LINEUP, antenna=lambda base: [], schedule=self.schedule, search=self.search))
         http.put("/api/settings", json={"changes": {"teams": {"nfl": ["PIT"]}}})
         self.assertEqual(http.get("/api/games/nfl").json()["games"][0]["title"], "Panthers at Steelers")
+
+
+def option(sport, away, home, name, start="2026-12-27T23:00Z", now=datetime(2026, 12, 27, 17, 0, tzinfo=timezone.utc)):
+    """The label this channel gets for this game, or None when it is not offered."""
+    game = {"names": [away, home], "start": start}
+    found = games.game_channels(game, [{"id": "1", "name": name}], sport, now)
+    return found[0]["label"] if found else None
+
+
+class OtherSportsTest(unittest.TestCase):
+    def nba(self, name, **more):
+        return option("nba", ["Raptors"], ["Celtics"], name, **more)
+
+    def nhl(self, name, **more):
+        return option("nhl", ["Jets"], ["Panthers"], name, **more)
+
+    def college(self, name, **more):
+        return option("ncaaf", ["Oklahoma St", "Oklahoma State"], ["Texas"], name, **more)
+
+    def test_labels(self):
+        self.assertEqual(self.nba("NBA  | 02 - 5pm Raptors at Celtics"), "Game channel")
+        self.assertEqual(self.nba("NBA  | 4K - 5pm Raptors at Celtics"), "4K game channel")
+        self.assertEqual(self.nba("Raptors vs Celtics | Sun 27 Dec 17:00 EST | US: NBA PASS PPV 11"), "NBA PASS PPV 11")
+        self.assertEqual(self.nba("Raptors vs Celtics | Sun 27 Dec 17:00 EST | US: SOCCER PPV 61"), "SOCCER PPV 61")
+        self.assertEqual(self.nhl("US (ESPN+ 100) | Jets vs. Panthers (Panthers Broadcast) (2026-12-27 18:00:05)"), "ESPN+, Panthers Broadcast")
+
+    def test_the_same_team_names_in_another_sport_do_not_match(self):
+        self.assertIsNone(self.nhl("NFL  | 02 - 1pm Jets at Panthers"))
+        self.assertIsNone(self.nba("NCAAB: Raptors at Celtics"))
+        self.assertIsNone(self.college("US (ESPN+ 7) | Men's Basketball: Oklahoma State vs. Texas (2026-12-27 18:00:05)"))
+        self.assertIsNone(self.college("Oklahoma State vs Texas | US: PPV 3"))
+
+    def test_a_college_can_go_by_either_name(self):
+        for name in ("NCAAF | 01 - Oklahoma St at Texas", "NCAAF | 01 - Oklahoma State at Texas"):
+            self.assertEqual(self.college(name), "Game channel")
+        self.assertEqual(games.search_words({"names": [["Oklahoma St", "Oklahoma State"], ["Texas"]]}, "ncaaf"), "Oklahoma Texas")
+        self.assertEqual(games.search_words({"names": [["Jets"], ["Panthers"]]}, "nfl"), "NFL Jets Panthers")
+
+    def test_other_languages_and_ended_games_are_left_out(self):
+        self.assertIsNone(self.nba("Raptors vs Celtics | SE: VIAPLAY 4"))
+        self.assertIsNone(self.nba("NBA | Raptors vs Celtics (ESP)"))
+        self.assertIsNone(self.nba("ENDED | Raptors vs Celtics | US: NBA PASS PPV 11"))
+
+    def test_days(self):
+        self.assertIsNone(self.nba("NBA | Raptors at Celtics 26 Dec 17:00"))
+        self.assertIsNone(self.nba("NBA | Raptors at Celtics", start="2026-12-29T00:00Z"))      # no day means today
+        for name, day in {
+            "x (2026-12-27 17:00:05)": (12, 27), "x 27 Dec 14:30": (12, 27), "x Dec 27 13:00": (12, 27), "x 9/14 1pm": (9, 14),
+            "x 28-12-2026 | 02:30 (GMT)": (12, 27), "x 27-12-2026": (12, 27), "x 99-99-2026 | 02:30": None, "x 4K 02": None,
+        }.items():
+            self.assertEqual(games.named_day(name), day, name)
+
+    def test_only_six(self):
+        many = [{"id": str(i), "name": f"NBA | {i} - Raptors at Celtics"} for i in range(9)]
+        game = {"names": [["Raptors"], ["Celtics"]], "start": "2026-12-27T23:00Z"}
+        found = games.game_channels(game, many, "nba", datetime(2026, 12, 27, 17, 0, tzinfo=timezone.utc))
+        self.assertEqual(len(found), 6)
+
+    def test_schedule_by_the_day(self):
+        asked, kept = [], games.get_json
+        self.addCleanup(setattr, games, "get_json", kept)
+        games.get_json = lambda url, timeout: asked.append(url) or {"events": [PANTHERS]}
+        now = datetime(2026, 12, 28, 2, 0, tzinfo=timezone.utc)
+        self.assertEqual(len(games.fetch_schedule("nhl", now)), 1)
+        self.assertEqual([url[-8:] for url in asked], ["20261226", "20261227", "20261228"])
+        games.fetch_schedule("nfl", now)
+        self.assertEqual(len(asked), 4)
+        self.assertTrue(asked[3].endswith("/football/nfl/scoreboard"))
+
+    def test_college_schedule(self):
+        def college(code, short, location):
+            return {"team": {"abbreviation": code, "name": "Cats", "shortDisplayName": short, "location": location}}
+        def bowl(number, away, home, **more):
+            return {"id": number, "date": "2026-12-28T18:00Z", "status": {"type": {"state": "pre"}}, "competitions": [{
+                "competitors": [{"homeAway": "away", **away}, {"homeAway": "home", **home}], **more}]}
+        cowboys, tbd = college("OKST", "Oklahoma St", "Oklahoma State"), college("TBD", "TBD", "TBD")
+        texas = college("TEX", "Texas", "Texas")
+        found = games.parse_schedule({"events": [
+            bowl("1", cowboys, texas, neutralSite=True, broadcasts=[
+                {"market": "home", "names": ["Local"]}, {"market": "national", "names": ["ESPN"]}]),
+            bowl("2", tbd, tbd)]}, "ncaaf")
+        self.assertEqual([(g["title"], g["networks"]) for g in found], [("Oklahoma St vs Texas", ["ESPN"])])
+        self.assertEqual(found[0]["names"][0], ["Oklahoma St", "Oklahoma State"])
+
+    def test_more_networks(self):
+        lineup = [{"number": str(n), "name": name} for n, name in enumerate((
+            "THE BIG BANG THEORY", "ACCORDING TO JIM", "TNT HD", "TBS HD", "CW PITTSBURGH", "MLB NETWORK (US)", "ESPN U HD",
+            "NHL NETWORK", "USA NETWORK 4K", "ESPN HD"))]
+        for network, number in {"TNT": 2, "TBS": 3, "CW": 4, "MLB Net": 5, "ESPNU": 6, "NHL Net": 7, "USA Net": 8, "ESPN": 9}.items():
+            found = games.network_channels({"networks": [network]}, lineup)
+            self.assertEqual([o["path"] for o in found], [f"/auto/v{number}"], network)
+
+    def test_only_sports_with_a_game_for_each_area_warn_about_it(self):
+        lineup = [{"number": "9", "name": "FOX 53"}]
+        warns = {sport: games.network_channels({"networks": ["Fox"]}, lineup, sport)[0]["other_game"] for sport in games.LEAGUES}
+        self.assertEqual(warns, {"nfl": True, "ncaaf": False, "nba": False, "nhl": False, "mlb": True})
 
 
 if __name__ == "__main__":
