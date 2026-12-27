@@ -83,24 +83,35 @@ fun MenuScreen(title: String, items: List<Pair<String, () -> Unit>>, note: Strin
 }
 
 @Composable
-fun ChannelGrid(title: String, channels: List<Channel>, guide: Guide, last: String?, onFavorite: (Channel) -> Unit, onPick: (Channel) -> Unit) {
+fun ChannelGrid(
+    title: String, all: List<Channel>, guide: Guide, last: String?, small: Boolean, onSmall: (Boolean) -> Unit,
+    onFavorite: (Channel) -> Unit, onPick: (Channel) -> Unit,
+) {
+    // The order stays while the list is open, so a new favorite doesn't jump away from under the focus.
+    val order = remember(all.map { it.key }) { all.favoritesFirst().map { it.key } }
+    val byKey = all.associateBy { it.key }
+    val channels = order.mapNotNull { byKey[it] }
+    val columns = if (small) 4 else 2
     val start = channels.indexOfFirst { it.key == last }.coerceAtLeast(0)
-    val state = rememberLazyGridState(initialFirstVisibleItemIndex = (start / 2 - 1).coerceAtLeast(0) * 2)
+    val state = rememberLazyGridState(initialFirstVisibleItemIndex = (start / columns - 1).coerceAtLeast(0) * columns)
     val now = rememberNow()
     val focus = remember { FocusRequester() }
     Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 28.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = white, fontSize = 32.sp)
-            Text("Hold OK to put a channel on Home, or take it off", color = quiet, fontSize = 18.sp)
+            Text("Hold OK on a channel to add or remove a favorite \u2605", Modifier.padding(horizontal = 24.dp).weight(1f), quiet, 18.sp, maxLines = 1)
+            Button({ onSmall(!small) }) { Text(if (small) "Large blocks" else "Small blocks", fontSize = 18.sp) }
         }
         LazyVerticalGrid(
-            GridCells.Fixed(2), Modifier.fillMaxSize(), state,
-            PaddingValues(vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            GridCells.Fixed(columns), Modifier.fillMaxSize().padding(top = 10.dp), state,
+            PaddingValues(top = 10.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(if (small) 10.dp else 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (small) 10.dp else 18.dp),
         ) {
             itemsIndexed(channels, key = { _, c -> c.key }) { i, c ->
-                ChannelTile(c, guide, now, if (i == start) Modifier.focusRequester(focus) else Modifier, onHold = { onFavorite(c) }) { onPick(c) }
+                val modifier = if (i == start) Modifier.focusRequester(focus) else Modifier
+                if (small) SmallChannelTile(c, guide, now, modifier, onHold = { onFavorite(c) }) { onPick(c) }
+                else ChannelTile(c, guide, now, modifier, onHold = { onFavorite(c) }) { onPick(c) }
             }
         }
     }
@@ -130,6 +141,29 @@ fun ChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold:
                     val at = if (show?.end == next.start) "" else " at ${clock(next.start)}"
                     Text("Next$at: ${next.title}", fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+        }
+    }
+}
+
+/** One channel in less room: no times, and nothing about what is next. */
+@Composable
+fun SmallChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold: () -> Unit, onPick: () -> Unit) {
+    Button(
+        onClick = onPick, modifier.height(60.dp).fillMaxWidth(), onLongClick = onHold,
+        shape = ButtonDefaults.shape(RoundedCornerShape(10.dp)),
+        scale = ButtonDefaults.scale(focusedScale = 1.04f),
+        contentPadding = PaddingValues(6.dp),
+    ) {
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            ChannelPicture(c, 54.dp, 40.dp)
+            Column(Modifier.padding(start = 8.dp).weight(1f)) {
+                val (show, _) = (guide[c.key] ?: emptyList()).nowAndNext(now)
+                Text(
+                    "${if (c.favorite) "\u2605 " else ""}${c.number}  ${c.name}", fontSize = 14.sp, lineHeight = 17.sp,
+                    maxLines = if (show == null) 2 else 1, overflow = TextOverflow.Ellipsis,
+                )
+                if (show != null) Text(show.title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

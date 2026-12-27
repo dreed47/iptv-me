@@ -36,7 +36,7 @@ See [server/README.md](server/README.md).
    address of the settings server once. The app gets everything else from it and
    keeps a copy for when that server is down.
 
-In a channel, press OK for Fast, Balanced, Smooth, Restart stream and (in games)
+In a channel, press OK for Fast, Balanced, Smooth, Restart stream, Add favorite and (in games)
 Try another channel. Change everything else on the settings server's web page.
 
 Each channel shows what is on now and what follows. **Guide** on the home screen shows
@@ -51,7 +51,8 @@ network or first letter.
 
 **Home** shows your favorite channels, what you were watching, and what is popular and new on
 Netflix, Prime Video, Apple TV+, Disney+, Hulu and HBO Max. To make a channel a favorite, hold
-OK on it. Hold OK again to remove it.
+OK on it. Hold OK again to remove it. Favorites are also at the top of the **Antenna** and
+**IPTV** lists. The button at the top of a list switches between small and large blocks.
 
 **Games** lists games from the NFL, college football, the NBA, the NHL and MLB for the next
 week, with the channels that show each one. Choose your teams on the settings page, under

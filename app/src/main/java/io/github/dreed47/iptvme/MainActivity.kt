@@ -112,6 +112,7 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
     var screen by remember { mutableStateOf(if (address.isEmpty()) Screen.ADDRESS else Screen.HOME) }
     var playing by remember { mutableStateOf<Playing?>(null) }
     var last by remember { mutableStateOf(prefs.getString("last", null)) }
+    var small by remember { mutableStateOf(prefs.getString("blocks", null) != "large") }
     var sport by remember { mutableStateOf(NFL) }
     var lastGame by remember { mutableStateOf<String?>(null) }
     var gamePreset by remember {
@@ -432,6 +433,7 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
                             server.savePreset(channel.key, p)
                         }
                     },
+                    onFavorite = { favorite(channel) },
                     onOther = { playing = now.copy(index = (now.index + 1) % now.options.size) },
                     onClose = { playing = null },
                     onStep = { step ->
@@ -474,7 +476,14 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
             Screen.ANTENNA, Screen.IPTV -> {
                 val (title, list) = if (screen == Screen.ANTENNA) "Antenna" to c?.antenna else "IPTV" to c?.channels
                 if (list.isNullOrEmpty()) MenuScreen(title, emptyList(), "No channels. Choose them at $address")
-                else ChannelGrid(title, list, guide ?: emptyMap(), last, { favorite(it) }) { watch(it) }
+                else ChannelGrid(
+                    title, list, guide ?: emptyMap(), last, small,
+                    onSmall = {
+                        small = it
+                        save("blocks", if (it) "small" else "large")
+                    },
+                    onFavorite = { favorite(it) },
+                ) { watch(it) }
             }
             Screen.GUIDE -> MenuScreen(
                 "Guide", listOf("Antenna" to { screen = Screen.ANTENNA_GUIDE }, "IPTV" to { screen = Screen.IPTV_GUIDE }),

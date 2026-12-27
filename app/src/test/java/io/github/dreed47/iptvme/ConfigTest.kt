@@ -39,6 +39,11 @@ class ConfigTest {
         assertEquals(listOf(NFL, Sport("nba", "NBA")), c.sports)
     }
 
+    @Test fun favoritesComeFirstInTheirOwnOrder() {
+        val list = listOf("1", "2", "3", "4").map { Channel(it, it, "/$it", favorite = it == "2" || it == "4") }
+        assertEquals(listOf("2", "4", "1", "3"), list.favoritesFirst().map { it.key })
+    }
+
     @Test fun readsGames() {
         val g = parseGames(
             """{"problem":null,"games":[{"id":"1","title":"Panthers at Steelers","start":"2026-12-27T18:00Z","live":false,

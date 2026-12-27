@@ -71,6 +71,9 @@ data class Config(
     }
 }
 
+/** Favorites at the top, and both parts in the order they came. */
+fun List<Channel>.favoritesFirst() = sortedByDescending { it.favorite }
+
 /** A sport in the Games menu. The settings server knows it by its [key]. */
 data class Sport(val key: String, val name: String)
 
