@@ -96,6 +96,21 @@ a { color: var(--go); }
 
 <div id="playback-page" role="tabpanel" aria-labelledby="tab-playback" hidden>
   <section>
+    <h2>Language</h2>
+    <p>For movies and series: the sound, the subtitles, and the titles in the streaming rows. The rows change in about a minute. To add titles in another language, change it in IPTV Manager too.</p>
+    <select id="language" class="wide" aria-label="Language">
+      <option value="en">English</option>
+      <option value="nl">Dutch</option>
+      <option value="fr">French</option>
+      <option value="de">German</option>
+      <option value="it">Italian</option>
+      <option value="pl">Polish</option>
+      <option value="pt">Portuguese</option>
+      <option value="es">Spanish</option>
+      <option value="tr">Turkish</option>
+    </select>
+  </section>
+  <section>
     <h2>Normal picture mode</h2>
     <p>Used for IPTV channels and games you haven’t set. Antenna channels normally use Fast.</p>
     <select id="default_preset" class="wide" aria-label="Normal picture mode"></select>
@@ -178,6 +193,8 @@ function drawSettings() {
     onclick: () => saveSettings({ teams: { ...settings.teams, nfl: mine.filter(c => c !== code) } }) })));
   $("addTeam").replaceChildren(new Option("Add a team…", ""), ...Object.entries(nfl).filter(([c]) => !mine.includes(c)).map(([c, n]) => new Option(n, c)));
   $("addTeam").onchange = e => e.target.value && saveSettings({ teams: { ...settings.teams, nfl: [...mine, e.target.value] } });
+  $("language").value = settings.language;
+  $("language").onchange = e => saveSettings({ language: e.target.value });
   $("default_preset").replaceChildren(...MODES.map(([k, label]) => new Option(label, k)));
   $("default_preset").value = settings.default_preset;
   $("default_preset").onchange = e => saveSettings({ default_preset: e.target.value });

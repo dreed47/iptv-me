@@ -128,15 +128,25 @@ fun spokenLength(seconds: Int): String {
 /** What a movie file says about one subtitle track. */
 data class SubtitleTrack(val language: String?, val label: String?, val forced: Boolean = false, val forDeaf: Boolean = false, val playable: Boolean = true)
 
+/** The names a movie file may use for each language. The first is the one to show. */
+private val LANGUAGE_NAMES = mapOf(
+    "en" to listOf("English"), "es" to listOf("Spanish", "Español", "Castellano"), "fr" to listOf("French", "Français"),
+    "de" to listOf("German", "Deutsch"), "it" to listOf("Italian"), "pt" to listOf("Portuguese", "Português"),
+    "nl" to listOf("Dutch", "Nederlands"), "pl" to listOf("Polish", "Polski"), "tr" to listOf("Turkish", "Türkçe"),
+)
+
+fun languageName(code: String) = LANGUAGE_NAMES[code]?.first() ?: code
+
 /**
- * The English subtitles to show, or null. Full ones come first, then ones that also describe sounds, then "forced"
+ * The subtitles to show in this language, or null. Full ones come first, then ones that also describe sounds, then "forced"
  * ones, which cover only foreign speech and signs.
  */
-fun englishSubtitles(tracks: List<SubtitleTrack>): Int? {
+fun subtitlesIn(language: String, tracks: List<SubtitleTrack>): Int? {
     fun SubtitleTrack.says(vararg words: String) = words.any { label.orEmpty().contains(it, ignoreCase = true) }
     return tracks.withIndex().filter { (_, t) ->
         val known = t.language != null && t.language != "und"
-        t.playable && if (known) t.language == "en" || t.language!!.startsWith("en-") else t.says("english")
+        t.playable && if (known) t.language == language || t.language!!.startsWith("$language-")
+        else t.says(*LANGUAGE_NAMES[language].orEmpty().toTypedArray())
     }.minByOrNull { (_, t) ->
         when {
             t.forced || t.says("forced", "signs", "foreign") -> 3

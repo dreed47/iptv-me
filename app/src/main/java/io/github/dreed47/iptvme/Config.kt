@@ -40,6 +40,7 @@ data class Settings(
     val quickStartSeconds: Int = 3,
     val catchUpSpeed: Float = 0.95f,
     val retrySeconds: Int = 1,
+    val language: String = "en",
 ) {
     /** Seconds to have ready before the first picture. Smooth always waits for its full cushion. */
     fun startSeconds(preset: Preset): Int {
@@ -101,6 +102,7 @@ fun parseConfig(json: String): Config {
             quickStartSeconds = s.optInt("quick_start_seconds", d.quickStartSeconds),
             catchUpSpeed = s.optDouble("catch_up_speed", d.catchUpSpeed.toDouble()).toFloat(),
             retrySeconds = s.optInt("retry_seconds", d.retrySeconds),
+            language = s.optString("language", d.language),
         ),
         channels = o.getJSONArray("channels").objects().map {
             val number = it.getString("number")

@@ -20,7 +20,7 @@ class StreamingTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)     # details may still be saving
         self.addCleanup(self.tmp.cleanup)
-        self.asked, self.batches, self.added, self.broken = [], [], [], None
+        self.asked, self.batches, self.languages, self.added, self.broken = [], [], [], [], None
         self.picked = {"movies": [], "series": []}
         self.streaming = Streaming(Store(os.path.join(self.tmp.name, "iptv-me.db")), KEY, self.tmdb, self.find)
 
@@ -42,8 +42,9 @@ class StreamingTest(unittest.TestCase):
             ]}
         return {"results": [{"name": "Show A", "first_air_date": "2026-02-15", "origin_country": ["US"]}]}
 
-    def find(self, base, titles):
+    def find(self, base, titles, language):
         self.batches.append(titles)
+        self.languages.append(language)
         numbers = {"Film A": "11", "Film B": "12", "Show A": "11"}
         return [
             {"id": numbers[t["title"]], "is_4k": False, "id_4k": "911" if t["title"] == "Film A" else None, "picked": False}
@@ -106,6 +107,44 @@ class StreamingTest(unittest.TestCase):
         self.streaming.refresh("http://manager.test", time.time())
         self.assertEqual(len(self.batches), 1)
 
+    def test_a_new_language_makes_the_rows_again_at_once(self):
+        store, base = self.streaming.store, "http://manager.test"
+        store.cache_put("streaming", {"at": time.time(), "rows": []})      # saved by a version without languages
+        self.streaming.refresh(base)
+        self.assertEqual(self.languages, [])
+        self.broken = OSError("down")
+        self.streaming.refresh(base, time.time())                           # a failure starts the wait
+        self.broken = None
+        store.save_settings({"language": "es"})
+        self.streaming.refresh(base)
+        self.streaming.refresh(base)
+        self.assertEqual((self.languages, self.streaming.saved()["language"]), (["es"], "es"))
+        self.assertTrue(self.asked and all(query["language"] == "es" for _, query in self.asked))
+        self.assertFalse([query for _, query in self.asked if "with_original_language" in query])
+        self.broken = OSError("down")
+        store.save_settings({"language": "fr"})
+        self.streaming.refresh(base)
+        self.broken = None
+        self.streaming.refresh(base)                                        # one try, then the wait
+        self.assertEqual((self.languages, self.streaming.saved()["language"]), (["es"], "es"))
+
+    def test_saving_a_language_wakes_the_background_check(self):
+        app = main.create_app(
+            self.tmp.name, "http://manager.test", watch=600, tmdb_key=KEY, tmdb=self.tmdb, find=self.find,
+            movies=lambda base: {"movies": []}, series_list=lambda base: {"series": []},
+        )
+        http = TestClient(app)
+
+        def wait_for(languages):
+            end = time.time() + 10
+            while self.streaming.saved()["language"] != languages[-1] or self.languages != languages:
+                self.assertLess(time.time(), end, self.languages)
+                time.sleep(0.02)
+
+        wait_for(["en"])
+        http.put("/api/settings", json={"changes": {"language": "de"}})
+        wait_for(["en", "de"])
+
     def test_nothing_is_asked_without_a_key(self):
         quiet = Streaming(self.streaming.store, "", self.tmdb, self.find)
         quiet.refresh("http://manager.test")
@@ -117,6 +156,7 @@ class StreamingTest(unittest.TestCase):
         path, query = discover("series", "350", True, 1, date(2026, 12, 27))
         self.assertEqual((path, str(query["first_air_date.lte"])), ("discover/tv", "2026-12-27"))
         self.assertNotIn("without_genres", discover("movie", "350", False, 1, date(2026, 12, 27))[1])
+        self.assertEqual(discover("movie", "350", False, 1, date(2026, 12, 27))[1]["with_original_language"], "en")
         blank = title_of("movie", {"title": "X", "poster_path": "/../a?b", "release_date": None, "vote_average": 0}, {})
         self.assertEqual((blank["year"], blank["poster"], blank["rating"]), ("", "", ""))
         a, b = {"kind": "movie", "id": "1", "n": 1}, {"kind": "movie", "id": "2"}

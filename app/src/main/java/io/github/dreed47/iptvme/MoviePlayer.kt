@@ -40,6 +40,7 @@ data class MovieStatus(
 class MoviePlayer(
     context: Context,
     private val managerUrl: String,
+    private val language: String,
     private val feature: Feature,
     startSeconds: Int,
     private val onPlace: (position: Int, length: Int) -> Unit,
@@ -99,7 +100,7 @@ class MoviePlayer(
         })
         // Subtitles stay off until the tracks are known. Left alone, the player may choose a foreign one.
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setPreferredAudioLanguage("en").setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            .setPreferredAudioLanguage(language).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         player.setMediaSource(source(), startSeconds * 1000L)
         player.playWhenReady = true
         player.prepare()
@@ -178,7 +179,7 @@ class MoviePlayer(
     private fun chooseSubtitles(tracks: Tracks) {
         val all = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.flatMap { g -> (0 until g.length).map { g to it } }
         if (all.isEmpty() && hasSubtitles) return               // between two loads; the choice still stands
-        val best = englishSubtitles(all.map { (group, i) ->
+        val best = subtitlesIn(language, all.map { (group, i) ->
             val f = group.getTrackFormat(i)
             SubtitleTrack(
                 f.language, f.label, f.selectionFlags and C.SELECTION_FLAG_FORCED != 0,
@@ -192,7 +193,7 @@ class MoviePlayer(
         val built = next.build()
         if (built == player.trackSelectionParameters) return
         player.trackSelectionParameters = built
-        logLine("subtitles ${if (best == null) "none in English" else if (subtitlesOn) "on" else "off"}, ${all.size} in the file")
+        logLine("subtitles ${if (best == null) "none in ${languageName(language)}" else if (subtitlesOn) "on" else "off"}, ${all.size} in the file")
     }
 
     private fun stateChanged(state: Int) {

@@ -20,6 +20,8 @@ class ConfigTest {
         assertNull(config.channels[1].preset)
         assertEquals(4, config.settings.seconds[Preset.FAST])
         assertEquals(2, config.settings.retrySeconds)
+        assertEquals("en", config.settings.language)
+        assertEquals("es", parseConfig("""{"manager_url":"http://tv.example","settings":{"language":"es"},"channels":[]}""").settings.language)
     }
 
     @Test fun onlySmoothWaitsForTheFullCushion() {

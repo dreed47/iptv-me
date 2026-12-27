@@ -46,11 +46,14 @@ class MoviesTest {
     @Test fun choosesFullEnglishSubtitles() {
         fun t(language: String?, label: String? = null, forced: Boolean = false, deaf: Boolean = false, playable: Boolean = true) =
             SubtitleTrack(language, label, forced, deaf, playable)
-        assertNull(englishSubtitles(listOf(t("fr"), t("es", "English"), t(null), t("en", playable = false))))
-        assertEquals(3, englishSubtitles(listOf(t("en", forced = true), t("en", "SDH"), t("fr"), t("en"), t("en"))))
-        assertEquals(1, englishSubtitles(listOf(t("en", "Forced"), t("en-US", deaf = true))))
-        assertEquals(1, englishSubtitles(listOf(t("und"), t("und", "English"))))
-        assertEquals(0, englishSubtitles(listOf(t("en", forced = true))))
+        assertNull(subtitlesIn("en", listOf(t("fr"), t("es", "English"), t(null), t("en", playable = false))))
+        assertEquals(3, subtitlesIn("en", listOf(t("en", forced = true), t("en", "SDH"), t("fr"), t("en"), t("en"))))
+        assertEquals(1, subtitlesIn("en", listOf(t("en", "Forced"), t("en-US", deaf = true))))
+        assertEquals(1, subtitlesIn("en", listOf(t("und"), t("und", "English"))))
+        assertEquals(0, subtitlesIn("en", listOf(t("en", forced = true))))
+        assertEquals(1, subtitlesIn("es", listOf(t("en"), t("es-419"))))
+        assertEquals(1, subtitlesIn("es", listOf(t(null, "English"), t(null, "Español"))))
+        assertNull(subtitlesIn("xx", listOf(t(null, "English"), t("en"))))
     }
 
     @Test fun writesTimes() {

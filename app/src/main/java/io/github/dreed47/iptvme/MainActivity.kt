@@ -341,7 +341,7 @@ private fun App(request: String?, visible: Boolean, untouched: Untouched) {
                 // After leaving the app and coming back, carry on from the last saved place.
                 val start = remember(on) { place?.takeIf { it.first == on.feature.id }?.second ?: on.startSeconds }
                 MoviePlayerScreen(
-                    on.feature, start, c.managerUrl,
+                    on.feature, start, c.managerUrl, c.settings.language,
                     onPlace = { position, length ->
                         val id = on.feature.id
                         place = id to position

@@ -233,9 +233,9 @@ fun AddButton(picked: Boolean, modifier: Modifier, onAdd: () -> Unit) =
 
 /** OK pauses and opens the menu. Left goes back 10 seconds and right goes forward 30. */
 @Composable
-fun MoviePlayerScreen(feature: Feature, startSeconds: Int, managerUrl: String, onPlace: (Int, Int) -> Unit, onEnd: () -> Unit, onClose: () -> Unit) {
+fun MoviePlayerScreen(feature: Feature, startSeconds: Int, managerUrl: String, language: String, onPlace: (Int, Int) -> Unit, onEnd: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
-    val film = remember(feature.id, startSeconds) { MoviePlayer(context, managerUrl, feature, startSeconds, onPlace, onEnd) }
+    val film = remember(feature.id, startSeconds) { MoviePlayer(context, managerUrl, language, feature, startSeconds, onPlace, onEnd) }
     DisposableEffect(film) { onDispose { film.release() } }
     var menu by remember { mutableStateOf(false) }
     var presses by remember { mutableIntStateOf(0) }
@@ -300,7 +300,7 @@ fun MoviePlayerScreen(feature: Feature, startSeconds: Int, managerUrl: String, o
                         Button({ menu = false; film.startOver() }) { Text("Start over", fontSize = 20.sp) }
                         Button(onClose) { Text("Stop watching", fontSize = 20.sp) }
                     }
-                    if (!s.hasSubtitles) Text("No English subtitles in this ${feature.noun}", color = quiet, fontSize = 18.sp)
+                    if (!s.hasSubtitles) Text("No ${languageName(language)} subtitles in this ${feature.noun}", color = quiet, fontSize = 18.sp)
                     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }
                 }
             }

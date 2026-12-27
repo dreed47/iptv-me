@@ -36,8 +36,9 @@ docker compose up -d --build
 
 Optional. They need a free API key from [themoviedb.org](https://www.themoviedb.org/settings/api).
 Put it in `.env` as `TMDB_KEY` and run `docker compose up -d` again. The rows are
-made once a day, and after a refresh in IPTV Manager. They hold titles made in
-English, for viewers in the United States.
+made once a day, and after a refresh in IPTV Manager. They hold what
+streams in the United States, in the language set under **Playback**. For English,
+that is titles made in English.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 Streaming data from JustWatch.

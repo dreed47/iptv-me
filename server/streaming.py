@@ -44,22 +44,27 @@ def fetch_tmdb(key, path, query):
         return json.loads(response.read(MAX_BYTES))
 
 
-def find_titles(base, titles):
-    """IPTV Manager's answer for each title, or None, in the same order."""
+def find_titles(base, titles, language):
+    """IPTV Manager's copy of each title in one language, or None, in the same order."""
     request = urllib.request.Request(
-        f"{base}/api/tv/find", json.dumps({"titles": titles}).encode(), {"Content-Type": "application/json"},
+        f"{base}/api/tv/find", json.dumps({"titles": titles, "language": language}).encode(), {"Content-Type": "application/json"},
     )
     with urllib.request.urlopen(request, timeout=FIND_TIMEOUT_SECONDS) as response:
         return json.loads(response.read(MAX_BYTES))["found"]
 
 
-def discover(kind, providers, new, page, today):
-    """The TMDB question for one page of one list: titles in English that come with the subscription."""
+def discover(kind, providers, new, page, today, language="en"):
+    """The TMDB question for one page of one list: titles that come with the subscription.
+
+    English means made in English. For other languages it is any title, by its name there, as the provider
+    has few titles made in them and many dubbed ones.
+    """
     path, released = KINDS[kind]
     query = {
         "watch_region": "US", "with_watch_providers": providers, "with_watch_monetization_types": "flatrate|ads",
-        "with_original_language": "en", "include_adult": "false", "page": page, "sort_by": "popularity.desc",
+        "include_adult": "false", "page": page, "sort_by": "popularity.desc",
     }
+    query |= {"with_original_language": "en"} if language == "en" else {"language": language}
     if kind == "series":
         query["without_genres"] = NEWS_AND_TALK
     if new:
@@ -109,10 +114,10 @@ class Streaming:
     def __init__(self, store, key, tmdb=fetch_tmdb, find=find_titles):
         self.store, self.key, self.tmdb, self.find = store, key, tmdb, find
         self.lock = threading.Lock()
-        self.retry = 0
+        self.retry, self.tried = 0, ""
 
     def saved(self):
-        return self.store.cache_get("streaming") or {"at": 0, "rows": []}
+        return {"at": 0, "language": "en", "rows": [], **(self.store.cache_get("streaming") or {})}
 
     def title(self, kind, number):
         """One title from the rows, or None."""
@@ -124,25 +129,28 @@ class Streaming:
         now = time.time()
         with self.lock:
             due = max(last_nightly(now), refreshed if refreshed <= now else 0)
-            if not (self.key and base) or now < self.retry or self.saved()["at"] >= due:
+            language, saved = self.store.settings()["language"], self.saved()
+            if not (self.key and base) or (now < self.retry and language == self.tried):
                 return
-            self.retry = now + RETRY_SECONDS
+            if saved["at"] >= due and saved["language"] == language:
+                return
+            self.retry, self.tried = now + RETRY_SECONDS, language
             try:
-                rows = self._rows(base)
+                rows = self._rows(base, language)
             except urllib.error.HTTPError as exc:
                 logger.warning("Streaming rows failed: HTTP %s", exc.code)
                 return
             except Exception as exc:
                 logger.warning("Streaming rows failed: %s", type(exc).__name__)
                 return
-            self.store.cache_put("streaming", {"at": now, "rows": rows})
+            self.store.cache_put("streaming", {"at": now, "language": language, "rows": rows})
             self.retry = 0
             logger.info("Streaming rows: %s", ", ".join(f"{row['name']} {len(row['titles'])}" for row in rows))
 
-    def _rows(self, base):
+    def _rows(self, base, language):
         today = date.today()
         genres = {
-            kind: {g["id"]: g["name"] for g in self.tmdb(self.key, f"genre/{path}/list", {})["genres"]}
+            kind: {g["id"]: g["name"] for g in self.tmdb(self.key, f"genre/{path}/list", {"language": language})["genres"]}
             for kind, (path, _) in KINDS.items()
         }
         lists = {}
@@ -151,7 +159,8 @@ class Streaming:
                 for kind in KINDS:
                     items = []
                     for page in PAGES:
-                        items += self.tmdb(self.key, *discover(kind, providers, name == "New", page, today))["results"]
+                        question = discover(kind, providers, name == "New", page, today, language)
+                        items += self.tmdb(self.key, *question)["results"]
                     titles = [title_of(kind, item, genres[kind]) for item in items]
                     lists[service, name, kind] = [title for title in titles if title["title"]]
         wanted = [
@@ -159,7 +168,7 @@ class Streaming:
              "service": service, "countries": title["countries"]}
             for (service, _, _), titles in lists.items() for title in titles
         ]
-        found = iter(self.find(base, wanted))
+        found = iter(self.find(base, wanted, language))
         for key, titles in lists.items():
             matched = [(title, next(found)) for title in titles]
             lists[key] = [

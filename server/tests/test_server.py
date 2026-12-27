@@ -12,7 +12,7 @@ from urllib.error import HTTPError
 from fastapi.testclient import TestClient
 
 import main
-from store import DEFAULTS, Store
+from store import DEFAULTS, LANGUAGES, Store
 
 LINEUP = [{"number": n, "name": f"Ch {n}"} for n in ("72", "9", "18.1")]
 
@@ -92,17 +92,26 @@ class ServerTest(unittest.TestCase):
             {"smooth_seconds": 61}, {"smooth_seconds": 1.5}, {"smooth_seconds": True}, {"smooth_seconds": "9"},
             {"catch_up_speed": 0.5}, {"quick_start": 1}, {"nope": 1}, {"teams": {"nfl": ["XXX"]}},
             {"teams": {"nfl": [["PIT"]]}}, {"teams": {"golf": []}}, {"default_preset": "slow"},
+            {"language": "xx"}, {"language": ["en"]}, {"language": None},
         ):
             r = self.http.put("/api/settings", json={"changes": {"fast_seconds": 5, **bad}})
             self.assertEqual(r.status_code, 422, bad)
         self.assertEqual(self.http.get("/api/settings").json(), DEFAULTS)
 
-    def test_reset_keeps_teams_and_channels(self):
-        self.http.put("/api/settings", json={"changes": {"fast_seconds": 5, "teams": {"nfl": ["CIN"]}}})
+    def test_language_is_english_until_changed_and_the_page_offers_every_one(self):
+        self.assertEqual(self.http.get("/api/config").json()["settings"]["language"], "en")
+        page = self.http.get("/").text
+        for code, name in LANGUAGES.items():
+            self.assertIn(f'<option value="{code}">{name}</option>', page)
+        self.http.put("/api/settings", json={"changes": {"language": "es"}})
+        self.assertEqual(self.http.get("/api/config").json()["settings"]["language"], "es")
+
+    def test_reset_keeps_language_teams_and_channels(self):
+        self.http.put("/api/settings", json={"changes": {"language": "es", "fast_seconds": 5, "teams": {"nfl": ["CIN"]}}})
         self.http.put("/api/channels/9", json={"shown": False})
         self.assertEqual(self.http.post("/api/settings/reset", json={"confirm": False}).status_code, 422)
         s = self.http.post("/api/settings/reset", json={"confirm": True}).json()
-        self.assertEqual((s["fast_seconds"], s["teams"]), (3, {"nfl": ["CIN"]}))
+        self.assertEqual((s["fast_seconds"], s["teams"], s["language"]), (3, {"nfl": ["CIN"]}, "es"))
         self.assertNotIn("9", self.numbers())
 
     def test_channels_hide_order_and_preset(self):

@@ -249,6 +249,8 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         "antenna": Source(store, "antenna", "an HDHomeRun", antenna),
     }
 
+    wake = threading.Event()
+
     def look_for_changes():
         """Keep movies and series up to date while no TV is asking for them."""
         while True:
@@ -261,7 +263,8 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
                 streaming.refresh(sources["manager"].address(), library.refreshed)
             except Exception as exc:
                 logger.warning("The check of the streaming rows failed: %s", type(exc).__name__)
-            time.sleep(watch)
+            wake.wait(watch)
+            wake.clear()
 
     if watch:
         threading.Thread(target=look_for_changes, daemon=True).start()
@@ -441,7 +444,10 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
 
     @app.put("/api/settings")
     def save_settings(body: Settings):
-        return checked(store.save_settings, body.changes)
+        saved = checked(store.save_settings, body.changes)
+        if "language" in body.changes:
+            wake.set()          # make the streaming rows again now
+        return saved
 
     @app.post("/api/settings/reset")
     def reset(body: Reset):

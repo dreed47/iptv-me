@@ -59,7 +59,11 @@ page offers 4K when there is a 4K version. Hold OK on a title to add it to your 
 Manager. To remove it, use IPTV Manager.
 
 **Movies** and **Series** list what you picked in IPTV Manager. The app keeps your place in
-each one, and shows English subtitles when the file has them.
+each one, and shows subtitles when the file has them.
+
+Everything is in English until you choose another **Language** on the settings page, under
+**Playback**. It sets the sound and subtitles of movies and series, and the titles in the
+streaming rows.
 
 A title you add or remove in IPTV Manager shows up the next time you open the list. The server
 looks for new episodes every night at 5 AM, every 12 hours, and within 5 minutes after you press

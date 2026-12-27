@@ -30,7 +30,12 @@ NFL_TEAMS = {
 }
 SPORTS = {"nfl": {"name": "NFL", "teams": NFL_TEAMS}}
 
+LANGUAGES = {                   # the ones IPTV Manager can search the provider for
+    "en": "English", "es": "Spanish", "fr": "French", "de": "German", "it": "Italian",
+    "pt": "Portuguese", "nl": "Dutch", "pl": "Polish", "tr": "Turkish",
+}
 DEFAULTS = {
+    "language": "en",           # of the streaming rows, the sound and the subtitles
     "default_preset": "BALANCED",
     "fast_seconds": 3,
     "balanced_seconds": 15,
@@ -79,6 +84,10 @@ def check(key, value):
     if key == "default_preset":
         if value not in PRESETS:
             raise ValueError("default_preset must be FAST, BALANCED or SMOOTH")
+        return value
+    if key == "language":
+        if not isinstance(value, str) or value not in LANGUAGES:
+            raise ValueError("language must be one of " + ", ".join(LANGUAGES))
         return value
     if key == "quick_start":
         if not isinstance(value, bool):
@@ -189,9 +198,9 @@ class Store:
         return self.settings()
 
     def reset_settings(self):
-        """Back to normal playback. The source, teams, channels and history stay."""
+        """Back to normal playback. The language, source, teams, channels and history stay."""
         with self._db() as con:
-            con.execute("DELETE FROM settings WHERE key NOT IN ('teams', 'manager_url', 'antenna_url')")
+            con.execute("DELETE FROM settings WHERE key NOT IN ('language', 'teams', 'manager_url', 'antenna_url')")
         return self.settings()
 
     def address(self, kind):
