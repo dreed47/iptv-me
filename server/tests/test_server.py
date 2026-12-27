@@ -93,7 +93,7 @@ class ServerTest(unittest.TestCase):
             {"catch_up_speed": 0.5}, {"quick_start": 1}, {"nope": 1}, {"teams": {"nfl": ["XXX"]}},
             {"teams": {"nfl": [["PIT"]]}}, {"teams": {"golf": []}}, {"default_preset": "slow"},
             {"language": "xx"}, {"language": ["en"]}, {"language": None}, {"hidden_services": ["blockbuster"]},
-            {"hidden_services": "hulu"}, {"hidden_services": [["hulu"]]},
+            {"hidden_services": "hulu"}, {"kids_youtube": "yes"}, {"hidden_services": [["hulu"]]},
         ):
             r = self.http.put("/api/settings", json={"changes": {"fast_seconds": 5, **bad}})
             self.assertEqual(r.status_code, 422, bad)
@@ -121,12 +121,13 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(store.settings()["teams"], {**DEFAULTS["teams"], "nfl": ["CIN"]})
 
     def test_reset_keeps_language_teams_and_channels(self):
-        self.http.put("/api/settings", json={"changes": {"language": "es", "fast_seconds": 5, "teams": {"nfl": ["CIN"]}, "hidden_services": ["max", "hulu"]}})
+        self.http.put("/api/settings", json={"changes": {"language": "es", "fast_seconds": 5, "teams": {"nfl": ["CIN"]}, "hidden_services": ["max", "hulu"], "kids_youtube": True}})
         self.http.put("/api/channels/9", json={"shown": False})
         self.assertEqual(self.http.post("/api/settings/reset", json={"confirm": False}).status_code, 422)
         s = self.http.post("/api/settings/reset", json={"confirm": True}).json()
         self.assertEqual((s["fast_seconds"], s["teams"]["nfl"], s["language"]), (3, ["CIN"], "es"))
         self.assertEqual(s["hidden_services"], ["hulu", "max"])
+        self.assertTrue(s["kids_youtube"])
         self.assertNotIn("9", self.numbers())
 
     def test_channels_hide_order_and_preset(self):
@@ -276,7 +277,7 @@ class ServerTest(unittest.TestCase):
             con.execute("INSERT INTO channels VALUES ('9', 0, 'FAST', NULL)")
             con.commit(); con.close()
             choices = Store(os.path.join(old, "iptv-me.db")).channel_choices()
-            self.assertEqual(choices["9"], {"shown": False, "preset": "FAST", "position": None, "network": None, "favorite": False})
+            self.assertEqual(choices["9"], {"shown": False, "preset": "FAST", "position": None, "network": None})
 
     def test_bad_addresses_are_never_fetched(self):
         for bad in ("", "   ", "http://", "ftp://10.0.0.5", "file:///etc/passwd", "http://user:pass@10.0.0.5", "http://10.0.0.5:5102/x",

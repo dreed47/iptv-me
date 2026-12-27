@@ -212,16 +212,16 @@ class Movies(Library):
             "watched": place["updated"] if in_progress(place) else 0,
         }
 
-    def list(self, base):
+    def list(self, base, person):
         """The picked movies with whatever details are saved so far. Missing details load in the background."""
         picked, details, loading = self.picked(base)
-        places = self.store.movie_places()
+        places = self.store.movie_places(person)
         rows = [self._row(movie, details.get(movie["id"]) or {}, places.get(movie["id"])) for movie in picked]
         rows = one_copy_each(rows)
         rows.sort(key=lambda row: row["title"].lower())     # tidying can change the order
         return {"movies": rows, "ok": self.ok, "loading": loading}
 
-    def one(self, base, number):
+    def one(self, base, number, person):
         """One movie, or None. Asks for its details now if they aren't saved yet."""
         found, saved = self._find(base, number)
-        return self._row(found, saved, self.store.movie_places().get(number)) if found else None
+        return self._row(found, saved, self.store.movie_places(person).get(number)) if found else None

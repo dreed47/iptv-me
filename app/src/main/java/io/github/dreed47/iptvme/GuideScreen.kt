@@ -159,7 +159,7 @@ private fun ShowBox(cell: Cell, from: Long, selected: Boolean, now: Long) {
 private fun Details(title: String, channel: Channel, cell: Cell, now: Long) {
     val show = cell.show
     Column(Modifier.fillMaxWidth().height(134.dp), Arrangement.spacedBy(3.dp)) {
-        Text("$title  ${channel.number}  ${channel.name}", color = quiet, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("$title  ${channel.label}", color = quiet, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(show?.title ?: "No listings", color = white, fontSize = 26.sp, lineHeight = 30.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val until = show?.let { " to ${clock(it.end)}.  " } ?: ""
         val line = when {

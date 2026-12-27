@@ -1,8 +1,10 @@
-"""Settings, channel choices and viewing history for the TV app, in one SQLite file."""
+"""Settings, people, channel choices and viewing history for the TV app, in one SQLite file."""
 
+import hashlib
 import json
 import os
 import re
+import secrets
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -10,7 +12,11 @@ from urllib.parse import urlsplit
 
 PRESETS = ("FAST", "BALANCED", "SMOOTH")
 ANTENNA = "ant:"            # antenna channels are saved as "ant:8.1", so they never mix with IPTV numbers
+FEED = "feed:"              # a kids' channel straight from the provider's feed, by its number there
 NO_NETWORK = "none"
+MOST_PEOPLE = 12
+LONGEST_NAME = 20
+KIDS_KINDS = ("channel", "movie", "series")
 STATION_NETWORKS = ("Fox", "CBS", "NBC", "ABC")
 HISTORY_DAYS = 90
 DETAILS_TABLES = {"movies": "movie_details", "series": "series_details"}
@@ -44,6 +50,7 @@ DEFAULTS = {
     "retry_seconds": 1,         # first wait before reconnecting; the app backs off from here
     "teams": {sport: [] for sport in SPORTS},
     "hidden_services": [],      # streaming services left off the home screen, so a new one starts as shown
+    "kids_youtube": False,      # a button to the YouTube app, which has its own profiles, on the kids' home screen
 }
 
 _INTS = {
@@ -88,9 +95,9 @@ def check(key, value):
         if not isinstance(value, str) or value not in LANGUAGES:
             raise ValueError("language must be one of " + ", ".join(LANGUAGES))
         return value
-    if key == "quick_start":
+    if key in ("quick_start", "kids_youtube"):
         if not isinstance(value, bool):
-            raise ValueError("quick_start must be true or false")
+            raise ValueError(f"{key} must be true or false")
         return value
     if key == "teams":
         if not isinstance(value, dict):
@@ -134,8 +141,20 @@ class Store:
                     shown INTEGER NOT NULL DEFAULT 1,
                     preset TEXT,
                     position INTEGER,
-                    network TEXT,
-                    favorite INTEGER NOT NULL DEFAULT 0
+                    network TEXT
+                );
+                CREATE TABLE IF NOT EXISTS people (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    kids INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS favorites (person INTEGER NOT NULL, number TEXT NOT NULL, PRIMARY KEY (person, number));
+                CREATE TABLE IF NOT EXISTS kids_choices (
+                    kind TEXT NOT NULL,
+                    id TEXT NOT NULL,
+                    allowed INTEGER NOT NULL,
+                    name TEXT,
+                    PRIMARY KEY (kind, id)
                 );
                 CREATE TABLE IF NOT EXISTS sessions (
                     id TEXT PRIMARY KEY,
@@ -149,28 +168,43 @@ class Store:
                 );
                 CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS movie_details (id TEXT PRIMARY KEY, at REAL NOT NULL, ok INTEGER NOT NULL, value TEXT);
-                CREATE TABLE IF NOT EXISTS movie_places (
-                    id TEXT PRIMARY KEY,
-                    position REAL NOT NULL,
-                    length REAL NOT NULL,
-                    updated REAL NOT NULL
-                );
                 CREATE TABLE IF NOT EXISTS series_details (id TEXT PRIMARY KEY, at REAL NOT NULL, ok INTEGER NOT NULL, value TEXT);
-                CREATE TABLE IF NOT EXISTS episode_places (
-                    id TEXT PRIMARY KEY,
-                    series TEXT NOT NULL,
-                    position REAL NOT NULL,
-                    length REAL NOT NULL,
-                    updated REAL NOT NULL,
-                    watched INTEGER NOT NULL
-                );
                 """
             )
-            columns = [r["name"] for r in con.execute("PRAGMA table_info(channels)")]
-            if "network" not in columns:
-                con.execute("ALTER TABLE channels ADD COLUMN network TEXT")   # made before 0.3
-            if "favorite" not in columns:
-                con.execute("ALTER TABLE channels ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0")   # made before 0.7
+            con.execute("BEGIN IMMEDIATE")      # all of the changes to an older file, or none
+            self._one_person(con)
+
+    @staticmethod
+    def _one_person(con):
+        """Make sure there is somebody. What an older version saved for the whole house goes to the first person."""
+
+        def columns(table):
+            return [r["name"] for r in con.execute(f"PRAGMA table_info({table})")]
+
+        if not con.execute("SELECT 1 FROM people").fetchone():
+            con.execute("INSERT INTO people (name) VALUES ('Me')")
+        first = con.execute("SELECT MIN(id) FROM people WHERE NOT kids").fetchone()[0]
+        saved = columns("channels")
+        if "network" not in saved:
+            con.execute("ALTER TABLE channels ADD COLUMN network TEXT")   # made before 0.3
+        if "favorite" in saved:                                           # made before 0.12
+            con.execute("INSERT OR IGNORE INTO favorites SELECT ?, number FROM channels WHERE favorite", (first,))
+            con.execute("ALTER TABLE channels DROP COLUMN favorite")
+        for table, more in (("movie_places", ""), ("episode_places", "series TEXT NOT NULL,")):
+            old = columns(table)
+            if "person" in old:
+                continue
+            if old:
+                con.execute(f"ALTER TABLE {table} RENAME TO old_{table}")
+            watched = ", watched INTEGER NOT NULL" if more else ""
+            con.execute(
+                f"""CREATE TABLE {table} (person INTEGER NOT NULL, id TEXT NOT NULL, {more} position REAL NOT NULL,
+                    length REAL NOT NULL, updated REAL NOT NULL{watched}, PRIMARY KEY (person, id))"""
+            )
+            if old:
+                names = ", ".join(old)
+                con.execute(f"INSERT INTO {table} (person, {names}) SELECT ?, {names} FROM old_{table}", (first,))
+                con.execute(f"DROP TABLE old_{table}")
 
     @contextmanager
     def _db(self):
@@ -202,9 +236,12 @@ class Store:
         return self.settings()
 
     def reset_settings(self):
-        """Back to normal playback. The language, sources, teams, streaming services, channels and history stay."""
+        """Back to normal playback. The language, sources, teams, streaming services, what kids see, channels and history stay."""
         with self._db() as con:
-            con.execute("DELETE FROM settings WHERE key NOT IN ('language', 'teams', 'hidden_services', 'manager_url', 'antenna_url')")
+            con.execute(
+                """DELETE FROM settings
+                   WHERE key NOT IN ('language', 'teams', 'hidden_services', 'kids_youtube', 'manager_url', 'antenna_url', 'pin')"""
+            )
         return self.settings()
 
     def address(self, kind):
@@ -220,11 +257,102 @@ class Store:
         with self._db() as con:
             con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (kind + "_url", json.dumps(address)))
 
+    def people(self):
+        with self._db() as con:
+            return [{**dict(r), "kids": bool(r["kids"])} for r in con.execute("SELECT id, name, kids FROM people ORDER BY kids, id")]
+
+    @staticmethod
+    def _name(con, name, person=None):
+        name = " ".join(name.split())
+        if not name or len(name) > LONGEST_NAME:
+            raise ValueError(f"Enter a name of 1 to {LONGEST_NAME} letters")
+        if con.execute("SELECT 1 FROM people WHERE name = ? COLLATE NOCASE AND id IS NOT ?", (name, person)).fetchone():
+            raise ValueError(f"There is already a {name}")
+        return name
+
+    def add_person(self, name, kids):
+        with self._db() as con:
+            name = self._name(con, name)
+            if con.execute("SELECT COUNT(*) FROM people").fetchone()[0] >= MOST_PEOPLE:
+                raise ValueError(f"{MOST_PEOPLE} people is the most")
+            return con.execute("INSERT INTO people (name, kids) VALUES (?, ?)", (name, int(kids))).lastrowid
+
+    def rename_person(self, person, name):
+        with self._db() as con:
+            con.execute("UPDATE people SET name = ? WHERE id = ?", (self._name(con, name, person), person))
+
+    def remove_person(self, person):
+        """Also forgets their favorites and places. One grown-up always stays."""
+        with self._db() as con:
+            con.execute("BEGIN IMMEDIATE")
+            if not con.execute("SELECT 1 FROM people WHERE NOT kids AND id != ?", (person,)).fetchone():
+                raise ValueError("Someone who isn\u2019t a kid has to stay")
+            con.execute("DELETE FROM people WHERE id = ?", (person,))
+            for table in ("favorites", "movie_places", "episode_places"):
+                con.execute(f"DELETE FROM {table} WHERE person = ?", (person,))
+
+    def _pin(self):
+        with self._db() as con:
+            row = con.execute("SELECT value FROM settings WHERE key = 'pin'").fetchone()
+        return json.loads(row["value"]) if row else None
+
+    def has_pin(self):
+        return self._pin() is not None
+
+    @staticmethod
+    def _scramble(pin, salt):
+        return hashlib.scrypt(pin.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1).hex()
+
+    def save_pin(self, pin):
+        """Four digits, or nothing to remove it. Only a scrambled copy is kept."""
+        if pin and not re.fullmatch(r"[0-9]{4}", pin):
+            raise ValueError("The PIN is 4 digits")
+        with self._db() as con:
+            if not pin:
+                con.execute("DELETE FROM settings WHERE key = 'pin'")
+                return
+            salt = secrets.token_hex(16)
+            value = json.dumps({"salt": salt, "hash": self._scramble(pin, salt)})
+            con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('pin', ?)", (value,))
+
+    def pin_fits(self, pin):
+        saved = self._pin()
+        return saved is None or secrets.compare_digest(saved["hash"], self._scramble(pin, saved["salt"]))
+
+    def kids_choices(self, kind):
+        """What was decided for the kids: {id: {"allowed": True, "name": ...}}. Anything else is undecided."""
+        with self._db() as con:
+            rows = con.execute("SELECT id, allowed, name FROM kids_choices WHERE kind = ?", (kind,))
+            return {r["id"]: {"allowed": bool(r["allowed"]), "name": r["name"]} for r in rows}
+
+    def save_kids_choice(self, kind, number, allowed, name=None):
+        if kind not in KIDS_KINDS:
+            raise ValueError("kind must be channel, movie or series")
+        with self._db() as con:
+            if number.startswith(FEED) and not allowed:
+                con.execute("DELETE FROM kids_choices WHERE kind = ? AND id = ?", (kind, number))
+                return
+            con.execute(
+                """INSERT INTO kids_choices (kind, id, allowed, name) VALUES (?, ?, ?, ?)
+                   ON CONFLICT(kind, id) DO UPDATE SET allowed = excluded.allowed, name = COALESCE(excluded.name, name)""",
+                (kind, number, int(allowed), name),
+            )
+
+    def favorites(self, person):
+        with self._db() as con:
+            return {r["number"] for r in con.execute("SELECT number FROM favorites WHERE person = ?", (person,))}
+
+    def save_favorite(self, person, number, favorite):
+        with self._db() as con:
+            if favorite:
+                con.execute("INSERT OR IGNORE INTO favorites VALUES (?, ?)", (person, number))
+            else:
+                con.execute("DELETE FROM favorites WHERE person = ? AND number = ?", (person, number))
+
     def channel_choices(self):
         with self._db() as con:
             return {
-                r["number"]: {"shown": bool(r["shown"]), "preset": r["preset"], "position": r["position"], "network": r["network"],
-                              "favorite": bool(r["favorite"])}
+                r["number"]: {"shown": bool(r["shown"]), "preset": r["preset"], "position": r["position"], "network": r["network"]}
                 for r in con.execute("SELECT * FROM channels")
             }
 
@@ -241,8 +369,6 @@ class Store:
                 con.execute("UPDATE channels SET preset = ? WHERE number = ?", (changes["preset"], number))
             if "network" in changes:
                 con.execute("UPDATE channels SET network = ? WHERE number = ?", (changes["network"], number))
-            if "favorite" in changes:
-                con.execute("UPDATE channels SET favorite = ? WHERE number = ?", (int(bool(changes["favorite"])), number))
 
     def save_order(self, numbers, antenna=False):
         """Listed channels come first, in this order. The rest follow by number."""
@@ -255,7 +381,7 @@ class Store:
     def merge(self, lineup):
         """Lineup rows with the saved choices applied, in display order."""
         choices = self.channel_choices()
-        blank = {"shown": True, "preset": None, "position": None, "network": None, "favorite": False}
+        blank = {"shown": True, "preset": None, "position": None, "network": None}
         rows = [{**c, **choices.get(c.get("key", c["number"]), blank)} for c in lineup]
 
         def order(row):
@@ -318,21 +444,26 @@ class Store:
                 (number, time.time(), int(details is not None), None if details is None else json.dumps(details)),
             )
 
-    def movie_places(self):
+    def movie_places(self, person):
         with self._db() as con:
-            return {r["id"]: dict(r) for r in con.execute("SELECT * FROM movie_places")}
+            return {r["id"]: dict(r) for r in con.execute("SELECT * FROM movie_places WHERE person = ?", (person,))}
 
-    def save_movie_place(self, number, position, length):
+    def save_movie_place(self, person, number, position, length):
         with self._db() as con:
-            con.execute("INSERT OR REPLACE INTO movie_places VALUES (?, ?, ?, ?)", (number, position, length, time.time()))
+            con.execute(
+                "INSERT OR REPLACE INTO movie_places (person, id, position, length, updated) VALUES (?, ?, ?, ?, ?)",
+                (person, number, position, length, time.time()),
+            )
 
-    def episode_places(self, series=None):
-        """Episodes that were played or marked, by id."""
+    def episode_places(self, person, series=None):
+        """Episodes this person played or marked, by id."""
         with self._db() as con:
-            rows = con.execute("SELECT * FROM episode_places WHERE ? IS NULL OR series = ?", (series, series))
+            rows = con.execute(
+                "SELECT * FROM episode_places WHERE person = ? AND (? IS NULL OR series = ?)", (person, series, series)
+            )
             return {r["id"]: {**dict(r), "watched": bool(r["watched"])} for r in rows}
 
-    def save_episode_place(self, series, episode, position, length, started, finished):
+    def save_episode_place(self, person, series, episode, position, length, started, finished):
         """Where an episode was left.
 
         A first look shorter than `started` seconds isn't kept. Once an episode counts as watched it
@@ -340,17 +471,25 @@ class Store:
         """
         with self._db() as con:
             if position < started:
-                con.execute("UPDATE episode_places SET position = ?, length = ? WHERE id = ?", (position, length, episode))
+                con.execute(
+                    "UPDATE episode_places SET position = ?, length = ? WHERE person = ? AND id = ?",
+                    (position, length, person, episode),
+                )
                 return
             con.execute(
-                """INSERT INTO episode_places (id, series, position, length, updated, watched) VALUES (?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(id) DO UPDATE SET position = excluded.position, length = excluded.length,
+                """INSERT INTO episode_places (person, id, series, position, length, updated, watched)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(person, id) DO UPDATE SET position = excluded.position, length = excluded.length,
                      updated = excluded.updated, watched = MAX(watched, excluded.watched)""",
-                (episode, series, position, length, time.time(), int(position >= length * finished)),
+                (person, episode, series, position, length, time.time(), int(position >= length * finished)),
             )
 
-    def mark_episode(self, series, episode, watched):
+    def mark_episode(self, person, series, episode, watched):
         with self._db() as con:
-            con.execute("DELETE FROM episode_places WHERE id = ?", (episode,))
+            con.execute("DELETE FROM episode_places WHERE person = ? AND id = ?", (person, episode))
             if watched:
-                con.execute("INSERT INTO episode_places VALUES (?, ?, 0, 0, ?, 1)", (episode, series, time.time()))
+                con.execute(
+                    """INSERT INTO episode_places (person, id, series, position, length, updated, watched)
+                       VALUES (?, ?, ?, 0, 0, ?, 1)""",
+                    (person, episode, series, time.time()),
+                )

@@ -49,7 +49,7 @@ private fun seasonName(season: Int) = if (season == 0) "Specials" else "Season $
 
 /** One series: the button for the next episode, then the seasons and their episodes. [last] is the episode just looked at. */
 @Composable
-fun SeriesScreen(show: Series, last: Episode?, onAdd: () -> Unit, onPlay: (Episode, startSeconds: Int) -> Unit, onOpen: (Episode) -> Unit) {
+fun SeriesScreen(show: Series, last: Episode?, onAdd: (() -> Unit)?, onPlay: (Episode, startSeconds: Int) -> Unit, onOpen: (Episode) -> Unit) {
     val seasons = show.seasons
     var season by remember(show.id) { mutableIntStateOf(last?.season ?: show.next?.season ?: seasons.firstOrNull() ?: 1) }
     val episodes = remember(show, season) { show.episodes.filter { it.season == season } }
@@ -86,7 +86,7 @@ fun SeriesScreen(show: Series, last: Episode?, onAdd: () -> Unit, onPlay: (Episo
                             } else if (first != null) {
                                 Button({ onPlay(first, 0) }, button.focusRequester(top)) { Text("Watch again from ${first.code}", fontSize = 22.sp) }
                             }
-                            if (offer) AddButton(show.picked, button, onAdd)
+                            if (offer && onAdd != null) AddButton(show.picked, button, onAdd)
                         }
                         if (next != null && next.name.isNotEmpty()) Text(next.name, color = quiet, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (first == null) Text("The provider sent no episodes for this series. Try again later.", color = quiet, fontSize = 20.sp)

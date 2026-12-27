@@ -8,8 +8,18 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.Executors
 
-/** Talks to the IPTV Me settings server. Video never passes through it. */
-class Server(val address: String) {
+/** The settings server answered, but not with what was asked for. */
+class ServerSaid(val code: Int, private val detail: String) : IOException("The settings server answered $code") {
+    val noSuchPerson get() = code == 404 && "No such person" in detail
+}
+
+/** Talks to the IPTV Me settings server, for one [person]. Video never passes through it. */
+class Server(val address: String, private val person: String? = null) {
+    fun people(): String = request("GET", "/api/people", null, 15_000)
+
+    fun checkPin(pin: String): Boolean =
+        JSONObject(request("POST", "/api/pin/check", JSONObject().put("pin", pin), 8_000)).getBoolean("ok")
+
     /** Blocking, like [games] and [guide]: call off the main thread. Returns the text so the TV can keep a copy. */
     fun config(): String = afterSaving { request("GET", "/api/config", null, 15_000) }
 
@@ -87,7 +97,7 @@ class Server(val address: String) {
 
     private fun request(method: String, path: String, body: JSONObject?, readTimeout: Int): String {
         val c = try {
-            URL(address + path).openConnection() as? HttpURLConnection
+            URL(address + withPerson(path, person)).openConnection() as? HttpURLConnection
         } catch (e: IllegalArgumentException) {
             null
         } ?: throw IOException("Not a web address")
@@ -100,7 +110,7 @@ class Server(val address: String) {
                 c.setRequestProperty("Content-Type", "application/json")
                 c.outputStream.use { it.write(body.toString().toByteArray()) }
             }
-            if (c.responseCode != 200) throw IOException("The settings server answered ${c.responseCode}")
+            if (c.responseCode != 200) throw ServerSaid(c.responseCode, c.errorStream?.bufferedReader()?.use { it.readText() } ?: "")
             return c.inputStream.bufferedReader().use { it.readText() }
         } finally {
             c.disconnect()
@@ -111,3 +121,7 @@ class Server(val address: String) {
         val background = Executors.newSingleThreadExecutor()
     }
 }
+
+/** Each request says who is watching, because places, favorites and what kids see differ. */
+fun withPerson(path: String, person: String?): String =
+    if (person == null) path else "$path${if ('?' in path) '&' else '?'}person=${URLEncoder.encode(person, "UTF-8")}"

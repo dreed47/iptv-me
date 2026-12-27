@@ -20,7 +20,7 @@ header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bot
 header > * { max-width: 780px; margin: 0 auto; padding: 0 16px; }
 h1 { font-size: 22px; padding-top: 10px; }
 #tabs { display: flex; }
-#tabs button { flex: 1; background: none; border: 0; border-radius: 0; border-bottom: 3px solid transparent; padding: 6px 2px; min-height: 48px; color: var(--soft); font-weight: 600; }
+#tabs button { flex: 1 1 auto; background: none; border: 0; border-radius: 0; border-bottom: 3px solid transparent; padding: 6px 2px; min-height: 48px; color: var(--soft); font-weight: 600; }
 #tabs button[aria-selected=true] { color: var(--go); border-color: var(--go); }
 main { max-width: 780px; margin: 0 auto; padding: 16px 16px 80px; }
 h2 { font-size: 21px; margin: 0 0 4px; }
@@ -57,11 +57,15 @@ h3 { font-size: 1rem; margin: 0 0 8px; }
 .more { padding: 4px 0 14px 42px; } .more select, .more button { min-width: 150px; }
 .warn { color: var(--bad); }
 .source { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.source input { flex: 1 1 260px; min-width: 0; }
+.source input:not([type=checkbox]) { flex: 1 1 260px; min-width: 0; }
+section > details { background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 14px 0; margin: 0; }
+section > details summary { font-size: 19px; }
+#newPerson { margin-top: 14px; }
+.person input { flex: 1; min-width: 0; } .row.person > button { width: auto; }
 #managerStatus, #antennaStatus { min-height: 1.5em; margin-bottom: 6px; }
 a { color: var(--go); }
 #note { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 8px; }
-@media (max-width: 560px) { section, details { padding: 14px; } .source input { flex-basis: 100%; } .source button { flex: 1; } .more { padding-left: 0; } }
+@media (max-width: 560px) { section, details { padding: 14px; } .source input:not([type=checkbox]) { flex-basis: 100%; } #tabs button { font-size: 16px; padding: 6px 0; } .source button { flex: 1; } .more { padding-left: 0; } }
 </style>
 </head>
 <body>
@@ -69,6 +73,7 @@ a { color: var(--go); }
   <h1>IPTV Me</h1>
   <nav id="tabs" role="tablist" aria-label="Settings">
     <button role="tab" id="tab-channels" aria-controls="channels-page">Channels</button>
+    <button role="tab" id="tab-people" aria-controls="people-page">People</button>
     <button role="tab" id="tab-sports" aria-controls="sports-page">Sports</button>
     <button role="tab" id="tab-playback" aria-controls="playback-page">Playback</button>
     <button role="tab" id="tab-sources" aria-controls="sources-page">Sources</button>
@@ -85,6 +90,45 @@ a { color: var(--go); }
     <p class="tip">Untick a channel to hide it on the TV. Select ⋯ to change its picture mode or pin it to the top.</p>
     <div id="channels"></div>
     <button id="all" class="wide" hidden></button>
+  </section>
+</div>
+
+<div id="people-page" role="tabpanel" aria-labelledby="tab-people" hidden>
+  <section>
+    <h2>Who’s watching</h2>
+    <p>Each person has their own Home channels and Continue watching.</p>
+    <div id="everyone"></div>
+    <form class="source" id="newPerson">
+      <input type="text" maxlength="20" autocomplete="off" placeholder="Add a name" aria-label="Name to add">
+      <label class="wide">This is a kids profile <input type="checkbox"></label>
+      <button type="submit">Add</button>
+    </form>
+  </section>
+  <section id="pinBox">
+    <h2>PIN to leave Kids</h2>
+    <p id="pinState"></p>
+    <form class="source" id="pin">
+      <input type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="4 numbers" aria-label="New PIN, 4 numbers">
+      <button type="submit">Save</button>
+      <button type="button" id="pinOff">Remove PIN</button>
+    </form>
+  </section>
+  <section id="kidsBox">
+    <h2>What kids can watch</h2>
+    <p>Kids see only what you tick here.</p>
+    <details><summary>Channels <small id="kidsChannelsCount"></small></summary>
+      <p>From your own channel list and antenna.</p>
+      <div id="kidsChannels"></div>
+      <input type="search" id="kidsFind" placeholder="Add a channel from your provider" aria-label="Find a channel from your provider">
+      <div id="kidsFound"></div>
+    </details>
+    <details><summary>Movies <small id="kidsMoviesCount"></small></summary><p>From your library. Not checked for age: tick only what suits your kids.</p><div id="kidsMovies"></div></details>
+    <details><summary>Series <small id="kidsSeriesCount"></small></summary><p>From your library. Not checked for age: tick only what suits your kids.</p><div id="kidsSeries"></div></details>
+    <details><summary>Automatic titles <small id="kidsAutomaticCount"></small></summary>
+      <p>Found on Disney+ and other services, rated up to PG or TV-PG. They change by themselves. Untick one to hide it for good.</p>
+      <div id="kidsAutomatic"></div></details>
+    <label class="row"><span>YouTube button on the Kids screen</span><input type="checkbox" id="kidsYouTube"></label>
+    <p>It opens the TV’s YouTube app. That app has its own profiles, and nothing here limits it. First make a kids profile in YouTube.</p>
   </section>
 </div>
 
@@ -171,7 +215,7 @@ const ADVANCED = [
   ["catch_up_speed", "Speed while filling up (1 is full speed)", 0.9, 0.99, 0.01],
   ["retry_seconds", "Seconds before the first reconnect", 1, 30, 1]];
 const FIRST = 40;
-let settings, sports, services, channels = [], stations = [], noteTimer, kind = "iptv", showAll = false;
+let people = [], hasPin = false, kids = null, settings, sports, services, channels = [], stations = [], noteTimer, kind = "iptv", showAll = false;
 const opened = new Set();  // channels whose options are open
 
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -210,6 +254,8 @@ function drawSettings() {
     input.onchange = () => saveSettings({ hidden_services: input.checked ? hidden.filter(s => s !== service) : [...hidden, service] });
     return make("label", {}, name, input);
   }));
+  $("kidsYouTube").checked = settings.kids_youtube;
+  $("kidsYouTube").onchange = e => saveSettings({ kids_youtube: e.target.checked });
   $("language").value = settings.language;
   $("language").onchange = e => saveSettings({ language: e.target.value });
   $("default_preset").replaceChildren(...MODES.map(([k, label]) => new Option(label, k)));
@@ -246,11 +292,11 @@ Object.keys(SOURCES).forEach(kind => {
 // One line for a channel, with its other settings behind the ⋯ button.
 function channelRow(c, all, antenna) {
   const key = c.key ?? c.number, reload = SOURCES[antenna ? "antenna" : "manager"].reload;
-  const put = change => save(async () => { await call("api/channels/" + encodeURIComponent(key), "PUT", change); await reload(); }, drawChannels);
+  const put = (change, who = "") => save(async () => { await call("api/channels/" + encodeURIComponent(key) + who, "PUT", change); await reload(); }, drawChannels);
   const shown = make("input", { type: "checkbox", checked: c.shown, ariaLabel: "Show " + c.name });
   shown.onchange = () => put({ shown: shown.checked });
   const pinned = c.position !== null;
-  const facts = [c.number, pinned && "Pinned", c.favorite && "On Home", MODES.find(([k]) => k === c.preset)?.[1], antenna && (c.choice ?? c.guess) !== "none" && (c.choice ?? c.guess)].filter(Boolean);
+  const facts = [c.number, pinned && "Pinned", c.favorites.length && "On Home", MODES.find(([k]) => k === c.preset)?.[1], antenna && (c.choice ?? c.guess) !== "none" && (c.choice ?? c.guess)].filter(Boolean);
   const more = make("button", { textContent: "⋯", ariaLabel: "Options for " + c.name, ariaExpanded: String(opened.has(key)) });
   more.onclick = () => { opened.has(key) ? opened.delete(key) : opened.add(key); drawChannels(); };
   const row = make("div", { className: "row" + (c.shown ? "" : " off") },
@@ -276,9 +322,11 @@ function options(c, key, all, antenna, put, reload) {
     await call("api/channels/order", "PUT", { numbers: pinned ? pins : [key, ...pins], antenna });
     await reload();
   }, drawChannels);
-  const star = make("input", { type: "checkbox", checked: c.favorite, ariaLabel: "Keep " + c.name + " on the TV's Home screen" });
-  star.onchange = () => put({ favorite: star.checked });
-  box.append(make("label", {}, "On the TV's Home screen", star));
+  people.filter(p => !p.kids).forEach(p => {
+    const text = `On ${p.name}’s Home screen`, star = make("input", { type: "checkbox", checked: c.favorites.includes(p.id), ariaLabel: `${c.name}: ${text}` });
+    star.onchange = () => put({ favorite: star.checked }, "?person=" + p.id);
+    box.append(make("label", {}, text, star));
+  });
   box.append(make("label", {}, "Place in the list", pin));
   return box;
 }
@@ -298,6 +346,67 @@ function drawChannels() {
   $("all").hidden = !cut; $("all").textContent = `Show all ${rows.length} channels`;
   if (!rows.length) $("channels").textContent = all.length ? "No channels found." : "No channels yet. Set the address in Sources.";
 }
+async function loadPeople() {
+  const p = await call("api/people"); people = p.people; hasPin = p.pin;
+  kids = people.some(x => x.kids) ? await call("api/kids") : null;
+}
+const savePeople = work => save(async () => { await work(); await loadPeople(); }, drawPeople);
+function drawPeople() {
+  $("everyone").replaceChildren(...people.map(p => {
+    const name = make("input", { type: "text", value: p.name, maxLength: 20, autocomplete: "off", ariaLabel: "Name" });
+    name.onchange = () => savePeople(() => call("api/people/" + p.id, "PUT", { name: name.value }));
+    const remove = make("button", { textContent: "Remove", ariaLabel: "Remove " + p.name });
+    remove.onclick = () => {
+      if (remove.dataset.sure) return savePeople(() => call("api/people/" + p.id, "DELETE"));
+      remove.dataset.sure = "1"; remove.textContent = "Select again"; note(`This also removes ${p.name}’s Continue watching.`);
+    };
+    return make("div", { className: "row person" }, name, ...(p.kids ? [make("small", { textContent: "Kids" })] : []), ...(people.length > 1 ? [remove] : []));
+  }));
+  $("pinBox").hidden = $("kidsBox").hidden = !kids;
+  $("pinState").textContent = hasPin ? "A PIN is set. The TV asks for it when someone leaves Kids." : "No PIN yet, so kids can switch to another person. Set one here.";
+  $("pinState").className = hasPin ? "" : "warn"; $("pinOff").hidden = !hasPin;
+  if (kids) drawKids();
+  drawChannels();
+}
+function allow(kind, x, text, more) {
+  const input = make("input", { type: "checkbox", checked: x.allowed });
+  input.onchange = () => savePeople(() => call(`api/kids/${kind}/${encodeURIComponent(x.id)}`, "PUT", { allowed: input.checked, name: x.name }));
+  return make("div", { className: "row" }, make("label", {}, input, make("span", { className: "name" }, text, ...(more ? [make("small", { textContent: more })] : []))));
+}
+function drawKids() {
+  const parts = {
+    Channels: [...kids.feed.map(c => ["channel", c, c.name, "From your provider"]), ...kids.channels.map(c => ["channel", c, c.name, (c.antenna ? "Antenna " : "") + c.number])],
+    Movies: kids.movies.map(m => ["movie", m, m.title, m.year]), Series: kids.series.map(m => ["series", m, m.title, m.year]),
+    Automatic: kids.automatic.map(m => [m.kind, m, m.title, [m.kind === "movie" ? "Movie" : "Series", m.year].filter(Boolean).join(" · ")]) };
+  for (const [part, rows] of Object.entries(parts)) {
+    const first = rows.filter(x => x[1].allowed), rest = rows.filter(x => !x[1].allowed);
+    $(`kids${part}Count`).textContent = `${first.length} of ${rows.length}`;
+    $("kids" + part).replaceChildren(...[...first, ...rest].map(x => allow(...x)));
+    if (!rows.length) $("kids" + part).textContent = part === "Automatic" ? "None yet. The first list takes several minutes." : "None in your library.";
+  }
+}
+let findTimer;
+$("kidsFind").oninput = () => {
+  clearTimeout(findTimer);
+  findTimer = setTimeout(async () => {
+    const want = $("kidsFind").value.trim();
+    if (want.length < 2) return $("kidsFound").replaceChildren();
+    try {
+      const { channels: found } = await call("api/kids/find?q=" + encodeURIComponent(want));
+      if (want !== $("kidsFind").value.trim()) return;
+      const on = new Set(kids.feed.filter(c => c.allowed).map(c => c.id));
+      $("kidsFound").replaceChildren(...found.map(c => allow("channel", { ...c, allowed: on.has(c.id) }, c.name, c.group)));
+      if (!found.length) $("kidsFound").textContent = "No channels found.";
+    } catch (e) { note(e instanceof TypeError ? "Can’t reach the server." : e.message); }
+  }, 400);
+};
+$("newPerson").onsubmit = e => {
+  e.preventDefault();
+  const [name, forKids] = e.target.querySelectorAll("input");
+  if (name.value.trim()) savePeople(async () => { await call("api/people", "POST", { name: name.value, kids: forKids.checked }); e.target.reset(); });
+};
+$("pin").onsubmit = e => { e.preventDefault(); savePeople(async () => { await call("api/pin", "PUT", { pin: e.target.querySelector("input").value }); e.target.reset(); }); };
+$("pinOff").onclick = () => savePeople(() => call("api/pin", "PUT", { pin: "" }));
 function drawHistory(rows) {
   $("historyCount").textContent = rows.length ? `${rows.length} ${rows.length === 1 ? "channel" : "channels"}` : "none yet";
   if (!rows.length) { $("history").textContent = "Nothing yet. This fills in as you watch."; return; }
@@ -308,7 +417,7 @@ $("find").oninput = drawChannels;
 $("all").onclick = () => { showAll = true; drawChannels(); };
 $("kind").onclick = e => { if (e.target.dataset.kind) { kind = e.target.dataset.kind; showAll = false; drawChannels(); } };
 // The tab is in the address, so Back and reload keep your place.
-const TABS = ["channels", "sports", "playback", "sources"];
+const TABS = ["channels", "people", "sports", "playback", "sources"];
 function showTab() {
   const now = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "channels";
   TABS.forEach(t => { $(t + "-page").hidden = t !== now; $("tab-" + t).ariaSelected = String(t === now); $("tab-" + t).tabIndex = t === now ? 0 : -1; });
@@ -329,9 +438,9 @@ $("reset").onclick = e => {
 };
 (async () => {
   try {
-    const [s, sp, sv, c, h, a, manager, antenna] = await Promise.all([call("api/settings"), call("api/sports"), call("api/services"), call("api/channels"), call("api/history"), call("api/antenna"), call("api/source/manager"), call("api/source/antenna")]);
+    const [s, sp, sv, c, h, a, manager, antenna] = await Promise.all([call("api/settings"), call("api/sports"), call("api/services"), call("api/channels"), call("api/history"), call("api/antenna"), call("api/source/manager"), call("api/source/antenna"), loadPeople()]);
     settings = s; sports = sp; services = sv; channels = c.channels; stations = a.channels;
-    drawSource("manager", manager); drawSource("antenna", antenna); drawSettings(); drawChannels(); drawHistory(h);
+    drawSource("manager", manager); drawSource("antenna", antenna); drawSettings(); drawPeople(); drawHistory(h);
     if (!manager.address && !location.hash) location.hash = "sources";
   } catch { note("Can’t load the settings. Reload the page to try again."); }
 })();

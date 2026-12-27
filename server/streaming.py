@@ -26,6 +26,12 @@ ROW_TITLES = 20
 NEW_DAYS = 400
 NEW_VOTES = 15                  # leaves out titles nobody has heard of
 NEWS_AND_TALK = "10763|10767"
+FAMILY, KIDS = "10751", "10762"      # TMDB calls sitcoms such as The Nanny "Family", so series need "Kids"
+FOR_KIDS = {                    # up to PG and TV-PG. A title without a rating is left out
+    "movie": {"certification_country": "US", "certification": "G|PG", "with_genres": FAMILY},
+    "series": {"with_genres": KIDS},
+}
+KIDS_TV_RATINGS = {"TV-Y", "TV-Y7", "TV-Y7-FV", "TV-G", "TV-PG"}
 RETRY_SECONDS = 3600
 FIND_TIMEOUT_SECONDS = 180      # right after a restart, IPTV Manager first reads the whole catalog
 
@@ -101,12 +107,16 @@ def one_row(titles):
     return list(once.values())[:ROW_TITLES]
 
 
-def with_library(titles, library, shows, base):
+def newest_first(lists):
+    return sorted(chain(*lists), key=lambda title: title["released"], reverse=True)
+
+
+def with_library(titles, library, shows, base, person):
     """Titles with what the library knows about each one: its details, its place, and whether it is picked."""
     mine, known = {}, {}
     for kind, of in (("movie", library), ("series", shows)):
         mine[kind] = {row["id"] for row in of.picked(base)[0] if row.get("picked", True)}
-        known[kind] = {row["id"]: row for row in of.list(base)[of.kind]}
+        known[kind] = {row["id"]: row for row in of.list(base, person)[of.kind]}
     blank = {
         "movie": {"seconds": 0, "position": 0, "watched": 0},
         "series": {"seasons": 0, "episode_count": 0, "next": None, "watched": 0},
@@ -122,13 +132,15 @@ def with_library(titles, library, shows, base):
 class Streaming:
     """The rows for the home screen, made once a day and after a refresh in IPTV Manager."""
 
+    cache = "streaming"
+
     def __init__(self, store, key, tmdb=fetch_tmdb, find=find_titles):
         self.store, self.key, self.tmdb, self.find = store, key, tmdb, find
         self.lock = threading.Lock()
         self.retry, self.tried = 0, ""
 
     def saved(self):
-        return {"at": 0, "language": "en", "rows": [], **(self.store.cache_get("streaming") or {})}
+        return {"at": 0, "language": "en", "rows": [], **(self.store.cache_get(self.cache) or {})}
 
     def title(self, kind, number):
         """One title from the rows, or None."""
@@ -154,9 +166,21 @@ class Streaming:
             except Exception as exc:
                 logger.warning("Streaming rows failed: %s", type(exc).__name__)
                 return
-            self.store.cache_put("streaming", {"at": now, "language": language, "rows": rows})
+            self.store.cache_put(self.cache, {"at": now, "language": language, "rows": rows})
             self.retry = 0
-            logger.info("Streaming rows: %s", ", ".join(f"{row['name']} {len(row['titles'])}" for row in rows))
+            logger.info("Rows for %s: %s", self.cache, ", ".join(f"{row['name']} {len(row['titles'])}" for row in rows))
+
+    def _ask(self, kind, *question):
+        """One page of one list."""
+        return self.tmdb(self.key, *discover(kind, *question))["results"]
+
+    def _arrange(self, lists):
+        rows = []
+        for service, shown, _ in SERVICES:
+            popular, new = ([lists[service, name, kind] for kind in KINDS] for name in LISTS)
+            rows.append({"name": f"Popular on {shown}", "titles": one_row(alternate(*popular))})
+            rows.append({"name": f"New on {shown}", "titles": one_row(newest_first(new))})
+        return rows
 
     def _rows(self, base, language):
         today = date.today()
@@ -170,8 +194,7 @@ class Streaming:
                 for kind in KINDS:
                     items = []
                     for page in PAGES:
-                        question = discover(kind, providers, name == "New", page, today, language)
-                        items += self.tmdb(self.key, *question)["results"]
+                        items += self._ask(kind, providers, name == "New", page, today, language)
                     titles = [title_of(kind, item, genres[kind]) for item in items]
                     lists[service, name, kind] = [title for title in titles if title["title"]]
         wanted = [
@@ -186,23 +209,61 @@ class Streaming:
                 {**title, "id": copy["id"], "is_4k": copy["is_4k"], "id_4k": copy["id_4k"] or "", "added": ""}
                 for title, copy in matched if copy
             ]
-        rows = []
-        for service, shown, _ in SERVICES:
-            popular, new = ([lists[service, name, kind] for kind in KINDS] for name in LISTS)
-            newest = sorted(chain(*new), key=lambda title: title["released"], reverse=True)
-            rows.append({"name": f"Popular on {shown}", "titles": one_row(alternate(*popular))})
-            rows.append({"name": f"New on {shown}", "titles": one_row(newest)})
-        return [row for row in rows if row["titles"]]
+        return [row for row in self._arrange(lists) if row["titles"]]
 
-    def list(self, library, shows, base):
-        """The rows, with what the library knows about each title."""
+    def list(self, library, shows, base, person, suits=lambda title: True):
+        """The rows, with what the library knows about each title. `suits` can leave titles out."""
         hidden = self.store.settings()["hidden_services"]
         names = {f"{name} on {shown}" for service, shown, _ in SERVICES if service in hidden for name in LISTS}
-        rows = [row for row in self.saved()["rows"] if row["name"] not in names]
-        known = with_library([title for row in rows for title in row["titles"]], library, shows, base)
+        rows = [{**row, "titles": [title for title in row["titles"] if suits(title)]}
+                for row in self.saved()["rows"] if row["name"] not in names]
+        rows = [row for row in rows if row["titles"]]
+        known = with_library([title for row in rows for title in row["titles"]], library, shows, base, person)
         titles = iter(known)
         return {
             "rows": [{"name": row["name"], "titles": [next(titles) for _ in row["titles"]]} for row in rows],
             "credit": CREDIT if rows else "",
             "loading": bool(self.key) and not self.saved()["rows"],
         }
+
+
+class KidsStreaming(Streaming):
+    """The same for the kids: family titles rated up to PG and TV-PG. Made only while there is somebody to show them to."""
+
+    cache = "streaming.kids"
+
+    def refresh(self, base, refreshed=0):
+        if any(person["kids"] for person in self.store.people()):
+            super().refresh(base, refreshed)
+
+    def ids(self):
+        return {(title["kind"], title["id"]) for row in self.saved()["rows"] for title in row["titles"]}
+
+    def _ask(self, kind, *question):
+        path, query = discover(kind, *question)
+        items = self.tmdb(self.key, path, {**query, **FOR_KIDS[kind]})["results"]
+        return self._rated(items) if kind == "series" else items
+
+    def _rated(self, shows):
+        """TMDB can't leave out series by rating, so ask for each one and remember the answers."""
+        ratings, asked = self.store.cache_get("kids.ratings") or {}, False
+        try:
+            for show in shows:
+                if str(show["id"]) in ratings:
+                    continue
+                reply = self.tmdb(self.key, f"tv/{show['id']}/content_ratings", {})["results"]
+                rated = [r["rating"] for r in reply if r["iso_3166_1"] == "US" and r["rating"]]
+                if rated:           # one that isn't rated yet is asked for again next time
+                    ratings[str(show["id"])], asked = rated, True
+        finally:
+            if asked:
+                self.store.cache_put("kids.ratings", ratings)
+        return [show for show in shows if KIDS_TV_RATINGS.issuperset(ratings.get(str(show["id"]), ("",)))]
+
+    def _arrange(self, lists):
+        rows = [
+            {"name": f"Popular on {shown}", "titles": one_row(alternate(*(lists[service, "Popular", kind] for kind in KINDS)))}
+            for service, shown, _ in SERVICES
+        ]
+        new = [titles for (_, name, _), titles in lists.items() if name == "New"]
+        return [{"name": "New for kids", "titles": one_row(newest_first(new))}, *rows]

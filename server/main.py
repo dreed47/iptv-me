@@ -9,9 +9,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -22,8 +22,8 @@ from games import Games, fetch_schedule, fetch_search, station_network
 from guide import Guide
 from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, add_title, fetch_movie, fetch_movies
 from series import Series, fetch_series, fetch_series_list
-from store import ANTENNA, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, check_address
-from streaming import Streaming, fetch_tmdb, find_titles, with_library
+from store import ANTENNA, FEED, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, check_address
+from streaming import KidsStreaming, Streaming, fetch_tmdb, find_titles, with_library
 
 logger = logging.getLogger("uvicorn.error")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,6 +35,9 @@ GUIDE_MAX_BYTES = 40_000_000
 MANAGER_GUIDE_FRESH_SECONDS = 1800
 ANTENNA_GUIDE_FRESH_SECONDS = 6 * 3600
 GUIDE_HOURS = 24
+PIN_TRIES = 5
+PIN_WAIT_SECONDS = 60
+NOT_FOR_KIDS = re.compile(r"XXX|ADULT", re.IGNORECASE)      # never offered in the search for kids' channels
 
 
 def clean_name(raw):
@@ -220,8 +223,46 @@ class Place(BaseModel):
     length: float = Field(gt=0, le=7 * 86400)
 
 
+class Person(BaseModel):
+    name: str = Field(max_length=100)
+    kids: bool = False
+
+
+class NewName(BaseModel):
+    name: str = Field(max_length=100)
+
+
+class Pin(BaseModel):
+    pin: str = Field(max_length=20)
+
+
+class KidsChoice(BaseModel):
+    allowed: bool
+    name: str = Field(default="", max_length=200)
+
+
 class Watched(BaseModel):
     watched: bool
+
+
+class PinCheck:
+    """Says whether a PIN is right. After a few wrong ones in a row, nobody can try for a minute."""
+
+    def __init__(self, store):
+        self.store, self.lock = store, threading.Lock()
+        self.wrong, self.until = 0, 0
+
+    def fits(self, pin):
+        with self.lock:
+            if time.monotonic() < self.until:
+                raise HTTPException(429, "Too many wrong PINs. Wait a minute")
+            if self.store.pin_fits(pin):
+                self.wrong = 0
+                return True
+            self.wrong += 1
+            if self.wrong >= PIN_TRIES:
+                self.wrong, self.until = 0, time.monotonic() + PIN_WAIT_SECONDS
+            return False
 
 
 def known_shape(number, digits, what):
@@ -241,10 +282,12 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     games = Games(store, schedule, search)
     pictures = Pictures(store, pictures)
     streaming = Streaming(store, tmdb_key, tmdb, find)
+    kids_rows = KidsStreaming(store, tmdb_key, tmdb, find)
     finder = Finder(store, found)
+    pin_check = PinCheck(store)
 
     def not_picked(kind):
-        return lambda number: streaming.title(kind, number) or finder.title(kind, number)
+        return lambda number: streaming.title(kind, number) or kids_rows.title(kind, number) or finder.title(kind, number)
 
     library = Movies(store, movies, movie, movie_pause, not_picked("movie"))
     shows = Series(store, series_list, series, movie_pause, not_picked("series"))
@@ -267,10 +310,11 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
                     kind.picked(sources["manager"].address())
                 except Exception as exc:
                     logger.warning("The check for new %s failed: %s", kind.kind, type(exc).__name__)
-            try:
-                streaming.refresh(sources["manager"].address(), library.refreshed)
-            except Exception as exc:
-                logger.warning("The check of the streaming rows failed: %s", type(exc).__name__)
+            for rows in (streaming, kids_rows):
+                try:
+                    rows.refresh(sources["manager"].address(), library.refreshed)
+                except Exception as exc:
+                    logger.warning("The check of the rows for %s failed: %s", rows.cache, type(exc).__name__)
             wake.wait(watch)
             wake.clear()
 
@@ -301,6 +345,63 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         except ValueError as exc:
             raise HTTPException(422, str(exc))
 
+    def viewer(person: int | None = None):
+        """Who is watching. An older app doesn't say, and gets the first grown-up."""
+        everybody = store.people()
+        found = everybody[0] if person is None else next((p for p in everybody if p["id"] == person), None)
+        if not found:
+            raise HTTPException(404, "No such person")
+        return found
+
+    Viewer = Annotated[dict, Depends(viewer)]
+
+    def grown_up(person: Viewer):
+        if person["kids"]:
+            raise HTTPException(403, "Not for kids")
+        return person
+
+    GrownUp = Annotated[dict, Depends(grown_up)]
+
+    def for_kids():
+        """A test for titles: what was decided on the page, or else whether it is in the kids' rows."""
+        decided = {kind: store.kids_choices(kind) for kind in ("movie", "series")}
+        automatic = kids_rows.ids()
+
+        def suits(kind, number):
+            choice = decided[kind].get(number)
+            return choice["allowed"] if choice else (kind, number) in automatic
+
+        return suits
+
+    def may_watch(person, kind, number):
+        if person["kids"] and not for_kids()(kind, number):
+            raise HTTPException(404, f"No such {kind}")
+
+    def keep_for_kids(person, kind, number):
+        """A title a kid started stays allowed, so they can finish it after it leaves the rows."""
+        may_watch(person, kind, number)
+        if person["kids"] and number not in store.kids_choices(kind):
+            store.save_kids_choice(kind, number, True, (kids_rows.title(kind, number) or {}).get("title"))
+
+    def kids_channels(rows):
+        """The ones allowed. A number that went to another channel since then doesn't count."""
+        decided = store.kids_choices("channel")
+
+        def allowed(r):
+            choice = decided.get(r.get("key", r["number"]))
+            return bool(choice) and choice["allowed"] and same_name(choice["name"] or "") == same_name(r["name"])
+
+        return [r for r in rows if allowed(r)]
+
+    def feed_channels():
+        """Channels for the kids that aren't in the lineup, straight from the provider's feed."""
+        rows = [
+            {"number": "", "key": key, "name": choice["name"] or "Channel",
+             "path": f"/api/tv/channels/{key.removeprefix(FEED)}/stream"}
+            for key, choice in store.kids_choices("channel").items() if key.startswith(FEED) and choice["allowed"]
+        ]
+        return sorted(rows, key=lambda r: r["name"].lower())
+
     app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
 
     @app.get("/", include_in_schema=False)
@@ -312,39 +413,139 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         store.settings()
         return {"ok": True}
 
+    @app.get("/api/people")
+    def people():
+        return {"people": store.people(), "pin": store.has_pin()}
+
+    @app.post("/api/people")
+    def add_person(body: Person):
+        number = checked(store.add_person, body.name, body.kids)
+        if body.kids:
+            wake.set()          # make the kids' rows now
+        return {"id": number}
+
+    @app.put("/api/people/{person}")
+    def rename_person(person: int, body: NewName):
+        viewer(person)
+        checked(store.rename_person, person, body.name)
+        return {"ok": True}
+
+    @app.delete("/api/people/{person}")
+    def remove_person(person: int):
+        viewer(person)
+        checked(store.remove_person, person)
+        return {"ok": True}
+
+    @app.put("/api/pin")
+    def save_pin(body: Pin):
+        checked(store.save_pin, body.pin)
+        return {"ok": True}
+
+    @app.post("/api/pin/check")
+    def check_pin(body: Pin):
+        return {"ok": pin_check.fits(body.pin)}
+
+    @app.get("/api/kids")
+    def kids():
+        """Everything that can be allowed for the kids, and whether it is."""
+        base, suits, nobody = sources["manager"].address(), for_kids(), 0
+        rows = stations()[0] + store.merge(lineup()[0])
+        allowed = {r.get("key", r["number"]) for r in kids_channels(rows)}
+        out = {
+            "channels": [
+                {"id": r.get("key", r["number"]), "number": r["number"], "name": r["name"], "antenna": "key" in r,
+                 "allowed": r.get("key", r["number"]) in allowed}
+                for r in rows
+            ],
+            "feed": [{"id": r["key"], "name": r["name"], "allowed": True} for r in feed_channels()],
+        }
+        listed = set()
+        for of, name, kind in ((library, "movies", "movie"), (shows, "series", "series")):
+            decided = store.kids_choices(kind)
+            out[name] = [
+                {"id": r["id"], "title": r["title"], "year": r["year"], "allowed": suits(kind, r["id"])}
+                for r in of.list(base, nobody)[name] if r["picked"] or r["id"] in decided
+            ]
+            listed |= {(kind, r["id"]) for r in out[name]}
+        automatic = {(t["kind"], t["id"]): t for row in kids_rows.saved()["rows"] for t in row["titles"]}
+        out["automatic"] = sorted((
+            {"kind": kind, "id": number, "title": t["title"], "year": t["year"], "allowed": suits(kind, number)}
+            for (kind, number), t in automatic.items() if (kind, number) not in listed
+        ), key=lambda t: t["title"].lower())
+        return out
+
+    @app.get("/api/kids/find")
+    def find_for_kids(q: str = Query(min_length=2, max_length=100)):
+        """Channels anywhere in the provider's feed, to allow for the kids."""
+        try:
+            rows = search(sources["manager"].address(), q)
+        except Exception as exc:
+            logger.warning("Search for a kids' channel failed: %s", type(exc).__name__)
+            raise HTTPException(502, "IPTV Manager did not answer")
+        return {"channels": [
+            {"id": f"{FEED}{r['id']}", "name": clean_name(r["name"]), "group": r.get("group") or ""}
+            for r in rows if not NOT_FOR_KIDS.search(f"{r['name']} {r.get('group') or ''}")
+        ]}
+
+    @app.put("/api/kids/{kind}/{number}")
+    def choose_for_kids(kind: Literal["channel", "movie", "series"], number: str, body: KidsChoice):
+        name = body.name.strip() or None
+        if kind != "channel":
+            known_shape(number, 12, kind)
+        elif number.startswith(FEED):
+            known_shape(number.removeprefix(FEED), 12, "channel")
+        else:
+            rows = stations()[0] + lineup()[0]
+            name = next((r["name"] for r in rows if r.get("key", r["number"]) == number), None)
+            if name is None:
+                raise HTTPException(404, "No such channel")
+        store.save_kids_choice(kind, number, body.allowed, name)
+        return {"ok": True}
+
     @app.get("/api/config")
-    def config():
+    def config(person: Viewer):
         rows, fresh = lineup()
         antenna_rows, _ = stations()
         # HDHomeRun's guide has most antenna pictures. The rest borrow one from the IPTV channel of the same name.
         own = pictures.get(sources["antenna"].address()) if antenna_rows else {}
         images = {same_name(r["name"]): r.get("image") for r in rows}
+        merged = store.merge(rows)
+        if person["kids"]:
+            # All of them are on the kids' home screen.
+            feed = [{**r, "image": images.get(same_name(r["name"]))} for r in store.merge(feed_channels())]
+            channels, antenna_rows = feed + kids_channels(merged), kids_channels(antenna_rows)
+            favorites = {r.get("key", r["number"]) for r in channels + antenna_rows}
+        else:
+            channels = [r for r in merged if r["shown"]]
+            antenna_rows = [r for r in antenna_rows if r["shown"]]
+            favorites = store.favorites(person["id"])
         return {
             "manager_url": sources["manager"].address(),
             "settings": store.settings(),
             "channels": [
-                {"number": r["number"], "name": r["name"], "preset": r["preset"], "favorite": r["favorite"], "image": r.get("image")}
-                for r in store.merge(rows) if r["shown"]
+                {**{k: r[k] for k in ("key", "path") if k in r}, "number": r["number"], "name": r["name"], "preset": r["preset"],
+                 "favorite": r.get("key", r["number"]) in favorites, "image": r.get("image")}
+                for r in channels
             ],
             "antenna": [
-                {**{k: r[k] for k in ("key", "number", "name", "url", "preset", "network", "favorite")},
+                {**{k: r[k] for k in ("key", "number", "name", "url", "preset", "network")}, "favorite": r["key"] in favorites,
                  "image": own.get(r["number"]) or images.get(same_name(r["name"]))}
-                for r in antenna_rows if r["shown"]
+                for r in antenna_rows
             ],
-            "sports": [{"key": key, "name": sport["name"]} for key, sport in SPORTS.items()],
+            "sports": [] if person["kids"] else [{"key": key, "name": sport["name"]} for key, sport in SPORTS.items()],
             "manager_ok": fresh,
         }
 
     @app.get("/api/guide")
-    def guide():
+    def guide(person: Viewer):
         """Listings by channel key ("9" or "ant:8.1"), from what is on now to a day ahead. No listings, no key."""
         now = time.time()
         out = {}
         for kind, rows in (("antenna", stations()[0]), ("manager", store.merge(lineup()[0]))):
-            shown = [r for r in rows if r["shown"]]
-            shows = guides[kind].shows(sources[kind].address()) if shown else {}
+            shown = kids_channels(rows) if person["kids"] else [r for r in rows if r["shown"]]
+            listings = guides[kind].shows(sources[kind].address()) if shown else {}
             for r in shown:
-                coming = [s for s in shows.get(r["number"], ()) if s["end"] > now and s["start"] < now + GUIDE_HOURS * 3600]
+                coming = [s for s in listings.get(r["number"], ()) if s["end"] > now and s["start"] < now + GUIDE_HOURS * 3600]
                 if coming:
                     out[r.get("key", r["number"])] = coming
         return {"channels": out}
@@ -378,7 +579,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         return SPORTS
 
     @app.get("/api/games/{sport}")
-    def sport_games(sport: str):
+    def sport_games(sport: str, person: GrownUp):
         if sport not in SPORTS:
             raise HTTPException(404, "Unknown sport")
         rows, _ = lineup()
@@ -389,12 +590,20 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     def services():
         return {service: name for service, name, _ in SERVICES}
 
+    def suitable(of, name, kind, person):
+        """A list for this person: the kids get only what suits them."""
+        found = of.list(sources["manager"].address(), person["id"])
+        if person["kids"]:
+            suits = for_kids()
+            found[name] = [row for row in found[name] if suits(kind, row["id"])]
+        return found
+
     @app.get("/api/movies")
-    def movie_list():
-        return library.list(sources["manager"].address())
+    def movie_list(person: Viewer):
+        return suitable(library, "movies", "movie", person)
 
     @app.get("/api/search")
-    def search_everything(kind: Literal["movie", "series"], q: str = Query(max_length=100)):
+    def search_everything(person: GrownUp, kind: Literal["movie", "series"], q: str = Query(max_length=100)):
         """Everything the provider has that fits the words typed."""
         base = sources["manager"].address()
         try:
@@ -402,22 +611,24 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         except Exception as exc:
             logger.warning("Search failed: %s", type(exc).__name__)
             raise HTTPException(502, "IPTV Manager did not answer")
-        return {"titles": with_library(titles, library, shows, base)}
+        return {"titles": with_library(titles, library, shows, base, person["id"])}
 
     @app.get("/api/movies/{number}")
-    def one_movie(number: str):
+    def one_movie(number: str, person: Viewer):
         known_shape(number, 12, "movie")
-        found = library.one(sources["manager"].address(), number)
+        may_watch(person, "movie", number)
+        found = library.one(sources["manager"].address(), number, person["id"])
         if not found:
             raise HTTPException(404, "No such movie")
         return found
 
     @app.put("/api/movies/{number}/place")
-    def movie_place(number: str, body: Place):
+    def movie_place(number: str, body: Place, person: Viewer):
         """Where a movie was left. Past the end credits it counts as watched, so it leaves Continue watching."""
         known_shape(number, 12, "movie")
+        keep_for_kids(person, "movie", number)
         library.started(number)
-        store.save_movie_place(number, body.position, body.length)
+        store.save_movie_place(person["id"], number, body.position, body.length)
         return {"ok": True}
 
     def add_to_library(kind, number, what):
@@ -433,43 +644,50 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         return {"ok": True}
 
     @app.put("/api/movies/{number}/picked")
-    def add_movie(number: str):
+    def add_movie(number: str, person: GrownUp):
         return add_to_library(library, number, "movie")
 
     @app.put("/api/series/{number}/picked")
-    def add_series(number: str):
+    def add_series(number: str, person: GrownUp):
         return add_to_library(shows, number, "series")
 
     @app.get("/api/streaming")
-    def streaming_rows():
+    def streaming_rows(person: Viewer):
         """What is popular and new on each streaming service. No rows without a TMDB key."""
-        return streaming.list(library, shows, sources["manager"].address())
+        base = sources["manager"].address()
+        if not person["kids"]:
+            return streaming.list(library, shows, base, person["id"])
+        suits = for_kids()
+        return kids_rows.list(library, shows, base, person["id"], lambda title: suits(title["kind"], title["id"]))
 
     @app.get("/api/series")
-    def series_rows():
-        return shows.list(sources["manager"].address())
+    def series_rows(person: Viewer):
+        return suitable(shows, "series", "series", person)
 
     @app.get("/api/series/{number}")
-    def one_series(number: str):
-        found = shows.one(sources["manager"].address(), number)
+    def one_series(number: str, person: Viewer):
+        may_watch(person, "series", number)
+        found = shows.one(sources["manager"].address(), number, person["id"])
         if not found:
             raise HTTPException(404, "No such series")
         return found
 
     @app.put("/api/series/{number}/episodes/{episode}/place")
-    def episode_place(number: str, episode: str, body: Place):
+    def episode_place(number: str, episode: str, body: Place, person: Viewer):
         known_shape(number, 12, "series")
         known_shape(episode, 15, "episode")
+        keep_for_kids(person, "series", number)
         shows.started(number)
-        store.save_episode_place(number, episode, body.position, body.length, STARTED_SECONDS, FINISHED_PART)
+        store.save_episode_place(person["id"], number, episode, body.position, body.length, STARTED_SECONDS, FINISHED_PART)
         return {"ok": True}
 
     @app.put("/api/series/{number}/episodes/{episode}/watched")
-    def episode_watched(number: str, episode: str, body: Watched):
+    def episode_watched(number: str, episode: str, body: Watched, person: Viewer):
         known_shape(number, 12, "series")
         known_shape(episode, 15, "episode")
+        keep_for_kids(person, "series", number)
         shows.started(number)
-        store.mark_episode(number, episode, body.watched)
+        store.mark_episode(person["id"], number, episode, body.watched)
         return {"ok": True}
 
     @app.get("/api/settings")
@@ -489,15 +707,20 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             raise HTTPException(422, "confirm must be true")
         return store.reset_settings()
 
+    def with_fans(rows):
+        """Channels with who has each one on their home screen. The kids have all of theirs there."""
+        fans = {person["id"]: store.favorites(person["id"]) for person in store.people() if not person["kids"]}
+        return [{**r, "favorites": [person for person, has in fans.items() if r.get("key", r["number"]) in has]} for r in rows]
+
     @app.get("/api/channels")
     def channels():
         rows, fresh = lineup()
-        return {"channels": store.merge(rows), "manager_ok": fresh}
+        return {"channels": with_fans(store.merge(rows)), "manager_ok": fresh}
 
     @app.get("/api/antenna")
     def antenna_channels():
         rows, fresh = stations()
-        return {"channels": rows, "ok": fresh}
+        return {"channels": with_fans(rows), "ok": fresh}
 
     @app.put("/api/channels/order")
     def order(body: Order):
@@ -505,13 +728,19 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         return {"ok": True}
 
     @app.put("/api/channels/{number}")
-    def channel(number: str, body: ChannelChange):
+    def channel(number: str, body: ChannelChange, person: Viewer):
         changes = body.model_dump(exclude_unset=True)
         if changes.get("shown", True) is None:
             raise HTTPException(422, "shown must be true or false")
         if len(number) > 20:
             raise HTTPException(422, "channel number is too long")
-        checked(store.save_channel, number, changes)
+        favorite = changes.pop("favorite", None)
+        if favorite is not None and person["kids"]:
+            raise HTTPException(403, "Not for kids")
+        if changes:
+            checked(store.save_channel, number, changes)
+        if favorite is not None:
+            store.save_favorite(person["id"], number, favorite)
         return {"ok": True}
 
     @app.post("/api/sessions")

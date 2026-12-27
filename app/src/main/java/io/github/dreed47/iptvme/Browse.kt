@@ -85,7 +85,7 @@ fun MenuScreen(title: String, items: List<Pair<String, () -> Unit>>, note: Strin
 @Composable
 fun ChannelGrid(
     title: String, all: List<Channel>, guide: Guide, last: String?, small: Boolean, onSmall: (Boolean) -> Unit,
-    onFavorite: (Channel) -> Unit, onPick: (Channel) -> Unit,
+    onFavorite: ((Channel) -> Unit)?, onPick: (Channel) -> Unit,
 ) {
     // The order stays while the list is open, so a new favorite doesn't jump away from under the focus.
     val order = remember(all.map { it.key }) { all.favoritesFirst().map { it.key } }
@@ -99,7 +99,7 @@ fun ChannelGrid(
     Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 28.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = white, fontSize = 32.sp)
-            Text("Hold OK on a channel to add or remove a favorite \u2605", Modifier.padding(horizontal = 24.dp).weight(1f), quiet, 18.sp, maxLines = 1)
+            Text(if (onFavorite == null) "" else "Hold OK on a channel to add or remove a favorite \u2605", Modifier.padding(horizontal = 24.dp).weight(1f), quiet, 18.sp, maxLines = 1)
             Button({ onSmall(!small) }) { Text(if (small) "Large blocks" else "Small blocks", fontSize = 18.sp) }
         }
         LazyVerticalGrid(
@@ -110,8 +110,8 @@ fun ChannelGrid(
         ) {
             itemsIndexed(channels, key = { _, c -> c.key }) { i, c ->
                 val modifier = if (i == start) Modifier.focusRequester(focus) else Modifier
-                if (small) SmallChannelTile(c, guide, now, modifier, onHold = { onFavorite(c) }) { onPick(c) }
-                else ChannelTile(c, guide, now, modifier, onHold = { onFavorite(c) }) { onPick(c) }
+                if (small) SmallChannelTile(c, guide, now, modifier, onHold = onFavorite?.let { { it(c) } }) { onPick(c) }
+                else ChannelTile(c, guide, now, modifier, onHold = onFavorite?.let { { it(c) } }) { onPick(c) }
             }
         }
     }
@@ -120,7 +120,7 @@ fun ChannelGrid(
 
 /** One channel: its picture, and what is on now and next. A star marks a favorite. */
 @Composable
-fun ChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold: () -> Unit, onPick: () -> Unit) {
+fun ChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold: (() -> Unit)?, onPick: () -> Unit) {
     Button(
         onClick = onPick, modifier.height(100.dp), onLongClick = onHold,
         shape = ButtonDefaults.shape(RoundedCornerShape(12.dp)),
@@ -131,7 +131,7 @@ fun ChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold:
             ChannelPicture(c, 96.dp, 64.dp)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 val (show, next) = (guide[c.key] ?: emptyList()).nowAndNext(now)
-                Text("${if (c.favorite) "\u2605  " else ""}${c.number}  ${c.name}", fontSize = 16.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${if (c.favorite && onHold != null) "\u2605  " else ""}${c.label}", fontSize = 16.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (show != null) {
                     Text(show.title, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Until ${clock(show.end)}", fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1)
@@ -148,7 +148,7 @@ fun ChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold:
 
 /** One channel in less room: no times, and nothing about what is next. */
 @Composable
-fun SmallChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold: () -> Unit, onPick: () -> Unit) {
+fun SmallChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold: (() -> Unit)?, onPick: () -> Unit) {
     Button(
         onClick = onPick, modifier.height(60.dp).fillMaxWidth(), onLongClick = onHold,
         shape = ButtonDefaults.shape(RoundedCornerShape(10.dp)),
@@ -160,7 +160,7 @@ fun SmallChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, on
             Column(Modifier.padding(start = 8.dp).weight(1f)) {
                 val (show, _) = (guide[c.key] ?: emptyList()).nowAndNext(now)
                 Text(
-                    "${if (c.favorite) "\u2605 " else ""}${c.number}  ${c.name}", fontSize = 14.sp, lineHeight = 17.sp,
+                    "${if (c.favorite && onHold != null) "\u2605 " else ""}${c.label}", fontSize = 14.sp, lineHeight = 17.sp,
                     maxLines = if (show == null) 2 else 1, overflow = TextOverflow.Ellipsis,
                 )
                 if (show != null) Text(show.title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -243,7 +243,7 @@ fun GamesScreen(server: Server, sport: Sport, last: String?, onPick: (Game) -> U
 
 /** Asks for the settings server address. It is saved only after that server answers. */
 @Composable
-fun AddressScreen(first: String, onSave: (address: String, configText: String) -> Unit) {
+fun AddressScreen(first: String, onSave: (address: String) -> Unit) {
     var typed by remember { mutableStateOf(first.ifEmpty { "http://" }) }
     var problem by remember { mutableStateOf("") }
     var trying by remember { mutableStateOf<String?>(null) }
@@ -251,8 +251,8 @@ fun AddressScreen(first: String, onSave: (address: String, configText: String) -
     LaunchedEffect(trying) {
         val address = trying ?: return@LaunchedEffect
         try {
-            val text = withContext(Dispatchers.IO) { Server(address).config().also { parseConfig(it) } }
-            onSave(address, text)
+            withContext(Dispatchers.IO) { parsePeople(Server(address).people()) }
+            onSave(address)
         } catch (e: IOException) {
             problem = "No answer from $address. Check the address and try again."
         } catch (e: JSONException) {

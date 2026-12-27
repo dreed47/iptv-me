@@ -24,6 +24,8 @@ data class Channel(
     val network: String? = null,
     val favorite: Boolean = false,
 ) {
+    val label get() = if (number.isEmpty()) name else "$number  $name"
+
     /** What to show when there is no picture: "NBC", or the first letter of the name. */
     val badge get() = network ?: name.take(1).uppercase()
 
@@ -41,6 +43,7 @@ data class Settings(
     val catchUpSpeed: Float = 0.95f,
     val retrySeconds: Int = 1,
     val language: String = "en",
+    val kidsYouTube: Boolean = false,      // a button to the YouTube app on the kids' Home
 ) {
     /** Seconds to have ready before the first picture. Smooth always waits for its full cushion. */
     fun startSeconds(preset: Preset): Int {
@@ -112,11 +115,13 @@ fun parseConfig(json: String): Config {
             catchUpSpeed = s.optDouble("catch_up_speed", d.catchUpSpeed.toDouble()).toFloat(),
             retrySeconds = s.optInt("retry_seconds", d.retrySeconds),
             language = s.optString("language", d.language),
+            kidsYouTube = s.optBoolean("kids_youtube", d.kidsYouTube),
         ),
         channels = o.getJSONArray("channels").objects().map {
             val number = it.getString("number")
-            Channel(number, cleanName(it.getString("name")), "/auto/v$number", preset(it.optString("preset")), image = it.text("image"),
-                favorite = it.optBoolean("favorite"))
+            // Kids can have channels from outside the lineup. Those have a key and a path, and no number.
+            Channel(number, cleanName(it.getString("name")), it.optString("path").ifEmpty { "/auto/v$number" }, preset(it.optString("preset")),
+                it.optString("key").ifEmpty { number }, image = it.text("image"), favorite = it.optBoolean("favorite"))
         },
         antenna = antennaChannels(o),
         // A settings server from before other sports leaves the list out.

@@ -60,9 +60,9 @@ val Title.homeKey get() = (if (this is Series) "s:" else "m:") + id
  */
 @Composable
 fun HomeScreen(
-    menu: List<Pair<String, () -> Unit>>, problem: String, config: Config, guide: Guide, lastChannel: String?, titles: List<Title>,
+    title: String, menu: List<Pair<String, () -> Unit>>, problem: String, config: Config, guide: Guide, lastChannel: String?, titles: List<Title>,
     streaming: Streaming, last: Spotted?,
-    onSpot: (Spotted) -> Unit, onChannel: (Channel) -> Unit, onFavorite: (Channel) -> Unit, onAdd: (Title) -> Unit,
+    onSpot: (Spotted) -> Unit, onChannel: (Channel) -> Unit, onFavorite: ((Channel) -> Unit)?, onAdd: ((Title) -> Unit)?,
     onTitle: (Title) -> Unit,
 ) {
     var kept by remember { mutableStateOf(emptySet<String>()) }
@@ -95,7 +95,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(horizontal = 48.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             itemsIndexed(posters, key = { _, t -> t.homeKey }) { _, t ->
-                Poster(t, Modifier.spot(row, t.homeKey), badge(t), onHold = { onAdd(t) }) {
+                Poster(t, Modifier.spot(row, t.homeKey), badge(t), onHold = onAdd?.let { { it(t) } }) {
                     onSpot(Spotted(row, t.homeKey))
                     onTitle(t)
                 }
@@ -110,7 +110,7 @@ fun HomeScreen(
         item(key = MENU) {
             Column(Modifier.wholeInView()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("IPTV Me", Modifier.padding(start = 48.dp, end = 12.dp), white, 28.sp)
+                    Text(title, Modifier.padding(start = 48.dp, end = 12.dp), white, 28.sp)
                     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         itemsIndexed(menu, key = { _, m -> m.first }) { _, (label, action) ->
                             Button({ onSpot(Spotted(MENU, label)); action() }, Modifier.spot(MENU, label)) { Text(label, fontSize = 20.sp) }
@@ -125,13 +125,13 @@ fun HomeScreen(
             Column {
                 Row(Modifier.padding(horizontal = 48.dp), verticalAlignment = Alignment.Bottom) {
                     Text(if (any || channels.isEmpty()) "Your channels" else "Last channel", color = white, fontSize = 22.sp)
-                    if (!any) Text("Hold OK on any channel to keep it here", Modifier.padding(start = 20.dp), quiet, 18.sp)
+                    if (!any && onFavorite != null) Text("Hold OK on any channel to keep it here", Modifier.padding(start = 20.dp), quiet, 18.sp)
                 }
                 if (channels.isNotEmpty()) LazyRow(
                     contentPadding = PaddingValues(horizontal = 48.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     itemsIndexed(channels, key = { _, c -> c.key }) { _, c ->
-                        ChannelTile(c, guide, now, Modifier.width(350.dp).spot(CHANNELS, c.key), onHold = { kept = kept + c.key; onFavorite(c) }) {
+                        ChannelTile(c, guide, now, Modifier.width(350.dp).spot(CHANNELS, c.key), onHold = onFavorite?.let { { kept = kept + c.key; it(c) } }) {
                             onSpot(Spotted(CHANNELS, c.key))
                             onChannel(c)
                         }
@@ -149,7 +149,7 @@ fun HomeScreen(
             Column(Modifier.wholeInView()) {
                 Row(Modifier.padding(horizontal = 48.dp), verticalAlignment = Alignment.Bottom) {
                     Text(row.name, color = white, fontSize = 22.sp)
-                    if (i == 0) Text("Hold OK on a title to add it to your library", Modifier.padding(start = 20.dp), quiet, 18.sp)
+                    if (i == 0 && onAdd != null) Text("Hold OK on a title to add it to your library", Modifier.padding(start = 20.dp), quiet, 18.sp)
                 }
                 Posters(row.name, row.titles, ::mixedBadge)
                 if (i == streaming.rows.lastIndex) Text(streaming.credit, Modifier.padding(horizontal = 48.dp), quiet, 14.sp)

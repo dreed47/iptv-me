@@ -44,7 +44,7 @@ data class Playing(val options: List<Option>, val index: Int = 0, val title: Str
     val option get() = options[index]
     val next get() = options[(index + 1) % options.size]
     val isGame get() = title != null
-    val heading get() = title ?: "${option.channel.number}  ${option.channel.name}"
+    val heading get() = title ?: option.channel.label
 
     companion object {
         /** Games on IPTV share one number, so they share one Fast/Balanced/Smooth choice and one history name. */
@@ -66,7 +66,7 @@ data class Playing(val options: List<Option>, val index: Int = 0, val title: Str
 @Composable
 fun PlayerScreen(
     playing: Playing, config: Config, preset: Preset, server: Server, shows: List<Show>,
-    onPreset: (Preset) -> Unit, onFavorite: () -> Unit, onOther: () -> Unit, onClose: () -> Unit, onStep: (Int) -> Unit,
+    onPreset: (Preset) -> Unit, onFavorite: (() -> Unit)?, onOther: () -> Unit, onClose: () -> Unit, onStep: (Int) -> Unit,
 ) {
     val context = LocalContext.current
     val channel = playing.option.channel
@@ -136,7 +136,7 @@ fun PlayerScreen(
                         ) { Text(if (p == preset) "✓ ${p.label}" else p.label, fontSize = 20.sp) }
                     }
                     Button(onClick = { restarts++; menu = false }) { Text("Restart stream", fontSize = 20.sp) }
-                    if (!playing.isGame) {
+                    if (!playing.isGame && onFavorite != null) {
                         // The menu stays open, so the new words on the button show that it worked.
                         val on = config.all.any { it.key == channel.key && it.favorite }
                         Button(onClick = onFavorite) { Text(if (on) "\u2605 Remove favorite" else "\u2606 Add favorite", fontSize = 20.sp) }

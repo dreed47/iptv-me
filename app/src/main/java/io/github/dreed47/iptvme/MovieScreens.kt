@@ -73,7 +73,7 @@ data class Spotted(val row: String, val id: String)
 
 /** Movies or series, as [name] says, in rows of posters. [titles] is null until the list arrives. */
 @Composable
-fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, problem: String, last: Spotted?, onSearch: () -> Unit, onPick: (Spotted) -> Unit) {
+fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, problem: String, last: Spotted?, onSearch: (() -> Unit)?, onPick: (Spotted) -> Unit) {
     val rows = remember(titles) { titleRows(titles ?: emptyList(), "All ${name.lowercase()}") }
     if (rows.isEmpty()) {
         val note = problem.ifEmpty {
@@ -100,7 +100,7 @@ fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, proble
             Row(Modifier.fillMaxWidth().padding(horizontal = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(name, Modifier.weight(1f), white, 32.sp)
                 if (problem.isNotEmpty()) Text(problem, Modifier.padding(end = 20.dp), quiet, 18.sp)
-                Button(onSearch) { Text("Search", fontSize = 22.sp) }
+                if (onSearch != null) Button(onSearch) { Text("Search", fontSize = 22.sp) }
             }
         }
         itemsIndexed(rows, key = { _, r -> r.name }) { i, row ->
@@ -190,7 +190,7 @@ fun <T : Title> TitleSearchScreen(
 
 /** One movie: what it is about, and where to start it. */
 @Composable
-fun MovieScreen(m: Movie, onAdd: () -> Unit, onPlay: (Feature, startSeconds: Int) -> Unit) {
+fun MovieScreen(m: Movie, onAdd: (() -> Unit)?, onPlay: (Feature, startSeconds: Int) -> Unit) {
     val focus = remember { FocusRequester() }
     // A button that takes focus while the page is still appearing keeps its unfocused look, so hold focus back.
     var ready by remember(m.id) { mutableStateOf(false) }
@@ -217,11 +217,11 @@ fun MovieScreen(m: Movie, onAdd: () -> Unit, onPlay: (Feature, startSeconds: Int
                         Button({ onPlay(m.feature, 0) }, button.focusRequester(focus)) { Text("Play", Modifier.padding(horizontal = 20.dp), fontSize = 22.sp) }
                     }
                 }
-                if (m.feature4k != null || offer) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (m.feature4k != null || (offer && onAdd != null)) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     m.feature4k?.let { f ->
                         Button({ onPlay(f, m.position) }, button) { Text(if (m.position > 0) "Resume in 4K" else "Play in 4K", fontSize = 22.sp) }
                     }
-                    if (offer) AddButton(m.picked, button, onAdd)
+                    if (offer && onAdd != null) AddButton(m.picked, button, onAdd)
                 }
             }
         }

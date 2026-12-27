@@ -82,20 +82,20 @@ class Series(Library):
             "watched": updated if coming else 0,       # when, for Continue watching
         }
 
-    def list(self, base):
+    def list(self, base, person):
         picked, details, loading = self.picked(base)
         places = {}
-        for number, place in self.store.episode_places().items():
+        for number, place in self.store.episode_places(person).items():
             places.setdefault(place["series"], {})[number] = place
         rows = [self._row(show, details.get(show["id"]) or {}, places.get(show["id"], {})) for show in picked]
         rows.sort(key=lambda row: row["title"].lower())
         return {"series": rows, "ok": self.ok, "loading": loading}
 
-    def one(self, base, number):
+    def one(self, base, number, person):
         """One series with all its episodes, or None. Asks for them now if they aren't saved yet."""
         show, saved = self._find(base, number, "episodes")
         if not show:
             return None
-        places = self.store.episode_places(number)
+        places = self.store.episode_places(person, number)
         episodes = [with_place(ep, places.get(ep["id"])) for ep in saved.get("episodes") or []]
         return {**self._row(show, saved, places), "episodes": episodes}
