@@ -9,6 +9,28 @@ held ready before playback.
 | `app/` | Android TV app (Kotlin, Compose for TV, Media3) |
 | `server/` | Settings server and web page (FastAPI in Docker) |
 
+## Screenshots
+
+The profiles, channels, movies, series and game schedule in these pictures are made up.
+
+**On the TV**
+
+![Home screen with favorite channels and Continue watching](docs/screenshots/tv-home.webp)
+
+| Who's watching | Guide |
+|---|---|
+| ![Profile picker on the TV](docs/screenshots/tv-profiles.webp) | ![Guide with channels and shows](docs/screenshots/tv-guide.webp) |
+
+| Games | Series |
+|---|---|
+| ![List of upcoming games](docs/screenshots/tv-games.webp) | ![Series page with episodes](docs/screenshots/tv-series.webp) |
+
+**Settings page on a phone**
+
+| Profiles | Crop a picture | Channels | Sports |
+|---|---|---|---|
+| ![Profiles page](docs/screenshots/phone-profiles.webp) | ![Cropping a profile picture](docs/screenshots/phone-crop.webp) | ![Channels page](docs/screenshots/phone-channels.webp) | ![Sports page](docs/screenshots/phone-sports.webp) |
+
 ## What you need
 
 - An Android TV or Google TV with Android 9 or later.
