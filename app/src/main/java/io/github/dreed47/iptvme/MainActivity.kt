@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +44,7 @@ class MainActivity : ComponentActivity() {
     /** Lets a test start a channel directly: am start ... --es channel 72 (or ant:8.1) */
     private var request by mutableStateOf<String?>(null)
     private var onScreen by mutableStateOf(true)
+    private val untouched = Untouched()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,7 +57,7 @@ class MainActivity : ComponentActivity() {
                 .diskCache { DiskCache.Builder().directory(context.cacheDir.resolve("pictures").toOkioPath()).maxSizeBytes(60L * 1024 * 1024).build() }
                 .build()
         }
-        setContent { MaterialTheme(colorScheme = darkColorScheme()) { App(request, onScreen) } }
+        setContent { MaterialTheme(colorScheme = darkColorScheme()) { App(request, onScreen, untouched) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -67,20 +70,28 @@ class MainActivity : ComponentActivity() {
     /** Leaving the app closes the stream, which frees the provider connection for Plex and Jellyfin. */
     override fun onStop() { onScreen = false; super.onStop() }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        untouched.touched()
+        return super.dispatchKeyEvent(event)
+    }
+
     private fun readRequest(intent: Intent) {
         intent.getStringExtra("channel")?.let { request = it }
     }
 }
 
-private enum class Screen { HOME, ANTENNA, IPTV, GUIDE, ANTENNA_GUIDE, IPTV_GUIDE, SPORTS, NFL, MOVIES, MOVIE, MOVIE_SEARCH, ADDRESS }
+private enum class Screen { HOME, ANTENNA, IPTV, GUIDE, ANTENNA_GUIDE, IPTV_GUIDE, SPORTS, NFL, MOVIES, MOVIE, MOVIE_SEARCH, SERIES, SHOW, EPISODE, SERIES_SEARCH, ADDRESS }
 
-/** A movie that is on, and where it started. */
-private data class Film(val movie: Movie, val startSeconds: Int)
+/** A movie or an episode that is on, and where it started. Only an episode has a [show]. */
+private data class Film(val feature: Feature, val startSeconds: Int, val show: Series? = null, val episode: Episode? = null)
+
+/** The time between two episodes. With [ask], find out whether anyone is still there. */
+private data class UpNext(val show: Series, val episode: Episode, val ask: Boolean)
 
 private const val GUIDE_FRESH_MILLIS = 30 * 60_000L
 
 @Composable
-private fun App(request: String?, visible: Boolean) {
+private fun App(request: String?, visible: Boolean, untouched: Untouched) {
     val prefs = LocalContext.current.getSharedPreferences("settings", Context.MODE_PRIVATE)
     fun save(key: String, value: String) = prefs.edit().putString(key, value).apply()
 
@@ -103,7 +114,20 @@ private fun App(request: String?, visible: Boolean) {
     var movieId by remember { mutableStateOf<String?>(null) }
     var movieFrom by remember { mutableStateOf(Screen.MOVIES) }
     var typed by remember { mutableStateOf("") }
-    val busy = playing != null || film != null
+
+    var seriesLibrary by remember(server) { mutableStateOf<SeriesLibrary?>(null) }
+    var seriesProblem by remember(server) { mutableStateOf("") }
+    var seriesSpotted by remember { mutableStateOf<Spotted?>(null) }
+    var seriesTyped by remember { mutableStateOf("") }
+    var showId by remember { mutableStateOf<String?>(null) }
+    var showFrom by remember { mutableStateOf(Screen.SERIES) }
+    var show by remember(server) { mutableStateOf<Series?>(null) }
+    var showProblem by remember { mutableStateOf("") }
+    var showReads by remember { mutableIntStateOf(0) }
+    var episodeId by remember { mutableStateOf<String?>(null) }
+    var upNext by remember { mutableStateOf<UpNext?>(null) }
+    var place by remember { mutableStateOf<Pair<String, Int>?>(null) }     // the last one saved, for coming back to the app
+    val busy = playing != null || film != null || upNext != null
 
     // Read settings again each time the app or a list comes back, never while something plays.
     LaunchedEffect(server, visible, busy) {
@@ -164,6 +188,63 @@ private fun App(request: String?, visible: Boolean) {
         }
     }
 
+    LaunchedEffect(server, visible, screen == Screen.SERIES && !busy) {
+        if (!visible || screen != Screen.SERIES || busy) return@LaunchedEffect
+        while (true) {
+            try {
+                seriesLibrary = withContext(Dispatchers.IO) { server.series() }
+                seriesProblem = ""
+            } catch (e: IOException) {
+                seriesProblem = "Can't reach the settings server. Still trying."
+            } catch (e: JSONException) {
+                seriesProblem = "The settings server sent a series list this app can't read. Still trying."
+            }
+            if (seriesProblem.isEmpty() && seriesLibrary?.ok == true && seriesLibrary?.loading == false) break
+            delay(5_000)
+        }
+    }
+
+    // One series with its episodes: on opening it, after watching, and after marking an episode.
+    val onShow = !busy && (screen == Screen.SHOW || screen == Screen.EPISODE)
+    LaunchedEffect(server, visible, onShow, showId, showReads) {
+        val id = showId
+        if (!visible || !onShow || id == null) return@LaunchedEffect
+        while (true) {
+            try {
+                val read = withContext(Dispatchers.IO) { server.series(id) }
+                show = read
+                seriesLibrary = seriesLibrary?.with(read)
+                showProblem = ""
+                break
+            } catch (e: IOException) {
+                showProblem = "Can't get the episodes. Still trying."
+            } catch (e: JSONException) {
+                showProblem = "The settings server sent episodes this app can't read. Still trying."
+            }
+            delay(5_000)
+        }
+    }
+
+    fun openShow(id: String, from: Screen) {
+        showId = id
+        showFrom = from
+        show = null
+        showProblem = ""
+        episodeId = null
+        screen = Screen.SHOW
+    }
+    fun start(f: Film) {
+        place = null
+        upNext = null
+        film = f
+        if (f.show != null) {                        // afterwards, the series opens on its next episode
+            show = null
+            episodeId = null
+            screen = Screen.SHOW
+        }
+    }
+    fun start(s: Series, e: Episode, seconds: Int) = start(Film(s.feature(e), seconds, s, e))
+
     fun watch(c: Channel) {
         last = c.key
         save("last", c.key)
@@ -178,6 +259,9 @@ private fun App(request: String?, visible: Boolean) {
             Screen.NFL -> Screen.SPORTS
             Screen.MOVIE -> movieFrom
             Screen.MOVIE_SEARCH -> Screen.MOVIES
+            Screen.SHOW -> showFrom
+            Screen.EPISODE -> Screen.SHOW
+            Screen.SERIES_SEARCH -> Screen.SERIES
             Screen.ANTENNA_GUIDE, Screen.IPTV_GUIDE -> if (config?.antenna.isNullOrEmpty().not()) Screen.GUIDE else Screen.HOME
             else -> Screen.HOME
         }
@@ -187,15 +271,28 @@ private fun App(request: String?, visible: Boolean) {
         val now = playing
         val c = config
         val on = film
+        val between = upNext
         if (on != null && c != null) {
             if (visible) {
                 // After leaving the app and coming back, carry on from the last saved place.
-                val start = remember(on) { library?.movies?.find { it.id == on.movie.id && it.watched > on.movie.watched }?.position ?: on.startSeconds }
+                val start = remember(on) { place?.takeIf { it.first == on.feature.id }?.second ?: on.startSeconds }
                 MoviePlayerScreen(
-                    on.movie, start, c.managerUrl,
+                    on.feature, start, c.managerUrl,
                     onPlace = { position, length ->
-                        library = library?.withPlace(on.movie.id, position, length, System.currentTimeMillis() / 1000)
-                        server.saveMoviePlace(on.movie.id, position, length)
+                        val id = on.feature.id
+                        place = id to position
+                        if (on.show != null) server.saveEpisodePlace(on.show.id, id, position, length)
+                        else {
+                            library = library?.withPlace(id, position, length, System.currentTimeMillis() / 1000)
+                            server.saveMoviePlace(id, position, length)
+                        }
+                    },
+                    onEnd = {
+                        film = null
+                        if (on.show != null && on.episode != null) {
+                            val ask = untouched.episodeEnded()
+                            upNext = on.show.after(on.episode)?.let { UpNext(on.show, it, ask) }
+                        }
                     },
                     onClose = { film = null },
                 )
@@ -228,6 +325,11 @@ private fun App(request: String?, visible: Boolean) {
                     },
                 )
             }
+        } else if (between != null) {
+            if (visible) UpNextScreen(
+                between.show, between.episode, between.ask,
+                onPlay = { start(between.show, between.episode, between.episode.position) }, onStop = { upNext = null },
+            )
         } else when (screen) {
             Screen.HOME -> {
                 val lastChannel = c?.all?.find { it.key == last }
@@ -236,6 +338,7 @@ private fun App(request: String?, visible: Boolean) {
                     if (c != null && c.antenna.isNotEmpty()) "Antenna" to { screen = Screen.ANTENNA } else null,
                     if (c != null) "IPTV" to { screen = Screen.IPTV } else null,
                     if (c != null) "Movies" to { screen = Screen.MOVIES } else null,
+                    if (c != null) "Series" to { screen = Screen.SERIES } else null,
                     if (c != null) "Guide" to { screen = if (c.antenna.isNotEmpty()) Screen.GUIDE else Screen.IPTV_GUIDE } else null,
                     if (c != null) "Games" to { screen = Screen.SPORTS } else null,
                     if (problem.isNotEmpty()) "Change address" to { screen = Screen.ADDRESS } else null,
@@ -266,14 +369,14 @@ private fun App(request: String?, visible: Boolean) {
                 playing = Playing.game(g)
             }
             Screen.MOVIES -> key(library == null) {
-                MoviesScreen(library, libraryProblem, spotted, onSearch = { typed = ""; movieId = null; screen = Screen.MOVIE_SEARCH }) {
+                TitlesScreen("Movies", library?.movies, library?.ok != false, libraryProblem, spotted, onSearch = { typed = ""; movieId = null; screen = Screen.MOVIE_SEARCH }) {
                     spotted = it
-                    movieId = it.movie
+                    movieId = it.id
                     movieFrom = Screen.MOVIES
                     screen = Screen.MOVIE
                 }
             }
-            Screen.MOVIE_SEARCH -> MovieSearchScreen(library?.movies ?: emptyList(), typed, movieId, { typed = it }) {
+            Screen.MOVIE_SEARCH -> TitleSearchScreen("Movies", library?.movies ?: emptyList(), typed, movieId, { typed = it }) {
                 movieId = it.id
                 movieFrom = Screen.MOVIE_SEARCH
                 screen = Screen.MOVIE
@@ -281,7 +384,36 @@ private fun App(request: String?, visible: Boolean) {
             Screen.MOVIE -> {
                 val movie = library?.movies?.find { it.id == movieId }
                 if (movie == null) MenuScreen("Movies", emptyList(), "This movie is no longer in your list")
-                else MovieScreen(movie) { start -> film = Film(movie, start) }
+                else MovieScreen(movie) { seconds -> start(Film(movie.feature, seconds)) }
+            }
+            Screen.SERIES -> key(seriesLibrary == null) {
+                TitlesScreen(
+                    "Series", seriesLibrary?.series, seriesLibrary?.ok != false, seriesProblem, seriesSpotted,
+                    onSearch = { seriesTyped = ""; showId = null; screen = Screen.SERIES_SEARCH },
+                ) {
+                    seriesSpotted = it
+                    openShow(it.id, Screen.SERIES)
+                }
+            }
+            Screen.SERIES_SEARCH -> TitleSearchScreen("Series", seriesLibrary?.series ?: emptyList(), seriesTyped, showId, { seriesTyped = it }) {
+                openShow(it.id, Screen.SERIES_SEARCH)
+            }
+            Screen.SHOW, Screen.EPISODE -> {
+                val s = show
+                val episode = s?.episodes?.find { it.id == episodeId }
+                if (s == null) {
+                    MenuScreen(seriesLibrary?.series?.find { it.id == showId }?.title ?: "Series", emptyList(), showProblem.ifEmpty { "Getting the episodes" })
+                } else if (screen == Screen.EPISODE && episode != null) {
+                    EpisodeScreen(s, episode, onPlay = { start(s, episode, it) }) { watched ->
+                        server.markEpisode(s.id, episode.id, watched)
+                        showReads++
+                    }
+                } else {
+                    SeriesScreen(s, episode, onPlay = { e, seconds -> start(s, e, seconds) }) {
+                        episodeId = it.id
+                        screen = Screen.EPISODE
+                    }
+                }
             }
             Screen.ADDRESS -> AddressScreen(address) { a, text ->
                 save("server", a)

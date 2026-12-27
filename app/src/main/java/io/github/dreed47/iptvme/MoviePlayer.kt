@@ -35,17 +35,17 @@ data class MovieStatus(
     val subtitlesOn: Boolean = true,
 )
 
-/** Plays one movie file. Unlike live TV it can pause, skip, and carry on after a lost connection. */
+/** Plays one movie or episode file. Unlike live TV it can pause, skip, and carry on after a lost connection. */
 @OptIn(UnstableApi::class)
 class MoviePlayer(
     context: Context,
     private val managerUrl: String,
-    private val movie: Movie,
+    private val feature: Feature,
     startSeconds: Int,
     private val onPlace: (position: Int, length: Int) -> Unit,
     private val onEnd: () -> Unit,
 ) {
-    var status by mutableStateOf(MovieStatus("Starting ${movie.title}", startSeconds.toLong(), movie.seconds.toLong()))
+    var status by mutableStateOf(MovieStatus("Starting ${feature.title}", startSeconds.toLong(), feature.seconds.toLong()))
         private set
 
     private val handler = Handler(Looper.getMainLooper())
@@ -111,7 +111,7 @@ class MoviePlayer(
             .setUserAgent("iptv-me/${BuildConfig.VERSION_NAME}").setConnectTimeoutMs(8_000).setReadTimeoutMs(35_000)
         val formats = DefaultExtractorsFactory()
         if (withoutIndex) formats.setMatroskaExtractorFlags(MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES)
-        return ProgressiveMediaSource.Factory(http, formats).createMediaSource(MediaItem.fromUri(movie.url(managerUrl)))
+        return ProgressiveMediaSource.Factory(http, formats).createMediaSource(MediaItem.fromUri(managerUrl + feature.path))
     }
 
     fun pause() {
@@ -168,7 +168,7 @@ class MoviePlayer(
         noSound = if (sound.isEmpty() || sound.any { it.isSupported }) "" else sound[0].getTrackFormat(0).sampleMimeType ?: "unknown"
         val video = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
         if (video.isNotEmpty() && video.none { it.isSupported }) {
-            problem = "This device can't show this movie's video (${video[0].getTrackFormat(0).sampleMimeType})"
+            problem = "This device can't show this ${feature.noun}'s video (${video[0].getTrackFormat(0).sampleMimeType})"
             hopeless = true
         }
         chooseSubtitles(tracks)
@@ -230,10 +230,10 @@ class MoviePlayer(
         }
         problem = when {
             answer?.responseCode in listOf(429, 503) -> "Something else is using the one stream. This starts when it is free. Still trying."
-            answer?.responseCode == 404 -> "The provider no longer has this movie."
+            answer?.responseCode == 404 -> "The provider no longer has this ${feature.noun}."
             answer != null -> "IPTV Manager answered ${answer.responseCode}. Still trying."
             connection -> "Lost connection. Still trying."
-            else -> "This device can't play this movie (${error.errorCodeName})."
+            else -> "This device can't play this ${feature.noun} (${error.errorCodeName})."
         }
         hopeless = answer?.responseCode == 404 || (!connection && ++retries > 2)
         logLine("error ${error.errorCodeName} http=${answer?.responseCode}")
@@ -242,7 +242,7 @@ class MoviePlayer(
         refresh()
     }
 
-    private fun length(): Int = (player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: (movie.seconds * 1000L)).let { (it / 1000).toInt() }
+    private fun length(): Int = (player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: (feature.seconds * 1000L)).let { (it / 1000).toInt() }
 
     private fun savePlace() {
         val length = length()
@@ -254,10 +254,10 @@ class MoviePlayer(
         status = MovieStatus(
             message = when {
                 problem.isNotEmpty() -> problem
-                !started -> "Starting ${movie.title}"
+                !started -> "Starting ${feature.title}"
                 player.playbackState == Player.STATE_BUFFERING && target == null ->
-                    if (stops >= SLOW_STOPS) "This copy arrives slower than it plays. Getting more of it." else "Getting more of the movie"
-                noSound.isNotEmpty() -> "This device can't play this movie's sound ($noSound)"
+                    if (stops >= SLOW_STOPS) "This copy arrives slower than it plays. Getting more of it." else "Getting more of the ${feature.noun}"
+                noSound.isNotEmpty() -> "This device can't play this ${feature.noun}'s sound ($noSound)"
                 now() < noSkipUntil -> "This copy can't skip"
                 else -> ""
             },
@@ -271,7 +271,7 @@ class MoviePlayer(
     }
 
     private fun logLine(what: String) {
-        Log.i(LivePlayer.TAG, "movie=${movie.id} $what | at=${player.currentPosition / 1000} ahead=${player.totalBufferedDuration / 1000} stops=$stops dropped=${player.videoDecoderCounters?.droppedBufferCount ?: 0}")
+        Log.i(LivePlayer.TAG, "${feature.noun}=${feature.id} $what | at=${player.currentPosition / 1000} ahead=${player.totalBufferedDuration / 1000} stops=$stops dropped=${player.videoDecoderCounters?.droppedBufferCount ?: 0}")
     }
 
     fun release() {

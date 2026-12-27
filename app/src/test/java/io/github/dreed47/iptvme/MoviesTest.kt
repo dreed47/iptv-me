@@ -24,14 +24,14 @@ class MoviesTest {
         )
         assertEquals(
             listOf("Continue watching" to "31", "Recently added" to "231", "Drama" to "123", "All movies" to "123"),
-            movieRows(list).map { r -> r.title to r.movies.joinToString("") { it.id } },
+            titleRows(list, "All movies").map { r -> r.name to r.titles.joinToString("") { it.id } },
         )
-        assertEquals(emptyList<MovieRow>(), movieRows(emptyList()))
+        assertEquals(emptyList<TitleRow<Movie>>(), titleRows(emptyList<Movie>(), "All movies"))
     }
 
     @Test fun findsMoviesByAnyWord() {
         val list = listOf(movie("1", "The Swimmer's Son", year = "1989"), movie("2", "Swimming"), movie("3", "Amélie"))
-        fun ids(typed: String) = searchMovies(list, typed).joinToString("") { it.id }
+        fun ids(typed: String) = searchTitles(list, typed).joinToString("") { it.id }
         assertEquals(listOf("21", "1", "1", "3", "", ""), listOf("swim", "swimmers son", "SON 1989", "amél", "wim", "  ").map(::ids))
     }
 

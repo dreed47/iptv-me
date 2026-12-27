@@ -1,6 +1,7 @@
 # IPTV Me
 
-Watch your own IPTV Manager and HDHomeRun antenna channels on an Android TV, with
+Watch your own IPTV Manager channels, movies and series, and HDHomeRun antenna channels,
+on an Android TV, with
 control over how much video is held ready before playback.
 
 | Folder | What it is |
@@ -47,6 +48,15 @@ Channel pictures come from IPTV Manager, including any you choose on its Logos p
 Antenna pictures come from HDHomeRun's online guide, which the server asks once a day. A
 channel without one borrows the picture of the IPTV channel with the same name, or shows its
 network or first letter.
+
+**Movies** and **Series** list what you picked in IPTV Manager. The app keeps your place in
+each one, and shows English subtitles when the file has them.
+
+- Left goes back 10 seconds and Right goes forward 30 seconds.
+- OK opens a menu with subtitles and Stop watching.
+- When an episode ends, the next one starts after 10 seconds. Press Back to stop it.
+- After three episodes with no button press, the app asks if you're still watching.
+- To mark an episode watched or not watched, open it from the list.
 
 ## License
 

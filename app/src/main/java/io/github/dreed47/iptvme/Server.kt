@@ -21,11 +21,27 @@ class Server(val address: String) {
     /** With nothing saved yet, the server first waits for both sources. */
     fun guide(): Guide = parseGuide(request("GET", "/api/guide", null, 75_000))
 
-    /** Waits for places still being saved, so the list never shows an old one. */
-    fun movies(): Library = try {
-        background.submit(Callable { parseMovies(request("GET", "/api/movies", null, 30_000)) }).get()
+    fun movies(): Library = afterSaving { parseMovies(request("GET", "/api/movies", null, 30_000)) }
+
+    /** Waits for places still being saved, so a list never shows an old one. */
+    private fun <T> afterSaving(read: () -> T): T = try {
+        background.submit(Callable { read() }).get()
     } catch (e: ExecutionException) {
         throw e.cause ?: e
+    }
+
+    fun series(): SeriesLibrary = afterSaving { parseSeriesLibrary(request("GET", "/api/series", null, 30_000)) }
+
+    /** One series with its episodes. The first time, the settings server may have to ask the provider for them. */
+    fun series(id: String): Series = afterSaving { parseSeries(request("GET", "/api/series/$id", null, 60_000)) }
+
+    fun saveEpisodePlace(series: String, episode: String, position: Int, length: Int) = later {
+        val body = JSONObject().put("position", position).put("length", length)
+        request("PUT", "/api/series/$series/episodes/$episode/place", body, 8_000)
+    }
+
+    fun markEpisode(series: String, episode: String, watched: Boolean) = later {
+        request("PUT", "/api/series/$series/episodes/$episode/watched", JSONObject().put("watched", watched), 8_000)
     }
 
     fun saveMoviePlace(id: String, position: Int, length: Int) = later {

@@ -13,6 +13,7 @@ ANTENNA = "ant:"            # antenna channels are saved as "ant:8.1", so they n
 NO_NETWORK = "none"
 STATION_NETWORKS = ("Fox", "CBS", "NBC", "ABC")
 HISTORY_DAYS = 90
+DETAILS_TABLES = {"movies": "movie_details", "series": "series_details"}
 
 NFL_TEAMS = {
     "ARI": "Arizona Cardinals", "ATL": "Atlanta Falcons", "BAL": "Baltimore Ravens",
@@ -139,6 +140,15 @@ class Store:
                     position REAL NOT NULL,
                     length REAL NOT NULL,
                     updated REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS series_details (id TEXT PRIMARY KEY, at REAL NOT NULL, ok INTEGER NOT NULL, value TEXT);
+                CREATE TABLE IF NOT EXISTS episode_places (
+                    id TEXT PRIMARY KEY,
+                    series TEXT NOT NULL,
+                    position REAL NOT NULL,
+                    length REAL NOT NULL,
+                    updated REAL NOT NULL,
+                    watched INTEGER NOT NULL
                 );
                 """
             )
@@ -272,19 +282,19 @@ class Store:
         with self._db() as con:
             con.execute("INSERT OR REPLACE INTO cache (key, value) VALUES (?, ?)", (key, json.dumps(value)))
 
-    def movie_details(self):
+    def details(self, kind):
         with self._db() as con:
             return {
                 r["id"]: {"at": r["at"], "ok": bool(r["ok"]), "details": json.loads(r["value"]) if r["value"] else None}
-                for r in con.execute("SELECT * FROM movie_details")
+                for r in con.execute(f"SELECT * FROM {DETAILS_TABLES[kind]}")
             }
 
-    def save_movie_details(self, number, details):
+    def save_details(self, kind, number, details):
         """None means the provider had none. Any details saved earlier stay."""
         with self._db() as con:
             con.execute(
-                """INSERT INTO movie_details (id, at, ok, value) VALUES (?, ?, ?, ?)
-                   ON CONFLICT(id) DO UPDATE SET at = excluded.at, ok = excluded.ok, value = COALESCE(excluded.value, value)""",
+                f"""INSERT INTO {DETAILS_TABLES[kind]} (id, at, ok, value) VALUES (?, ?, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET at = excluded.at, ok = excluded.ok, value = COALESCE(excluded.value, value)""",
                 (number, time.time(), int(details is not None), None if details is None else json.dumps(details)),
             )
 
@@ -295,3 +305,32 @@ class Store:
     def save_movie_place(self, number, position, length):
         with self._db() as con:
             con.execute("INSERT OR REPLACE INTO movie_places VALUES (?, ?, ?, ?)", (number, position, length, time.time()))
+
+    def episode_places(self, series=None):
+        """Episodes that were played or marked, by id."""
+        with self._db() as con:
+            rows = con.execute("SELECT * FROM episode_places WHERE ? IS NULL OR series = ?", (series, series))
+            return {r["id"]: {**dict(r), "watched": bool(r["watched"])} for r in rows}
+
+    def save_episode_place(self, series, episode, position, length, started, finished):
+        """Where an episode was left.
+
+        A first look shorter than `started` seconds isn't kept. Once an episode counts as watched it
+        stays watched, so playing it again doesn't lose the mark.
+        """
+        with self._db() as con:
+            if position < started:
+                con.execute("UPDATE episode_places SET position = ?, length = ? WHERE id = ?", (position, length, episode))
+                return
+            con.execute(
+                """INSERT INTO episode_places (id, series, position, length, updated, watched) VALUES (?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(id) DO UPDATE SET position = excluded.position, length = excluded.length,
+                     updated = excluded.updated, watched = MAX(watched, excluded.watched)""",
+                (episode, series, position, length, time.time(), int(position >= length * finished)),
+            )
+
+    def mark_episode(self, series, episode, watched):
+        with self._db() as con:
+            con.execute("DELETE FROM episode_places WHERE id = ?", (episode,))
+            if watched:
+                con.execute("INSERT INTO episode_places VALUES (?, ?, 0, 0, ?, 1)", (episode, series, time.time()))

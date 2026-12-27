@@ -1,0 +1,87 @@
+package io.github.dreed47.iptvme
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** One episode. Season 0 holds the specials. [position] is where it was left, in seconds, or 0. */
+data class Episode(
+    val id: String, val season: Int, val number: Int, val name: String = "", val plot: String = "", val seconds: Int = 0,
+    val picture: String? = null, val position: Int = 0, val watched: Boolean = false,
+) {
+    /** "S2 E4", or "Special 4" */
+    val code get() = if (season == 0) "Special $number" else "S$season E$number"
+
+    /** "4.  The Injury". Some episodes have no name. */
+    val line get() = "$number.  ${name.ifEmpty { "Episode $number" }}"
+}
+
+/** One series picked in IPTV Manager. Only a series read on its own has its [episodes]. */
+data class Series(
+    override val id: String, override val title: String, override val year: String? = null, val is4k: Boolean = false,
+    override val added: String = "", val plot: String = "", override val genres: List<String> = emptyList(), val rating: String = "",
+    override val poster: String? = null, val backdrop: String? = null, val seasonCount: Int = 0, val episodeCount: Int = 0,
+    val next: Episode? = null, override val watched: Long = 0, val episodes: List<Episode> = emptyList(),
+) : Title {
+    override val part get() = next?.takeIf { it.seconds > 0 }?.let { it.position / it.seconds.toFloat() } ?: 0f
+    override val badge get() = if (watched > 0) next?.code else if (is4k) "4K" else null
+
+    /** Regular seasons in order, then 0 for the specials. */
+    val seasons get() = episodes.map { it.season }.distinct()
+
+    /** "2005  ·  9 seasons  ·  186 episodes  ·  Comedy  ·  Rated 8.6" */
+    val facts get() = listOfNotNull(
+        year, counted(seasonCount, "season"), counted(episodeCount, "episode"), genres.joinToString().ifEmpty { null },
+        spokenRating(rating), if (is4k) "4K" else null,
+    ).joinToString("  ·  ")
+
+    /** The next one in order, watched or not. The regular seasons don't run on into the specials. */
+    fun after(episode: Episode): Episode? {
+        val i = episodes.indexOfFirst { it.id == episode.id }
+        return if (i < 0) null else episodes.drop(i + 1).firstOrNull { (it.season == 0) == (episode.season == 0) }
+    }
+
+    fun feature(episode: Episode) = Feature(
+        episode.id, listOf(title, episode.code, episode.name).filter { it.isNotEmpty() }.joinToString("  ·  "), episode.seconds,
+        "/api/tv/series/$id/episodes/${episode.id}/stream", "episode",
+    )
+}
+
+data class SeriesLibrary(val series: List<Series>, val ok: Boolean = true, val loading: Boolean = false) {
+    /** With one row brought up to date, so the list is right before it is read again. */
+    fun with(show: Series) = copy(series = series.map { if (it.id == show.id) show.copy(episodes = emptyList()) else it })
+}
+
+/** Counts episodes that ended with nobody touching the remote since. After [LIMIT], ask if anyone is still there. */
+class Untouched {
+    private var ended = 0
+
+    fun touched() { ended = 0 }
+
+    /** Returns true when it is time to ask. */
+    fun episodeEnded() = ++ended >= LIMIT
+
+    private companion object {
+        const val LIMIT = 3
+    }
+}
+
+private fun counted(count: Int, noun: String) = if (count > 0) "$count $noun${if (count == 1) "" else "s"}" else null
+
+fun parseSeriesLibrary(json: String): SeriesLibrary {
+    val o = JSONObject(json)
+    return SeriesLibrary(o.getJSONArray("series").objects().map(::series), o.optBoolean("ok", true), o.optBoolean("loading"))
+}
+
+fun parseSeries(json: String): Series = series(JSONObject(json))
+
+private fun series(o: JSONObject) = Series(
+    o.getString("id"), o.getString("title"), o.words("year").ifEmpty { null }, o.optBoolean("is_4k"), o.words("added"), o.words("plot"),
+    o.texts("genres"), o.words("rating"), o.words("poster").ifEmpty { null }, o.words("backdrop").ifEmpty { null },
+    o.optInt("seasons"), o.optInt("episode_count"), o.optJSONObject("next")?.let(::episode), o.optLong("watched"),
+    (o.optJSONArray("episodes") ?: JSONArray()).objects().map(::episode).distinctBy { it.id },
+)
+
+private fun episode(o: JSONObject) = Episode(
+    o.getString("id"), o.optInt("season"), o.optInt("number"), o.words("name"), o.words("plot"), o.optInt("seconds"),
+    o.words("picture").ifEmpty { null }, o.optInt("position"), o.optBoolean("watched"),
+)

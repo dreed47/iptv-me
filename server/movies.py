@@ -43,8 +43,10 @@ def tidy_genres(genres):
 
 
 def tidy_title(title, year):
-    """Clean names such as "100.The.Apartment.1960" and "21. It's a Wonderful Life" from ranked lists."""
+    """Clean names such as "100.The.Apartment.1960" and "21. It's a Wonderful Life" from ranked lists,
+    and drop the country code the provider adds, as in "The Pitt (US)"."""
     name = re.sub(r"^\d{1,3}\.\s*(?=[^\W\d])", "", title)
+    name = re.sub(r"\s+\([A-Z]{2}\)$", "", name)
     if " " not in name and name.count(".") >= 2:
         name = name.replace(".", " ").strip()
         found = re.fullmatch(r"(.+) ((?:19|20)\d\d)", name)
@@ -71,35 +73,77 @@ def in_progress(place):
     return bool(place) and place["position"] >= STARTED_SECONDS and place["position"] < place["length"] * FINISHED_PART
 
 
-class Movies:
+class Library:
+    """What is picked in IPTV Manager, with the details saved so far. Movies and Series build on this."""
+
+    kind = ""           # names the saved list and details
+    keep = ()           # the details worth saving
+    fresh = DETAILS_FRESH_SECONDS
+
     def __init__(self, store, fetch, fetch_one, pause=DETAILS_PAUSE_SECONDS):
         self.store, self.fetch, self.fetch_one, self.pause = store, fetch, fetch_one, pause
         self.lock = threading.Lock()
         self.at, self.base, self.ok = None, None, False
         self.worker = None
 
-    def list(self, base):
-        """The picked movies with whatever details are saved so far. Missing details load in the background."""
+    def picked(self, base):
+        """The picked rows, their saved details by id, and whether details are still loading in the background."""
         with self.lock:
             if base and (base != self.base or self.at is None or time.monotonic() - self.at > LIST_FRESH_SECONDS):
                 self.at, self.base = time.monotonic(), base
                 try:
-                    self.store.cache_put("movies", self.fetch(base))
+                    self.store.cache_put(self.kind, self.fetch(base))
                     self.ok = True
                 except Exception as exc:
                     self.ok = False
-                    logger.warning("Movie list failed: %s", type(exc).__name__)
-            picked = self.store.cache_get("movies") or []
-            details = self.store.movie_details()
-            due = [m["id"] for m in picked if self._due(details.get(m["id"]))]
+                    logger.warning("The %s list failed: %s", self.kind, type(exc).__name__)
+            picked = self.store.cache_get(self.kind) or []
+            details = self.store.details(self.kind)
+            due = [row["id"] for row in picked if self._due(details.get(row["id"]))]
             if base and self.ok and due and not (self.worker and self.worker.is_alive()):
                 self.worker = threading.Thread(target=self._load, args=(base, due), daemon=True)
                 self.worker.start()
             loading = bool(self.worker and self.worker.is_alive())
+        return picked, {number: saved["details"] or {} for number, saved in details.items()}, loading
+
+    def _due(self, saved):
+        if not saved:
+            return True
+        return time.time() - saved["at"] > (self.fresh if saved["ok"] else DETAILS_RETRY_SECONDS)
+
+    def _load(self, base, numbers):
+        for number in numbers:
+            if not self.load_one(base, number):
+                return
+            time.sleep(self.pause)
+
+    def load_one(self, base, number):
+        """Ask for one title's details and save them. False means IPTV Manager is away, so try later."""
+        try:
+            reply = self.fetch_one(base, number)
+            details = {k: reply[k] for k in self.keep if k in reply}
+            details["genres"] = tidy_genres(details.get("genres") or [])
+            self.store.save_details(self.kind, number, details)
+        except urllib.error.HTTPError as exc:
+            logger.warning("Details for %s %s failed: HTTP %s", self.kind, number, exc.code)
+            self.store.save_details(self.kind, number, None)
+        except Exception as exc:
+            logger.warning("Details for %s stopped: %s", self.kind, type(exc).__name__)
+            return False
+        return True
+
+
+class Movies(Library):
+    kind = "movies"
+    keep = DETAILS
+
+    def list(self, base):
+        """The picked movies with whatever details are saved so far. Missing details load in the background."""
+        picked, details, loading = self.picked(base)
         places = self.store.movie_places()
         rows = []
         for movie in picked:
-            saved = (details.get(movie["id"]) or {}).get("details") or {}
+            saved = details.get(movie["id"]) or {}
             place = places.get(movie["id"])
             title, year = tidy_title(movie["title"], movie.get("year"))
             rows.append({
@@ -113,24 +157,3 @@ class Movies:
         rows = one_copy_each(rows)
         rows.sort(key=lambda row: row["title"].lower())     # tidying can change the order
         return {"movies": rows, "ok": self.ok, "loading": loading}
-
-    @staticmethod
-    def _due(saved):
-        if not saved:
-            return True
-        return time.time() - saved["at"] > (DETAILS_FRESH_SECONDS if saved["ok"] else DETAILS_RETRY_SECONDS)
-
-    def _load(self, base, numbers):
-        for number in numbers:
-            try:
-                reply = self.fetch_one(base, number)
-                details = {k: reply[k] for k in DETAILS if k in reply}
-                details["genres"] = tidy_genres(details.get("genres") or [])
-                self.store.save_movie_details(number, details)
-            except urllib.error.HTTPError as exc:
-                logger.warning("Details for movie %s failed: HTTP %s", number, exc.code)
-                self.store.save_movie_details(number, None)
-            except Exception as exc:
-                logger.warning("Movie details stopped: %s", type(exc).__name__)     # IPTV Manager is away: try later
-                return
-            time.sleep(self.pause)

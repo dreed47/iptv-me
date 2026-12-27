@@ -17,7 +17,8 @@ from pydantic import BaseModel, Field
 
 from games import Games, fetch_schedule, fetch_search, station_network
 from guide import Guide
-from movies import DETAILS_PAUSE_SECONDS, Movies, fetch_movie, fetch_movies
+from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, Movies, fetch_movie, fetch_movies
+from series import Series, fetch_series, fetch_series_list
 from store import ANTENNA, NO_NETWORK, PRESETS, SPORTS, Store, check_address
 
 logger = logging.getLogger("uvicorn.error")
@@ -214,15 +215,26 @@ class Place(BaseModel):
     length: float = Field(gt=0, le=7 * 86400)
 
 
+class Watched(BaseModel):
+    watched: bool
+
+
+def known_shape(number, digits, what):
+    if not (number.isascii() and number.isdigit() and len(number) <= digits):
+        raise HTTPException(404, f"No such {what}")
+
+
 def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna, schedule=fetch_schedule, search=fetch_search,
                pictures=fetch_pictures, manager_guide=fetch_manager_guide, antenna_guide=fetch_antenna_guide,
-               movies=fetch_movies, movie=fetch_movie, movie_pause=DETAILS_PAUSE_SECONDS):
+               movies=fetch_movies, movie=fetch_movie, movie_pause=DETAILS_PAUSE_SECONDS,
+               series_list=fetch_series_list, series=fetch_series):
     app = FastAPI(title="IPTV Me", docs_url=None, redoc_url=None)
     app.add_middleware(GZipMiddleware, minimum_size=10_000)     # a day of listings is large, and mostly repeats
     store = Store(os.path.join(data_dir, "iptv-me.db"))
     games = Games(store, schedule, search)
     pictures = Pictures(store, pictures)
     library = Movies(store, movies, movie, movie_pause)
+    shows = Series(store, series_list, series, movie_pause)
     guides = {
         "manager": Guide(store, "manager", manager_guide, MANAGER_GUIDE_FRESH_SECONDS),
         "antenna": Guide(store, "antenna", antenna_guide, ANTENNA_GUIDE_FRESH_SECONDS),
@@ -342,9 +354,33 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     @app.put("/api/movies/{number}/place")
     def movie_place(number: str, body: Place):
         """Where a movie was left. Past the end credits it counts as watched, so it leaves Continue watching."""
-        if not (number.isascii() and number.isdigit() and len(number) <= 12):
-            raise HTTPException(404, "No such movie")
+        known_shape(number, 12, "movie")
         store.save_movie_place(number, body.position, body.length)
+        return {"ok": True}
+
+    @app.get("/api/series")
+    def series_rows():
+        return shows.list(sources["manager"].address())
+
+    @app.get("/api/series/{number}")
+    def one_series(number: str):
+        found = shows.one(sources["manager"].address(), number)
+        if not found:
+            raise HTTPException(404, "No such series")
+        return found
+
+    @app.put("/api/series/{number}/episodes/{episode}/place")
+    def episode_place(number: str, episode: str, body: Place):
+        known_shape(number, 12, "series")
+        known_shape(episode, 15, "episode")
+        store.save_episode_place(number, episode, body.position, body.length, STARTED_SECONDS, FINISHED_PART)
+        return {"ok": True}
+
+    @app.put("/api/series/{number}/episodes/{episode}/watched")
+    def episode_watched(number: str, episode: str, body: Watched):
+        known_shape(number, 12, "series")
+        known_shape(episode, 15, "episode")
+        store.mark_episode(number, episode, body.watched)
         return {"ok": True}
 
     @app.get("/api/settings")

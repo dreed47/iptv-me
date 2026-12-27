@@ -61,6 +61,8 @@ class MoviesTest(unittest.TestCase):
             ("12 Angry Men", "1957"): ("12 Angry Men", "1957"),
             ("1917", "2019"): ("1917", "2019"),
             ("2.0", "2018"): ("2.0", "2018"),
+            ("The Pitt (US)", "2025"): ("The Pitt", "2025"),
+            ("The Artist (Uncut)", "2011"): ("The Artist (Uncut)", "2011"),
             ("Mr. Popper's Penguins", None): ("Mr. Popper's Penguins", None),
         }.items():
             self.assertEqual(tidy_title(*given), wanted)

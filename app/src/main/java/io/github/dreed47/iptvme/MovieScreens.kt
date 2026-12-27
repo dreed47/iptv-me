@@ -65,30 +65,31 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 
-private val page = Color(0xFF0B1620)
-private val accent = Color(0xFF6FC3FF)
+val page = Color(0xFF0B1620)
+val accent = Color(0xFF6FC3FF)
 
-/** Where the viewer was in the rows, so coming back from a movie lands on the same poster. */
-data class Spotted(val row: String, val movie: String)
+/** Where the viewer was in the rows, so coming back from a title lands on the same poster. */
+data class Spotted(val row: String, val id: String)
 
+/** Movies or series, as [name] says, in rows of posters. [titles] is null until the list arrives. */
 @Composable
-fun MoviesScreen(library: Library?, problem: String, last: Spotted?, onSearch: () -> Unit, onPick: (Spotted) -> Unit) {
-    val rows = remember(library) { movieRows(library?.movies ?: emptyList()) }
+fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, problem: String, last: Spotted?, onSearch: () -> Unit, onPick: (Spotted) -> Unit) {
+    val rows = remember(titles) { titleRows(titles ?: emptyList(), "All ${name.lowercase()}") }
     if (rows.isEmpty()) {
         val note = problem.ifEmpty {
             when {
-                library == null -> "Getting your movies"
-                !library.ok -> "Can't reach IPTV Manager. Still trying."
-                else -> "No movies yet. Pick some on the Library page in IPTV Manager."
+                titles == null -> "Getting your ${name.lowercase()}"
+                !ok -> "Can't reach IPTV Manager. Still trying."
+                else -> "No ${name.lowercase()} yet. Pick some on the Library page in IPTV Manager."
             }
         }
-        MenuScreen("Movies", emptyList(), note)
+        MenuScreen(name, emptyList(), note)
         return
     }
     // Decided once: a background refresh must not move the viewer.
     val first = remember {
-        rows.withIndex().firstOrNull { (_, r) -> r.title == last?.row && r.movies.any { it.id == last.movie } }?.let { (i, r) -> i to last!!.movie }
-            ?: (0 to rows[0].movies[0].id)
+        rows.withIndex().firstOrNull { (_, r) -> r.name == last?.row && r.titles.any { it.id == last.id } }?.let { (i, _) -> i to last!!.id }
+            ?: (0 to rows[0].titles[0].id)
     }
     val focus = remember { FocusRequester() }
     LazyColumn(
@@ -97,23 +98,23 @@ fun MoviesScreen(library: Library?, problem: String, last: Spotted?, onSearch: (
     ) {
         item(key = "top") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Movies", Modifier.weight(1f), white, 32.sp)
+                Text(name, Modifier.weight(1f), white, 32.sp)
                 if (problem.isNotEmpty()) Text(problem, Modifier.padding(end = 20.dp), quiet, 18.sp)
                 Button(onSearch) { Text("Search", fontSize = 22.sp) }
             }
         }
-        itemsIndexed(rows, key = { _, r -> r.title }) { i, row ->
+        itemsIndexed(rows, key = { _, r -> r.name }) { i, row ->
             val here = i == first.first
-            val at = if (here) row.movies.indexOfFirst { it.id == first.second }.coerceAtLeast(0) else 0
+            val at = if (here) row.titles.indexOfFirst { it.id == first.second }.coerceAtLeast(0) else 0
             Column {
-                Text(row.title, Modifier.padding(start = 48.dp), white, 22.sp)
+                Text(row.name, Modifier.padding(start = 48.dp), white, 22.sp)
                 LazyRow(
                     state = rememberLazyListState((at - 1).coerceAtLeast(0)),
                     contentPadding = PaddingValues(horizontal = 48.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    itemsIndexed(row.movies, key = { _, m -> m.id }) { j, m ->
-                        Poster(m, if (here && j == at) Modifier.focusRequester(focus) else Modifier) { onPick(Spotted(row.title, m.id)) }
+                    itemsIndexed(row.titles, key = { _, m -> m.id }) { j, m ->
+                        Poster(m, if (here && j == at) Modifier.focusRequester(focus) else Modifier) { onPick(Spotted(row.name, m.id)) }
                     }
                 }
             }
@@ -123,7 +124,7 @@ fun MoviesScreen(library: Library?, problem: String, last: Spotted?, onSearch: (
 }
 
 @Composable
-private fun Poster(m: Movie, modifier: Modifier = Modifier, onPick: () -> Unit) {
+private fun Poster(m: Title, modifier: Modifier = Modifier, onPick: () -> Unit) {
     Button(
         onPick, modifier.width(140.dp).height(250.dp),
         shape = ButtonDefaults.shape(RoundedCornerShape(10.dp)), scale = ButtonDefaults.scale(focusedScale = 1.05f),
@@ -133,11 +134,11 @@ private fun Poster(m: Movie, modifier: Modifier = Modifier, onPick: () -> Unit) 
             Box(Modifier.fillMaxWidth().height(195.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF46525E)), Alignment.Center) {
                 var loaded by remember(m.poster) { mutableStateOf(false) }
                 if (!loaded) Text(m.title, Modifier.padding(8.dp), white, 16.sp, textAlign = TextAlign.Center, maxLines = 5)
-                if (m.poster != null) AsyncImage(
-                    rememberPicture(m.poster), null, Modifier.fillMaxSize(), onSuccess = { loaded = true }, contentScale = ContentScale.Crop,
-                )
-                if (m.is4k) Text("4K", Modifier.align(Alignment.TopEnd).background(Color(0xCC000000)).padding(horizontal = 6.dp, vertical = 2.dp), white, 13.sp)
-                if (m.position > 0 && m.seconds > 0) TimeBar(m.position / m.seconds.toFloat(), Modifier.align(Alignment.BottomCenter).fillMaxWidth(), 6)
+                m.poster?.let { url -> AsyncImage(
+                    rememberPicture(url), null, Modifier.fillMaxSize(), onSuccess = { loaded = true }, contentScale = ContentScale.Crop,
+                ) }
+                m.badge?.let { Text(it, Modifier.align(Alignment.TopEnd).background(Color(0xCC000000)).padding(horizontal = 6.dp, vertical = 2.dp), white, 13.sp) }
+                if (m.part > 0) TimeBar(m.part, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), 6)
             }
             Text(m.title, Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -145,21 +146,21 @@ private fun Poster(m: Movie, modifier: Modifier = Modifier, onPick: () -> Unit) 
 }
 
 @Composable
-private fun TimeBar(part: Float, modifier: Modifier, height: Int) {
+fun TimeBar(part: Float, modifier: Modifier, height: Int) {
     Box(modifier.height(height.dp).background(Color(0xFF5A6773))) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(part.coerceIn(0f, 1f)).background(accent))
     }
 }
 
 @Composable
-fun MovieSearchScreen(movies: List<Movie>, typed: String, last: String?, onType: (String) -> Unit, onPick: (Movie) -> Unit) {
-    val found = remember(movies, typed) { searchMovies(movies, typed) }
+fun <T : Title> TitleSearchScreen(name: String, titles: List<T>, typed: String, last: String?, onType: (String) -> Unit, onPick: (T) -> Unit) {
+    val found = remember(titles, typed) { searchTitles(titles, typed) }
     val box = remember { FocusRequester() }
     val result = remember { FocusRequester() }
-    val back = remember { found.indexOfFirst { it.id == last } }      // set when returning from a movie
+    val back = remember { found.indexOfFirst { it.id == last } }      // set when returning from a title
     var listed by remember { mutableIntStateOf(back.coerceAtLeast(0)) }
     Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 28.dp)) {
-        Text("Search movies", color = white, fontSize = 32.sp)
+        Text("Search ${name.lowercase()}", color = white, fontSize = 32.sp)
         BasicTextField(
             typed, { listed = 0; onType(it) },
             Modifier.padding(top = 14.dp).width(700.dp).background(Color(0xFF1C2C3A), RoundedCornerShape(10.dp)).padding(16.dp).focusRequester(box),
@@ -167,7 +168,7 @@ fun MovieSearchScreen(movies: List<Movie>, typed: String, last: String?, onType:
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions { defaultKeyboardAction(ImeAction.Done); runCatching { result.requestFocus() } },
         )
-        if (found.isEmpty()) Text(if (typed.isBlank()) "Type part of a title" else "No picked movie matches", Modifier.padding(top = 14.dp), quiet, 22.sp)
+        if (found.isEmpty()) Text(if (typed.isBlank()) "Type part of a title" else "Nothing you picked matches", Modifier.padding(top = 14.dp), quiet, 22.sp)
         LazyVerticalGrid(
             GridCells.Adaptive(140.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -221,9 +222,9 @@ fun MovieScreen(m: Movie, onPlay: (startSeconds: Int) -> Unit) {
 
 /** OK pauses and opens the menu. Left goes back 10 seconds and right goes forward 30. */
 @Composable
-fun MoviePlayerScreen(movie: Movie, startSeconds: Int, managerUrl: String, onPlace: (Int, Int) -> Unit, onClose: () -> Unit) {
+fun MoviePlayerScreen(feature: Feature, startSeconds: Int, managerUrl: String, onPlace: (Int, Int) -> Unit, onEnd: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
-    val film = remember(movie.id, startSeconds) { MoviePlayer(context, managerUrl, movie, startSeconds, onPlace, onClose) }
+    val film = remember(feature.id, startSeconds) { MoviePlayer(context, managerUrl, feature, startSeconds, onPlace, onEnd) }
     DisposableEffect(film) { onDispose { film.release() } }
     var menu by remember { mutableStateOf(false) }
     var presses by remember { mutableIntStateOf(0) }
@@ -273,7 +274,7 @@ fun MoviePlayerScreen(movie: Movie, startSeconds: Int, managerUrl: String, onPla
                     .background(Color(0xE60B1620), RoundedCornerShape(16.dp)).padding(24.dp),
                 Arrangement.spacedBy(14.dp),
             ) {
-                Text(movie.title, color = white, fontSize = 26.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(feature.title, color = white, fontSize = 26.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(clockTime(s.position), color = white, fontSize = 20.sp)
                     TimeBar(if (s.length > 0) s.position / s.length.toFloat() else 0f, Modifier.weight(1f).clip(RoundedCornerShape(5.dp)), 10)
@@ -288,7 +289,7 @@ fun MoviePlayerScreen(movie: Movie, startSeconds: Int, managerUrl: String, onPla
                         Button({ menu = false; film.startOver() }) { Text("Start over", fontSize = 20.sp) }
                         Button(onClose) { Text("Stop watching", fontSize = 20.sp) }
                     }
-                    if (!s.hasSubtitles) Text("No English subtitles in this movie", color = quiet, fontSize = 18.sp)
+                    if (!s.hasSubtitles) Text("No English subtitles in this ${feature.noun}", color = quiet, fontSize = 18.sp)
                     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }
                 }
             }

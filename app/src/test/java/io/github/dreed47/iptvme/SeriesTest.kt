@@ -1,0 +1,66 @@
+package io.github.dreed47.iptvme
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SeriesTest {
+    private fun episode(season: Int, number: Int, name: String = "", seconds: Int = 0, position: Int = 0) =
+        Episode("$season-$number", season, number, name, seconds = seconds, position = position)
+
+    private val show = Series("7", "Boats", episodes = listOf(episode(1, 1), episode(1, 2), episode(2, 1), episode(0, 1), episode(0, 2)))
+
+    @Test fun readsTheList() {
+        val l = parseSeriesLibrary("""{"ok":true,"loading":true,"series":[
+            {"id":"7","title":"Boats","year":"2005","is_4k":false,"added":"2026-12-01","plot":"P","genres":["Comedy"],"rating":"8.6",
+             "poster":"http://p","backdrop":null,"seasons":2,"episode_count":30,"watched":12.75,
+             "next":{"id":"70","season":2,"number":4,"name":"Oars","plot":"","seconds":1200,"aired":"","picture":null,"position":300,"watched":false}},
+            {"id":"8","title":"New","year":null,"seasons":1,"episode_count":1,"next":null,"watched":0}]}""")
+        assertTrue(l.loading)
+        val (boats, new) = l.series
+        assertEquals("2005  ·  2 seasons  ·  30 episodes  ·  Comedy  ·  Rated 8.6", boats.facts)
+        assertEquals(Episode("70", 2, 4, "Oars", seconds = 1200, position = 300), boats.next)
+        assertEquals(listOf("S2 E4", 12L, 0.25f), listOf(boats.badge, boats.watched, boats.part))
+        assertEquals("1 season  ·  1 episode", new.facts)
+        assertEquals(listOf(null, null, 0f), listOf(new.next, new.badge, new.part))
+    }
+
+    @Test fun readsEpisodesOnce() {
+        val s = parseSeries("""{"id":"7","title":"Boats","next":null,"episodes":[
+            {"id":"1","season":1,"number":1,"name":"Start","watched":true,"picture":"http://e"},
+            {"id":"1","season":1,"number":1,"name":"Again"},{"id":"2","season":0,"number":3,"name":null}]}""")
+        assertEquals(listOf("1.  Start", "3.  Episode 3"), s.episodes.map { it.line })
+        assertEquals(listOf(true, false), s.episodes.map { it.watched })
+        assertEquals(listOf(1, 0), s.seasons)
+    }
+
+    @Test fun nextFollowsSeasonsButNotIntoSpecials() {
+        val e = show.episodes
+        assertEquals(listOf(e[1], e[2], null, e[4], null), e.map(show::after))
+        assertNull(show.after(episode(9, 9)))
+    }
+
+    @Test fun namesTheEpisodeForThePlayer() {
+        assertEquals(
+            Feature("2-1", "Boats  ·  S2 E1  ·  Oars", 60, "/api/tv/series/7/episodes/2-1/stream", "episode"),
+            show.feature(episode(2, 1, "Oars", 60)),
+        )
+        assertEquals("Boats  ·  Special 1", show.feature(episode(0, 1)).title)
+    }
+
+    @Test fun updatesOneRow() {
+        val l = SeriesLibrary(listOf(Series("6", "A"), Series("7", "Old"))).with(show)
+        assertEquals(listOf("A", "Boats"), l.series.map { it.title })
+        assertEquals(emptyList<Episode>(), l.series[1].episodes)
+    }
+
+    @Test fun asksAfterThreeUntouchedEpisodes() {
+        val u = Untouched()
+        assertFalse(u.episodeEnded())
+        assertFalse(u.episodeEnded())
+        u.touched()
+        assertEquals(listOf(false, false, true), List(3) { u.episodeEnded() })
+    }
+}
