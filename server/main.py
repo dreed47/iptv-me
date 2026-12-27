@@ -13,6 +13,7 @@ import urllib.request
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from games import Games, fetch_schedule, fetch_search, station_network
@@ -288,6 +289,8 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             return work(*args)
         except ValueError as exc:
             raise HTTPException(422, str(exc))
+
+    app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
 
     @app.get("/", include_in_schema=False)
     def page():

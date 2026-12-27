@@ -6,7 +6,7 @@
     <!-- IPTV Manager is plain http on the home network. -->
     <application
         android:label="IPTV Me"
-        android:icon="@drawable/banner"
+        android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
         android:largeHeap="true"
         android:allowBackup="false"
