@@ -12,7 +12,8 @@ held ready before playback.
 ## What you need
 
 - An Android TV or Google TV with Android 9 or later.
-- [IPTV Manager](https://github.com/dreed47/iptv-manager), set up with your own provider.
+- A recent [IPTV Manager](https://github.com/dreed47/iptv-manager), set up with your own provider
+  and running with `STREAM_ENGINE=engine`.
 - A computer that runs Docker, for the settings server.
 - Optional: an HDHomeRun tuner for antenna channels.
 - Optional: a free TMDB key for the streaming rows.
@@ -21,6 +22,18 @@ This project contains no channels, streams, provider addresses or logins, and ca
 Use it only with content you have the right to watch.
 
 The settings page has no sign-in. Keep it on your home network, and don't open it to the internet.
+
+## Set up with an AI agent
+
+The easy way. Open an AI agent that can run commands on your computer, and paste this:
+
+```text
+Read https://raw.githubusercontent.com/dreed47/iptv-me/master/agent.md
+and set up IPTV Me for me. Ask me what you need to know first.
+```
+
+It sets up IPTV Manager first if you don't have it, then the settings server, your channels and
+favorites, and the TV app. See [agent.md](agent.md). To do it by hand, read on.
 
 ## Server
 

@@ -1,0 +1,232 @@
+# Set up IPTV Me with an AI agent
+
+**For people:** open an AI agent that can run commands on your computer (for example Claude Code
+or Codex), and paste this:
+
+```text
+Read https://raw.githubusercontent.com/dreed47/iptv-me/master/agent.md
+and set up IPTV Me for me. Ask me what you need to know first.
+```
+
+If you don't have IPTV Manager yet, the agent sets that up first. This project contains no
+channels or logins; you need your own IPTV provider.
+
+Everything below is for the agent.
+
+---
+
+## Your job
+
+Get the user from nothing to watching their channels on an Android TV. Do the work yourself.
+Assume the user is not technical: short messages, plain words, one question list, no commands for
+them to type. Check each step before the next one, and say plainly when something fails.
+
+## How the parts fit together
+
+```text
+IPTV provider ──> IPTV Manager ──────────────┐ video
+                      │ channels, guide,     │
+                      │ movies, series       v
+HDHomeRun ──────> IPTV Me server ──> IPTV Me app on the TV
+(optional)        (server/)  settings  (app/)
+```
+
+Set them up in this order:
+
+1. **[IPTV Manager](https://github.com/dreed47/iptv-manager)**: holds the provider login, the
+   channel lineup, the guide, and the movies and series.
+2. **IPTV Me server** (`server/` in this repo): settings and the web page. It never gets the
+   provider login.
+3. **IPTV Me app** (`app/` in this repo): reads its settings from the server.
+
+What depends on what:
+
+- The TV gets video straight from IPTV Manager and the HDHomeRun, not from the IPTV Me server. So
+  the TV must be able to reach all of them on the home network.
+- IPTV Manager must run with `STREAM_ENGINE=engine`, and be new enough to answer
+  `/api/tv/channels`.
+- Channels are added in IPTV Manager, never here. That lineup is shared with Plex, Jellyfin and
+  Emby. IPTV Me can hide, reorder and mark favorites without touching the others.
+- The provider allows a fixed number of streams at once, often one, for the whole house.
+  Antenna channels don't count.
+
+## Rules
+
+1. Never ask for, read or show the provider login. IPTV Manager's `agent.md` says how the user
+   enters it, and which files contain it.
+2. Home network only. Neither web page has a sign-in. Don't open them to the internet.
+3. If something is already installed, keep it. Read the current settings before you change them.
+4. Don't delete data, reset settings or uninstall apps unless the user asks for that exact thing.
+5. Before you test a stream, install on the TV or restart IPTV Manager, check
+   `/api/active_streams` on IPTV Manager. If something is playing, wait or ask.
+6. Put keys only in `.env`, never in chat, commits or logs.
+
+## Step 1: Ask once
+
+Find out what you can yourself (Docker, LAN address, running IPTV Manager), then send one numbered
+list with your suggested answers:
+
+1. Is IPTV Manager already running? What is its address?
+2. Which always-on computer runs the server? Default: the one with IPTV Manager.
+3. Which TV or box do you have? It needs Android TV or Google TV, Android 9 or later. Fire TV,
+   Apple TV, Roku, Samsung and LG don't fit.
+4. Do you have an HDHomeRun for antenna channels? Default: no.
+5. Which teams do you follow?
+6. Who watches? Names, and which of them are kids. Default: one person, no names needed.
+7. Which channels do you watch most? They become favorites.
+8. Do you want rows of what's popular on Netflix, Prime Video and others, from what your provider
+   has? This needs a free TMDB key. Default: later.
+
+## Step 2: IPTV Manager
+
+If it's not running, do all of its
+[agent.md](https://raw.githubusercontent.com/dreed47/iptv-manager/master/agent.md) now, with the
+starter channels, then come back. Don't ask the same questions twice.
+
+If it's running, check it. `$MANAGER` is its LAN address, such as `http://192.168.1.50:5005`.
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' "$MANAGER/api/tv/channels?search=news&limit=1"
+curl -s "$MANAGER/lineup.json" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)), "channels")'
+```
+
+- The first must say 200. 503 means that IPTV Manager has not fetched its channels yet, or is
+  still building its index. 404 means that it has no provider yet, or is too old. If the second
+  command lists channels, it's too old: offer to update it with its `update.sh` when nobody is
+  watching.
+- 0 channels: build the lineup with step 4 of its `agent.md`.
+- Check that its `.env` has `STREAM_ENGINE=engine`. If not, tell the user what it changes (Plex,
+  Jellyfin and Emby use the same engine), get a yes, add it, and run `docker compose up -d` there.
+
+## Step 3: IPTV Me server
+
+```sh
+git clone https://github.com/dreed47/iptv-me.git
+cd iptv-me/server
+cp sample.env .env
+```
+
+Set `IPTV_MANAGER_URL` in `.env` to `$MANAGER`. It must be the LAN address, because the TV uses it
+too; `localhost` is refused. Change `APP_PORT` if 5110 is taken. For the streaming rows, let the
+user put their key from [themoviedb.org](https://www.themoviedb.org/settings/api) in `.env` as
+`TMDB_KEY`. Then:
+
+```sh
+docker compose up -d --build
+```
+
+`$ME` is this server's LAN address, such as `http://192.168.1.50:5110`.
+
+**Check:** `$ME/health` answers, and `$ME/api/channels` lists the channels from IPTV Manager.
+
+For an HDHomeRun, test its address, then save it:
+
+```sh
+curl -s -X POST -H 'Content-Type: application/json' \
+  -d '{"address":"http://192.168.1.60"}' "$ME/api/source/antenna/test"
+curl -s -X PUT -H 'Content-Type: application/json' \
+  -d '{"address":"http://192.168.1.60"}' "$ME/api/source/antenna"
+```
+
+To change IPTV Manager's address later, use the same calls with `manager`.
+
+## Step 4: Fill in the settings
+
+Everything is also on the web page `$ME`. All calls take and return JSON. Read first with `GET`.
+
+| What | Call |
+|---|---|
+| People | `POST /api/people` with `{"name":"Sam","kids":false}`. Read the list first: there is already one person, whom you can rename with `PUT /api/people/ID`. |
+| Favorites | `PUT /api/channels/NUMBER?person=ID` with `{"favorite":true}`. Give each person 5 to 10. |
+| Hide a channel | `PUT /api/channels/NUMBER` with `{"shown":false}` |
+| Antenna networks | `PUT /api/channels/ant:8.1` with `{"network":"NBC"}` (`Fox`, `CBS`, `NBC` or `ABC`). Games then offers the free antenna channel first. |
+| Teams | `PUT /api/settings` with `{"changes":{"teams":{"nfl":["CHI"],"nba":["CHI"]}}}`. This replaces the teams of every sport. Get the codes from `GET /api/sports`. |
+| Language | `PUT /api/settings` with `{"changes":{"language":"en"}}` (`en`, `es`, `fr`, `de`, `it`, `pt`, `nl`, `pl` or `tr`) |
+| Hide a streaming service | `PUT /api/settings` with `{"changes":{"hidden_services":["hulu"]}}` |
+| Kids channels | `PUT /api/kids/channel/NUMBER` with `{"allowed":true}` |
+| Kids movies and series | Find them with `GET /api/kids/find?q=WORDS`, then `PUT /api/kids/movie/ID` or `/api/kids/series/ID` with `{"allowed":true,"name":"TITLE"}` |
+
+For kids, suggest the children's channels in the lineup, and let the parent say yes to the list.
+Nothing is allowed until it's on that list. The parent sets the PIN on the web page, under
+**People**; don't choose one or ask for it in chat.
+
+Leave the buffer settings alone. If a channel stops often, set that channel to `SMOOTH`:
+`PUT /api/channels/NUMBER` with `{"preset":"SMOOTH"}`.
+
+**Check:** `GET /api/config?person=ID` shows the right favorites for each person.
+
+## Step 5: Build the app
+
+There is no ready-made APK, so build it once. This can be done on any computer, not only the
+server. It needs Java 21, and the Android SDK with command-line tools, `platform-tools`,
+`platforms;android-37.2` and `build-tools;36.0.0`. If they're missing, ask before you install
+them (a few gigabytes), and let the user accept Google's licenses.
+
+Create `local.properties` in the main folder:
+
+```properties
+sdk.dir=/path/to/android-sdk
+iptv.server=http://192.168.1.50:5110
+```
+
+`iptv.server` is `$ME`. With it, nobody has to type an address on the TV. Then build:
+
+```sh
+./gradlew testDebugUnitTest assembleDebug
+```
+
+**Check:** `app/build/outputs/apk/debug/app-debug.apk` exists.
+
+Keep `~/.android/debug.keystore` from this computer. Updates must be signed with the same key, or
+the TV refuses them.
+
+## Step 6: Install it on the TV
+
+Guide the user one small step at a time. Names differ a little between TVs.
+
+1. On the TV: Settings, **System**, **About**. Press OK on **Android TV OS build** seven times,
+   until it says you're a developer.
+2. Settings, **System**, **Developer options**. Turn on **USB debugging** or **Network debugging**.
+3. Find the TV's address: Settings, **Network & Internet**, the connected network.
+4. Connect. The TV asks to allow this computer; the user says yes with the remote.
+
+   ```sh
+   adb connect TV-ADDRESS:5555
+   adb -s TV-ADDRESS:5555 install -r app/build/outputs/apk/debug/app-debug.apk
+   adb disconnect TV-ADDRESS:5555
+   ```
+
+If the TV offers only **Wireless debugging**, use `adb pair` with the address and code it shows,
+then `adb connect` with the address on the main page of that setting.
+
+Afterward, suggest that the user turns debugging off again. They need it only for updates.
+
+**Check:** ask the user to open **IPTV Me**, and play one channel. With two or more people, it
+asks who's watching first.
+
+## Finish
+
+Tell the user, in a few lines:
+
+- the two web pages: IPTV Manager for channels, movies and series; IPTV Me for favorites, people,
+  teams and playback
+- on the TV: hold OK on a channel to make it a favorite; press OK while watching for options
+- how many people can watch at once
+- how to update: `git pull`, then `docker compose up -d --build` in `server/`, and build and
+  install the app again with `install -r`, which keeps its data
+
+## When something is wrong
+
+| What you see | What to do |
+|---|---|
+| The app can't reach the server | Open `$ME` on a phone on the same Wi-Fi. If that fails, check the firewall and that the TV isn't on a guest network. |
+| Channels are listed but don't play | Test IPTV Manager from step 2: `STREAM_ENGINE=engine`, the stream limit, and that `$MANAGER` is a LAN address. |
+| "Needs STREAM_ENGINE=engine" | Add it to IPTV Manager's `.env` and run `docker compose up -d` there. |
+| A channel stops often | Set it to `SMOOTH`, or choose another copy of it in IPTV Manager. |
+| A channel is missing | Add it to the lineup in IPTV Manager. |
+| No guide for a channel | Choose its guide in IPTV Manager, at `/epg/channel-map`. |
+| No streaming rows | Check `TMDB_KEY`. The first build of the rows takes a while. |
+| No movies or series | Pick some on IPTV Manager's `/library` page. |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The APK has another signing key. Build with the first computer's key. Removing the app also works, but ask first. |
+
+More: [README.md](README.md), [server/README.md](server/README.md).
