@@ -6,14 +6,12 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.util.concurrent.Callable
-import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 
 /** Talks to the IPTV Me settings server. Video never passes through it. */
 class Server(val address: String) {
     /** Blocking, like [games] and [guide]: call off the main thread. Returns the text so the TV can keep a copy. */
-    fun config(): String = request("GET", "/api/config", null, 15_000)
+    fun config(): String = afterSaving { request("GET", "/api/config", null, 15_000) }
 
     /** The first search after IPTV Manager restarts can take 10 seconds or more. */
     fun games(): Games = parseGames(request("GET", "/api/games/nfl", null, 45_000))
@@ -24,10 +22,9 @@ class Server(val address: String) {
     fun movies(): Library = afterSaving { parseMovies(request("GET", "/api/movies", null, 30_000)) }
 
     /** Waits for places still being saved, so a list never shows an old one. */
-    private fun <T> afterSaving(read: () -> T): T = try {
-        background.submit(Callable { read() }).get()
-    } catch (e: ExecutionException) {
-        throw e.cause ?: e
+    private fun <T> afterSaving(read: () -> T): T {
+        background.submit { }.get()
+        return read()
     }
 
     fun series(): SeriesLibrary = afterSaving { parseSeriesLibrary(request("GET", "/api/series", null, 30_000)) }
@@ -50,6 +47,10 @@ class Server(val address: String) {
 
     fun savePreset(key: String, preset: Preset) = later {
         request("PUT", "/api/channels/${URLEncoder.encode(key, "UTF-8")}", JSONObject().put("preset", preset.name), 8_000)
+    }
+
+    fun saveFavorite(key: String, on: Boolean) = later {
+        request("PUT", "/api/channels/${URLEncoder.encode(key, "UTF-8")}", JSONObject().put("favorite", on), 8_000)
     }
 
     /** Sends the stop counts for one viewing. Losing one only leaves a gap in the history page. */

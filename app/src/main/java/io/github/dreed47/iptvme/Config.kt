@@ -22,6 +22,7 @@ data class Channel(
     val antenna: Boolean = false,
     val image: String? = null,
     val network: String? = null,
+    val favorite: Boolean = false,
 ) {
     /** What to show when there is no picture: "NBC", or the first letter of the name. */
     val badge get() = network ?: name.take(1).uppercase()
@@ -61,6 +62,11 @@ data class Config(
         fun List<Channel>.set() = map { if (it.key == key) it.copy(preset = p) else it }
         return copy(channels = channels.set(), antenna = antenna.set())
     }
+
+    fun withFavorite(key: String, on: Boolean): Config {
+        fun List<Channel>.set() = map { if (it.key == key) it.copy(favorite = on) else it }
+        return copy(channels = channels.set(), antenna = antenna.set())
+    }
 }
 
 data class GameOption(val label: String, val path: String, val otherGame: Boolean)
@@ -98,7 +104,8 @@ fun parseConfig(json: String): Config {
         ),
         channels = o.getJSONArray("channels").objects().map {
             val number = it.getString("number")
-            Channel(number, cleanName(it.getString("name")), "/auto/v$number", preset(it.optString("preset")), image = it.text("image"))
+            Channel(number, cleanName(it.getString("name")), "/auto/v$number", preset(it.optString("preset")), image = it.text("image"),
+                favorite = it.optBoolean("favorite"))
         },
         antenna = antennaChannels(o),
     )
@@ -107,7 +114,7 @@ fun parseConfig(json: String): Config {
 /** A settings server from before antennas leaves the list out. */
 private fun antennaChannels(o: JSONObject): List<Channel> = (o.optJSONArray("antenna") ?: JSONArray()).objects().map {
     Channel(it.getString("number"), it.getString("name"), it.getString("url"), preset(it.optString("preset")), it.getString("key"), true,
-        it.text("image"), it.text("network"))
+        it.text("image"), it.text("network"), it.optBoolean("favorite"))
 }
 
 fun parseGames(json: String): Games {

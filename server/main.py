@@ -185,6 +185,7 @@ class ChannelChange(BaseModel):
     shown: bool | None = None
     preset: str | None = None
     network: str | None = None
+    favorite: bool | None = None
 
 
 class Order(BaseModel):
@@ -301,11 +302,11 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             "manager_url": sources["manager"].address(),
             "settings": store.settings(),
             "channels": [
-                {"number": r["number"], "name": r["name"], "preset": r["preset"], "image": r.get("image")}
+                {"number": r["number"], "name": r["name"], "preset": r["preset"], "favorite": r["favorite"], "image": r.get("image")}
                 for r in store.merge(rows) if r["shown"]
             ],
             "antenna": [
-                {**{k: r[k] for k in ("key", "number", "name", "url", "preset", "network")},
+                {**{k: r[k] for k in ("key", "number", "name", "url", "preset", "network", "favorite")},
                  "image": own.get(r["number"]) or images.get(same_name(r["name"]))}
                 for r in antenna_rows if r["shown"]
             ],

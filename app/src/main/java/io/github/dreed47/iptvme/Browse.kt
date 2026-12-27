@@ -83,13 +83,16 @@ fun MenuScreen(title: String, items: List<Pair<String, () -> Unit>>, note: Strin
 }
 
 @Composable
-fun ChannelGrid(title: String, channels: List<Channel>, guide: Guide, last: String?, onPick: (Channel) -> Unit) {
+fun ChannelGrid(title: String, channels: List<Channel>, guide: Guide, last: String?, onFavorite: (Channel) -> Unit, onPick: (Channel) -> Unit) {
     val start = channels.indexOfFirst { it.key == last }.coerceAtLeast(0)
     val state = rememberLazyGridState(initialFirstVisibleItemIndex = (start / 2 - 1).coerceAtLeast(0) * 2)
     val now = rememberNow()
     val focus = remember { FocusRequester() }
     Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 28.dp)) {
-        Text(title, color = white, fontSize = 32.sp)
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) {
+            Text(title, color = white, fontSize = 32.sp)
+            Text("Hold OK to put a channel on Home, or take it off", color = quiet, fontSize = 18.sp)
+        }
         LazyVerticalGrid(
             GridCells.Fixed(2), Modifier.fillMaxSize(), state,
             PaddingValues(vertical = 20.dp),
@@ -97,34 +100,39 @@ fun ChannelGrid(title: String, channels: List<Channel>, guide: Guide, last: Stri
             horizontalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             itemsIndexed(channels, key = { _, c -> c.key }) { i, c ->
-                Button(
-                    onClick = { onPick(c) },
-                    Modifier.height(100.dp).then(if (i == start) Modifier.focusRequester(focus) else Modifier),
-                    shape = ButtonDefaults.shape(RoundedCornerShape(12.dp)),
-                    scale = ButtonDefaults.scale(focusedScale = 1.03f),
-                    contentPadding = PaddingValues(8.dp),
-                ) {
-                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                        ChannelPicture(c, 96.dp, 64.dp)
-                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                            val (show, next) = (guide[c.key] ?: emptyList()).nowAndNext(now)
-                            Text("${c.number}  ${c.name}", fontSize = 16.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (show != null) {
-                                Text(show.title, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("Until ${clock(show.end)}", fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1)
-                            }
-                            if (next != null) {
-                                // With nothing on now, there is no "Until" above to say when this starts.
-                                val at = if (show?.end == next.start) "" else " at ${clock(next.start)}"
-                                Text("Next$at: ${next.title}", fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
+                ChannelTile(c, guide, now, if (i == start) Modifier.focusRequester(focus) else Modifier, onHold = { onFavorite(c) }) { onPick(c) }
             }
         }
     }
     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }
+}
+
+/** One channel: its picture, and what is on now and next. A star marks a favorite. */
+@Composable
+fun ChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold: () -> Unit, onPick: () -> Unit) {
+    Button(
+        onClick = onPick, modifier.height(100.dp), onLongClick = onHold,
+        shape = ButtonDefaults.shape(RoundedCornerShape(12.dp)),
+        scale = ButtonDefaults.scale(focusedScale = 1.03f),
+        contentPadding = PaddingValues(8.dp),
+    ) {
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            ChannelPicture(c, 96.dp, 64.dp)
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                val (show, next) = (guide[c.key] ?: emptyList()).nowAndNext(now)
+                Text("${if (c.favorite) "\u2605  " else ""}${c.number}  ${c.name}", fontSize = 16.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (show != null) {
+                    Text(show.title, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Until ${clock(show.end)}", fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1)
+                }
+                if (next != null) {
+                    // With nothing on now, there is no "Until" above to say when this starts.
+                    val at = if (show?.end == next.start) "" else " at ${clock(next.start)}"
+                    Text("Next$at: ${next.title}", fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }
 
 /** The channel's logo or poster, whole, on a tile of one size. Shows the network or a letter until it loads. */

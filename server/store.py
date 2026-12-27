@@ -121,7 +121,8 @@ class Store:
                     shown INTEGER NOT NULL DEFAULT 1,
                     preset TEXT,
                     position INTEGER,
-                    network TEXT
+                    network TEXT,
+                    favorite INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE TABLE IF NOT EXISTS sessions (
                     id TEXT PRIMARY KEY,
@@ -152,8 +153,11 @@ class Store:
                 );
                 """
             )
-            if "network" not in [r["name"] for r in con.execute("PRAGMA table_info(channels)")]:
+            columns = [r["name"] for r in con.execute("PRAGMA table_info(channels)")]
+            if "network" not in columns:
                 con.execute("ALTER TABLE channels ADD COLUMN network TEXT")   # made before 0.3
+            if "favorite" not in columns:
+                con.execute("ALTER TABLE channels ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0")   # made before 0.7
 
     @contextmanager
     def _db(self):
@@ -206,7 +210,8 @@ class Store:
     def channel_choices(self):
         with self._db() as con:
             return {
-                r["number"]: {"shown": bool(r["shown"]), "preset": r["preset"], "position": r["position"], "network": r["network"]}
+                r["number"]: {"shown": bool(r["shown"]), "preset": r["preset"], "position": r["position"], "network": r["network"],
+                              "favorite": bool(r["favorite"])}
                 for r in con.execute("SELECT * FROM channels")
             }
 
@@ -223,6 +228,8 @@ class Store:
                 con.execute("UPDATE channels SET preset = ? WHERE number = ?", (changes["preset"], number))
             if "network" in changes:
                 con.execute("UPDATE channels SET network = ? WHERE number = ?", (changes["network"], number))
+            if "favorite" in changes:
+                con.execute("UPDATE channels SET favorite = ? WHERE number = ?", (int(bool(changes["favorite"])), number))
 
     def save_order(self, numbers, antenna=False):
         """Listed channels come first, in this order. The rest follow by number."""
@@ -235,7 +242,7 @@ class Store:
     def merge(self, lineup):
         """Lineup rows with the saved choices applied, in display order."""
         choices = self.channel_choices()
-        blank = {"shown": True, "preset": None, "position": None, "network": None}
+        blank = {"shown": True, "preset": None, "position": None, "network": None, "favorite": False}
         rows = [{**c, **choices.get(c.get("key", c["number"]), blank)} for c in lineup]
 
         def order(row):

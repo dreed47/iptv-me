@@ -210,7 +210,7 @@ function channelRow(c, all, antenna) {
   const shown = make("input", { type: "checkbox", checked: c.shown, ariaLabel: "Show " + c.name });
   shown.onchange = () => put({ shown: shown.checked });
   const pinned = c.position !== null;
-  const facts = [c.number, pinned && "Pinned", MODES.find(([k]) => k === c.preset)?.[1], antenna && (c.choice ?? c.guess) !== "none" && (c.choice ?? c.guess)].filter(Boolean);
+  const facts = [c.number, pinned && "Pinned", c.favorite && "On Home", MODES.find(([k]) => k === c.preset)?.[1], antenna && (c.choice ?? c.guess) !== "none" && (c.choice ?? c.guess)].filter(Boolean);
   const more = make("button", { textContent: "⋯", ariaLabel: "Options for " + c.name, ariaExpanded: String(opened.has(key)) });
   more.onclick = () => { opened.has(key) ? opened.delete(key) : opened.add(key); drawChannels(); };
   const row = make("div", { className: "row" + (c.shown ? "" : " off") },
@@ -236,6 +236,9 @@ function options(c, key, all, antenna, put, reload) {
     await call("api/channels/order", "PUT", { numbers: pinned ? pins : [key, ...pins], antenna });
     await reload();
   }, drawChannels);
+  const star = make("input", { type: "checkbox", checked: c.favorite, ariaLabel: "Keep " + c.name + " on the TV's Home screen" });
+  star.onchange = () => put({ favorite: star.checked });
+  box.append(make("label", {}, "On the TV's Home screen", star));
   box.append(make("label", {}, "Place in the list", pin));
   return box;
 }

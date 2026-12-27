@@ -124,7 +124,7 @@ fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, proble
 }
 
 @Composable
-private fun Poster(m: Title, modifier: Modifier = Modifier, onPick: () -> Unit) {
+fun Poster(m: Title, modifier: Modifier = Modifier, onPick: () -> Unit) {
     Button(
         onPick, modifier.width(140.dp).height(250.dp),
         shape = ButtonDefaults.shape(RoundedCornerShape(10.dp)), scale = ButtonDefaults.scale(focusedScale = 1.05f),

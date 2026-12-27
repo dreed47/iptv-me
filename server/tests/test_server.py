@@ -172,7 +172,7 @@ class ServerTest(unittest.TestCase):
         config = self.http.get("/api/config").json()
         self.assertEqual(config["antenna"][0], {
             "key": "ant:8.1", "number": "8.1", "name": "FOX", "url": "http://10.0.0.9:5004/auto/v8.1", "preset": None,
-            "network": "Fox", "image": None})
+            "network": "Fox", "favorite": False, "image": None})
         self.assertEqual([c["number"] for c in config["antenna"]], ["8.1", "9", "19.1"])   # the locked one is gone
         self.http.put("/api/channels/order", json={"numbers": ["72"]})
         self.http.put("/api/channels/order", json={"numbers": ["ant:19.1"], "antenna": True})
@@ -235,6 +235,16 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(networks()["8.1"], "Fox")
         self.assertEqual(self.http.put("/api/channels/ant:9", json={"network": "HBO"}).status_code, 422)
 
+    def test_favorites_are_kept_for_both_kinds_of_channel(self):
+        self.add_antenna()
+        for key in ("72", "ant:9"):
+            self.assertEqual(self.http.put(f"/api/channels/{key}", json={"favorite": True}).status_code, 200)
+        self.http.put("/api/channels/72", json={"preset": "FAST"})           # another change leaves it alone
+        config = self.http.get("/api/config").json()
+        self.assertEqual([c["number"] for c in config["channels"] + config["antenna"] if c["favorite"]], ["72", "9"])
+        self.http.put("/api/channels/72", json={"favorite": False})
+        self.assertFalse(any(c["favorite"] for c in self.http.get("/api/config").json()["channels"]))
+
     def test_a_database_from_before_antennas_still_opens(self):
         with tempfile.TemporaryDirectory() as old:
             con = sqlite3.connect(os.path.join(old, "iptv-me.db"))
@@ -242,7 +252,7 @@ class ServerTest(unittest.TestCase):
             con.execute("INSERT INTO channels VALUES ('9', 0, 'FAST', NULL)")
             con.commit(); con.close()
             choices = Store(os.path.join(old, "iptv-me.db")).channel_choices()
-            self.assertEqual(choices["9"], {"shown": False, "preset": "FAST", "position": None, "network": None})
+            self.assertEqual(choices["9"], {"shown": False, "preset": "FAST", "position": None, "network": None, "favorite": False})
 
     def test_bad_addresses_are_never_fetched(self):
         for bad in ("", "   ", "http://", "ftp://10.0.0.5", "file:///etc/passwd", "http://user:pass@10.0.0.5", "http://10.0.0.5:5102/x",

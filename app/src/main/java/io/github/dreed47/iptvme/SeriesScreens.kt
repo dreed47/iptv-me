@@ -66,7 +66,7 @@ fun SeriesScreen(show: Series, last: Episode?, onPlay: (Episode, startSeconds: I
             PaddingValues(horizontal = 48.dp, vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "top") {
-                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), Arrangement.spacedBy(28.dp)) {
+                Row(Modifier.wholeInView().fillMaxWidth().padding(bottom = 10.dp), Arrangement.spacedBy(28.dp)) {
                     if (show.poster != null) AsyncImage(
                         rememberPicture(show.poster), null, Modifier.size(150.dp, 225.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop,
                     )
