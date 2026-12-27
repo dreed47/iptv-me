@@ -1,16 +1,26 @@
 # IPTV Me
 
-Watch your own IPTV Manager channels, movies and series, and HDHomeRun antenna channels,
-on an Android TV, with
-control over how much video is held ready before playback.
+Watch your own [IPTV Manager](https://github.com/dreed47/iptv-manager) channels, movies and
+series, and HDHomeRun antenna channels, on an Android TV, with control over how much video is
+held ready before playback.
 
 | Folder | What it is |
 |---|---|
 | `app/` | Android TV app (Kotlin, Compose for TV, Media3) |
 | `server/` | Settings server and web page (FastAPI in Docker) |
 
-You need your own IPTV Manager and your own provider. This repo contains no
-channels, provider addresses or logins.
+## What you need
+
+- An Android TV or Google TV with Android 9 or later.
+- [IPTV Manager](https://github.com/dreed47/iptv-manager), set up with your own provider.
+- A computer that runs Docker, for the settings server.
+- Optional: an HDHomeRun tuner for antenna channels.
+- Optional: a free TMDB key for the streaming rows.
+
+This project contains no channels, streams, provider addresses or logins, and can't supply them.
+Use it only with content you have the right to watch.
+
+The settings page has no sign-in. Keep it on your home network, and don't open it to the internet.
 
 ## Server
 
@@ -67,6 +77,11 @@ under **Playback**.
 **Movies** and **Series** list what you picked in IPTV Manager. The app keeps your place in
 each one, and shows subtitles when the file has them.
 
+**People** each have their own favorites and Continue watching. Add them on the settings page,
+under **People**. With two or more, the app asks who's watching when it opens. A kids person sees
+only the channels, movies and series you allow, plus streaming rows rated up to PG and TV-PG. Set
+a PIN there too, so children can't switch to someone else. It locks only this app, not the TV.
+
 Everything is in English until you choose another **Language** on the settings page, under
 **Playback**. It sets the sound and subtitles of movies and series, and the titles in the
 streaming rows.
@@ -80,6 +95,15 @@ looks for new episodes every night at 5 AM, every 12 hours, and within 5 minutes
 - When an episode ends, the next one starts after 10 seconds. Press Back to stop it.
 - After three episodes with no button press, the app asks if you're still watching.
 - To mark an episode watched or not watched, open it from the list.
+
+## Credits
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming data comes
+from JustWatch. Game schedules come from ESPN.
+
+IPTV Me is not connected with Netflix, Amazon, Apple, Disney, Hulu, HBO, Google, ESPN, SiliconDust
+or any sports league. Their names belong to their owners and appear only to describe what the app
+shows.
 
 ## License
 

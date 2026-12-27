@@ -2,8 +2,8 @@
 
 Settings for the IPTV Me TV app, and the web page that edits them. It reads the
 channel lists from IPTV Manager and an optional HDHomeRun. The only thing it
-changes there is the library, when you add a title from the TV. Video goes straight from those to the TV, so playback continues if this
-container is down.
+changes there is the library, when you add a title from the TV. Video goes
+straight from those to the TV, so playback continues if this container is down.
 
 - Web page: `http://HOST:5110/`
 - TV app reads: `GET /api/config`
@@ -48,7 +48,7 @@ Provider addresses and logins stay in IPTV Manager; this server never stores
 them. Copy-protected (DRM) antenna channels can't play, so the list leaves them out.
 
 Settings are in `data/iptv-me.db`. The page has no sign-in, so keep it on the
-home network.
+home network. Don't open it to the internet.
 
 ## Test
 
