@@ -10,19 +10,31 @@
   --go: light-dark(#0b6b57, #5fd0b4); --on-go: light-dark(#fff, #0d1a17); --bad: light-dark(#a32c1c, #ff9c8a); }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.5 system-ui, sans-serif; }
-main { max-width: 780px; margin: 0 auto; padding: 24px 16px 80px; }
-h1 { font-size: 28px; margin: 0 0 16px; }
+[hidden] { display: none !important; }
+header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); }
+header > * { max-width: 780px; margin: 0 auto; padding: 0 16px; }
+h1 { font-size: 22px; padding-top: 10px; }
+#tabs { display: flex; }
+#tabs button { flex: 1; background: none; border: 0; border-radius: 0; border-bottom: 3px solid transparent; padding: 6px 2px; min-height: 48px; color: var(--soft); font-weight: 600; }
+#tabs button[aria-selected=true] { color: var(--go); border-color: var(--go); }
+main { max-width: 780px; margin: 0 auto; padding: 16px 16px 80px; }
 h2 { font-size: 21px; margin: 0 0 4px; }
-h3 { font-size: 18px; margin: 18px 0 2px; }
 p { margin: 0 0 14px; color: var(--soft); }
 section, details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 18px; }
 summary { font-size: 21px; font-weight: 700; cursor: pointer; }
+summary small { font-size: 16px; font-weight: 400; color: var(--soft); }
+.pick { display: flex; margin-bottom: 12px; }
+.pick button { flex: 1; border-radius: 0; }
+.pick button:first-child { border-radius: 8px 0 0 8px; border-right: 0; } .pick button:last-child { border-radius: 0 8px 8px 0; }
+.pick [aria-pressed=true] { background: var(--go); color: var(--on-go); }
+.tip { font-size: 16px; }
+.wide { width: 100%; }
 details > p { margin-top: 10px; }
 label { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0; }
 input, select, button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 6px 12px; }
 input[type=number] { width: 96px; }
 input[type=search] { width: 100%; margin-bottom: 8px; }
-input[type=checkbox] { width: 24px; height: 24px; min-height: 0; accent-color: var(--go); flex: none; }
+input[type=checkbox] { width: 26px; height: 26px; min-height: 0; accent-color: var(--go); flex: none; }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
 .teams { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
@@ -31,78 +43,94 @@ button { cursor: pointer; }
 .row .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .row.off .name { color: var(--soft); }
 .row small { color: var(--soft); }
+.row .name small { display: block; font-size: 15px; }
+.row label { padding: 0; min-height: 44px; flex: 1; min-width: 0; justify-content: flex-start; cursor: pointer; }
+.row > button { width: 48px; }
+.more { padding: 4px 0 14px 42px; } .more select, .more button { min-width: 150px; }
 .warn { color: var(--bad); }
 .source { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .source input { flex: 1 1 260px; min-width: 0; }
 #managerStatus, #antennaStatus { min-height: 1.5em; margin-bottom: 6px; }
 a { color: var(--go); }
 #note { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 8px; }
-@media (max-width: 560px) { .row { flex-wrap: wrap; } .row .name { flex-basis: 70%; } }
+@media (max-width: 560px) { section, details { padding: 14px; } .source input { flex-basis: 100%; } .source button { flex: 1; } .more { padding-left: 0; } }
 </style>
 </head>
 <body>
+<header>
+  <h1>IPTV Me</h1>
+  <nav id="tabs" role="tablist" aria-label="Settings">
+    <button role="tab" id="tab-channels" aria-controls="channels-page">Channels</button>
+    <button role="tab" id="tab-sports" aria-controls="sports-page">Sports</button>
+    <button role="tab" id="tab-playback" aria-controls="playback-page">Playback</button>
+    <button role="tab" id="tab-sources" aria-controls="sources-page">Sources</button>
+  </nav>
+</header>
 <main>
-<h1>IPTV Me</h1>
+<div id="channels-page" role="tabpanel" aria-labelledby="tab-channels" hidden>
+  <section>
+    <div class="pick" id="kind" hidden>
+      <button aria-pressed="true" data-kind="iptv">IPTV</button>
+      <button aria-pressed="false" data-kind="antenna">Antenna</button>
+    </div>
+    <input type="search" id="find" placeholder="Find by name or number" aria-label="Find a channel">
+    <p class="tip">Untick a channel to hide it on the TV. Select ⋯ to change its picture mode or pin it to the top.</p>
+    <div id="channels"></div>
+    <button id="all" class="wide" hidden></button>
+  </section>
+</div>
 
-<section>
-  <h2>Sources</h2>
-  <h3>IPTV</h3>
-  <p>Channels come from IPTV Manager. Your provider’s addresses and logins stay there.</p>
-  <form class="source" id="manager">
-    <input type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="http://192.168.1.10:5102" aria-label="IPTV Manager address">
-    <button type="button">Test</button>
-    <button type="submit">Save</button>
-  </form>
-  <p id="managerStatus" role="status"></p>
-  <a id="openManager" target="_blank" rel="noopener" hidden>Open IPTV Manager to change provider feeds</a>
-  <h3>Antenna</h3>
-  <p>Your HDHomeRun’s address. Optional: save it empty to remove the antenna.</p>
-  <form class="source" id="antenna">
-    <input type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="http://192.168.1.11" aria-label="HDHomeRun address">
-    <button type="button">Test</button>
-    <button type="submit">Save</button>
-  </form>
-  <p id="antennaStatus" role="status"></p>
-</section>
+<div id="sports-page" role="tabpanel" aria-labelledby="tab-sports" hidden>
+  <section>
+    <h2>Your NFL teams</h2>
+    <p>Their games go at the top of the Games screen. Select a team to remove it.</p>
+    <div class="teams" id="teams"></div>
+    <select id="addTeam" class="wide" aria-label="Add a team"></select>
+  </section>
+</div>
 
-<section>
-  <h2>Your NFL teams</h2>
-  <p>Their games go at the top of the Games screen. Select a team to remove it.</p>
-  <div class="teams" id="teams"></div>
-  <select id="addTeam" aria-label="Add a team"></select>
-</section>
+<div id="playback-page" role="tabpanel" aria-labelledby="tab-playback" hidden>
+  <section>
+    <h2>Normal picture mode</h2>
+    <p>Used for IPTV channels and games you haven’t set. Antenna channels normally use Fast.</p>
+    <select id="default_preset" class="wide" aria-label="Normal picture mode"></select>
+  </section>
+  <details>
+    <summary>Stops by channel <small id="historyCount"></small></summary>
+    <p>Last 90 days, worst first. Try Smooth on a channel that stops often.</p>
+    <div id="history"></div>
+  </details>
+  <details>
+    <summary>Advanced <small>waiting and reconnect times</small></summary>
+    <p>Changes save by themselves.</p>
+    <div id="advanced"></div>
+    <button id="reset" class="wide">Reset to normal</button>
+  </details>
+</div>
 
-<section>
-  <h2>Normal picture mode</h2>
-  <p>Used for IPTV channels and games you haven’t set. Antenna channels normally use Fast.</p>
-  <select id="default_preset" aria-label="Normal picture mode"></select>
-</section>
-
-<section id="antennaSection" hidden>
-  <h2>Antenna channels</h2>
-  <p>Untick a channel to hide it on the TV. Set the network so games can find the channel.</p>
-  <div id="antennaChannels"></div>
-</section>
-
-<section>
-  <h2>IPTV channels</h2>
-  <p>Untick a channel to hide it on the TV.</p>
-  <input type="search" id="find" placeholder="Find a channel" aria-label="Find a channel">
-  <div id="channels"></div>
-</section>
-
-<section>
-  <h2>Stops by channel</h2>
-  <p>Last 90 days, worst first. Try Smooth on a channel that stops often.</p>
-  <div id="history"></div>
-</section>
-
-<details>
-  <summary>Advanced</summary>
-  <p>Changes save by themselves.</p>
-  <div id="advanced"></div>
-  <button id="reset">Reset to normal</button>
-</details>
+<div id="sources-page" role="tabpanel" aria-labelledby="tab-sources" hidden>
+  <section>
+    <h2>IPTV</h2>
+    <p>Channels come from IPTV Manager. Your provider’s addresses and logins stay there.</p>
+    <form class="source" id="manager">
+      <input type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="300" placeholder="http://192.168.1.10:5102" aria-label="IPTV Manager address">
+      <button type="button">Test</button>
+      <button type="submit">Save</button>
+    </form>
+    <p id="managerStatus" role="status"></p>
+    <a id="openManager" target="_blank" rel="noopener" hidden>Open IPTV Manager to change provider feeds</a>
+  </section>
+  <section>
+    <h2>Antenna</h2>
+    <p>Your HDHomeRun’s address. Optional: save it empty to remove the antenna.</p>
+    <form class="source" id="antenna">
+      <input type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="300" placeholder="http://192.168.1.11" aria-label="HDHomeRun address">
+      <button type="button">Test</button>
+      <button type="submit">Save</button>
+    </form>
+    <p id="antennaStatus" role="status"></p>
+  </section>
+</div>
 </main>
 <div id="note" role="status" hidden></div>
 <script>
@@ -114,7 +142,9 @@ const ADVANCED = [
   ["quick_start_seconds", "Start early after this many seconds", 1, 30, 1],
   ["catch_up_speed", "Speed while filling up (1 is full speed)", 0.9, 0.99, 0.01],
   ["retry_seconds", "Seconds before the first reconnect", 1, 30, 1]];
-let settings, nfl, channels = [], stations = [], noteTimer;
+const FIRST = 40;
+let settings, nfl, channels = [], stations = [], noteTimer, kind = "iptv", showAll = false;
+const opened = new Set();  // channels whose options are open
 
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 function note(text) { $("note").textContent = text; $("note").hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => $("note").hidden = true, 3000); }
@@ -155,7 +185,7 @@ const SOURCES = {
   manager: { down: "IPTV Manager isn’t answering. The TV uses the last channel list.", empty: "Enter IPTV Manager’s address to start.",
     reload: async () => { channels = (await call("api/channels")).channels; drawChannels(); } },
   antenna: { down: "The HDHomeRun isn’t answering. The TV uses the last channel list.", empty: "No antenna set.",
-    reload: async () => { stations = (await call("api/antenna")).channels; drawAntenna(); } } };
+    reload: async () => { stations = (await call("api/antenna")).channels; drawChannels(); } } };
 function drawSource(kind, s) {
   $(kind).querySelector("input").value = s.address;
   if (kind === "manager") { $("openManager").hidden = !s.address; if (s.address) $("openManager").href = s.address; }
@@ -173,46 +203,83 @@ Object.keys(SOURCES).forEach(kind => {
   $(kind).querySelector("button[type=button]").onclick = () => trySource(kind, "POST", "/test", r => sourceStatus(kind, `It works. ${r.channels} channels. Select Save to use it.`));
   $(kind).onsubmit = e => { e.preventDefault(); trySource(kind, "PUT", "", async r => { drawSource(kind, r); note("Saved"); await SOURCES[kind].reload(); }); };
 });
-// One line for a channel. "all" is the list it belongs to.
-function channelRow(c, all, antenna, redraw, reload, ...extra) {
-  const key = c.key ?? c.number;
-  const put = change => save(async () => { await call("api/channels/" + encodeURIComponent(key), "PUT", change); await reload(); }, redraw);
+// One line for a channel, with its other settings behind the ⋯ button.
+function channelRow(c, all, antenna) {
+  const key = c.key ?? c.number, reload = SOURCES[antenna ? "antenna" : "manager"].reload;
+  const put = change => save(async () => { await call("api/channels/" + encodeURIComponent(key), "PUT", change); await reload(); }, drawChannels);
   const shown = make("input", { type: "checkbox", checked: c.shown, ariaLabel: "Show " + c.name });
   shown.onchange = () => put({ shown: shown.checked });
-  const mode = modes(c.preset, "Normal"); mode.ariaLabel = "Picture mode for " + c.name;
-  mode.onchange = () => put({ preset: mode.value || null });
   const pinned = c.position !== null;
-  const top = make("button", { textContent: pinned ? "Unpin" : "Pin to top", ariaLabel: (pinned ? "Unpin " : "Pin to top ") + c.name });
-  top.onclick = () => save(async () => {
-    const pins = all.filter(x => x.position !== null && x !== c).map(x => x.key ?? x.number);
-    await call("api/channels/order", "PUT", { numbers: pinned ? pins : [key, ...pins], antenna });
-    await reload();
-  }, redraw);
-  return make("div", { className: "row" + (c.shown ? "" : " off") }, shown, make("span", { className: "name" }, c.name + " ", make("small", { textContent: c.number })), ...extra.map(f => f(put)), mode, top);
+  const facts = [c.number, pinned && "Pinned", MODES.find(([k]) => k === c.preset)?.[1], antenna && (c.choice ?? c.guess) !== "none" && (c.choice ?? c.guess)].filter(Boolean);
+  const more = make("button", { textContent: "⋯", ariaLabel: "Options for " + c.name, ariaExpanded: String(opened.has(key)) });
+  more.onclick = () => { opened.has(key) ? opened.delete(key) : opened.add(key); drawChannels(); };
+  const row = make("div", { className: "row" + (c.shown ? "" : " off") },
+    make("label", {}, shown, make("span", { className: "name" }, c.name, make("small", { textContent: facts.join(" · ") }))), more);
+  return opened.has(key) ? [row, options(c, key, all, antenna, put, reload)] : [row];
 }
-function drawChannels() {
-  const want = $("find").value.trim().toLowerCase();
-  const rows = channels.filter(c => !want || c.name.toLowerCase().includes(want) || c.number.startsWith(want));
-  $("channels").replaceChildren(...rows.map(c => channelRow(c, channels, false, drawChannels, SOURCES.manager.reload)));
-  if (!rows.length) $("channels").textContent = "No channels found.";
-}
-function drawAntenna() {
-  $("antennaSection").hidden = !stations.length;
-  $("antennaChannels").replaceChildren(...stations.map(c => channelRow(c, stations, true, drawAntenna, SOURCES.antenna.reload, put => {
-    const s = make("select", { ariaLabel: "Network for " + c.name });
+function options(c, key, all, antenna, put, reload) {
+  const mode = modes(c.preset, "Normal");
+  mode.onchange = () => put({ preset: mode.value || null });
+  const box = make("div", { className: "more" }, make("label", {}, "Picture mode", mode));
+  if (antenna) {
+    const s = make("select");
     s.append(new Option(c.guess ? c.guess + " (found)" : "No network", ""), ...["Fox", "CBS", "NBC", "ABC"].filter(n => n !== c.guess).map(n => new Option(n, n)));
     if (c.guess) s.append(new Option("No network", "none"));
     s.value = c.choice === c.guess || (c.choice === "none" && !c.guess) ? "" : c.choice ?? "";
     s.onchange = () => put({ network: s.value || null });
-    return s;
-  })));
+    box.append(make("label", {}, "Network, used to find games", s));
+  }
+  const pinned = c.position !== null;
+  const pin = make("button", { textContent: pinned ? "Unpin" : "Pin to top", ariaLabel: (pinned ? "Unpin " : "Pin to top ") + c.name });
+  pin.onclick = () => save(async () => {
+    const pins = all.filter(x => x.position !== null && x !== c).map(x => x.key ?? x.number);
+    await call("api/channels/order", "PUT", { numbers: pinned ? pins : [key, ...pins], antenna });
+    await reload();
+  }, drawChannels);
+  box.append(make("label", {}, "Place in the list", pin));
+  return box;
+}
+function drawChannels() {
+  if (!stations.length) kind = "iptv";
+  $("kind").hidden = !stations.length;
+  const count = { iptv: channels.length, antenna: stations.length };
+  $("kind").querySelectorAll("button").forEach(b => {
+    b.ariaPressed = String(b.dataset.kind === kind);
+    b.textContent = `${b.dataset.kind === "iptv" ? "IPTV" : "Antenna"} (${count[b.dataset.kind]})`;
+  });
+  const antenna = kind === "antenna", all = antenna ? stations : channels;
+  const want = $("find").value.trim().toLowerCase();
+  const rows = all.filter(c => !want || c.name.toLowerCase().includes(want) || c.number.startsWith(want));
+  const cut = !want && !showAll && rows.length > FIRST + 5;
+  $("channels").replaceChildren(...(cut ? rows.slice(0, FIRST) : rows).flatMap(c => channelRow(c, all, antenna)));
+  $("all").hidden = !cut; $("all").textContent = `Show all ${rows.length} channels`;
+  if (!rows.length) $("channels").textContent = all.length ? "No channels found." : "No channels yet. Set the address in Sources.";
 }
 function drawHistory(rows) {
+  $("historyCount").textContent = rows.length ? `${rows.length} ${rows.length === 1 ? "channel" : "channels"}` : "none yet";
   if (!rows.length) { $("history").textContent = "Nothing yet. This fills in as you watch."; return; }
   $("history").replaceChildren(...rows.map(r => make("div", { className: "row" }, make("span", { className: "name", textContent: r.number.startsWith("ant:") ? `${r.name} (antenna ${r.number.slice(4)})` : r.name }),
     make("span", { textContent: `${r.stops} ${r.stops === 1 ? "stop" : "stops"} in ${r.watched < 3600 ? Math.round(r.watched / 60) + " min" : (r.watched / 3600).toFixed(1) + " hours"}` }))));
 }
 $("find").oninput = drawChannels;
+$("all").onclick = () => { showAll = true; drawChannels(); };
+$("kind").onclick = e => { if (e.target.dataset.kind) { kind = e.target.dataset.kind; showAll = false; drawChannels(); } };
+// The tab is in the address, so Back and reload keep your place.
+const TABS = ["channels", "sports", "playback", "sources"];
+function showTab() {
+  const now = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "channels";
+  TABS.forEach(t => { $(t + "-page").hidden = t !== now; $("tab-" + t).ariaSelected = String(t === now); $("tab-" + t).tabIndex = t === now ? 0 : -1; });
+  scrollTo(0, 0);
+}
+TABS.forEach((t, i) => {
+  $("tab-" + t).onclick = () => location.hash = t;
+  $("tab-" + t).onkeydown = e => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (step) { const next = TABS[(i + step + TABS.length) % TABS.length]; location.hash = next; $("tab-" + next).focus(); }
+  };
+});
+addEventListener("hashchange", showTab);
+showTab();
 $("reset").onclick = e => {
   if (e.target.dataset.sure) { delete e.target.dataset.sure; e.target.textContent = "Reset to normal"; save(async () => { settings = await call("api/settings/reset", "POST", { confirm: true }); }, drawSettings); }
   else { e.target.dataset.sure = "1"; e.target.textContent = "Select again to reset. Sources, teams and channels stay."; }
@@ -221,7 +288,8 @@ $("reset").onclick = e => {
   try {
     const [s, sports, c, h, a, manager, antenna] = await Promise.all([call("api/settings"), call("api/sports"), call("api/channels"), call("api/history"), call("api/antenna"), call("api/source/manager"), call("api/source/antenna")]);
     settings = s; nfl = sports.nfl.teams; channels = c.channels; stations = a.channels;
-    drawSource("manager", manager); drawSource("antenna", antenna); drawSettings(); drawChannels(); drawAntenna(); drawHistory(h);
+    drawSource("manager", manager); drawSource("antenna", antenna); drawSettings(); drawChannels(); drawHistory(h);
+    if (!manager.address && !location.hash) location.hash = "sources";
   } catch { note("Can’t load the settings. Reload the page to try again."); }
 })();
 </script>
