@@ -99,7 +99,7 @@ that uses the library. The app keeps your place in each title, and shows subtitl
 them.
 
 **Profiles** each have their own favorites, watchlist and Continue watching. Add them on the settings page,
-under **Profiles**. Tap the picture of a profile to upload your own or choose a character. With two or
+under **Profiles**. Tap the picture of a profile to upload and crop your own, or choose a character. With two or
 more profiles, the app asks who's watching when it opens. A kids profile sees
 only the channels, movies and series you allow, plus streaming rows rated up to PG and TV-PG. Set
 a PIN there too, so children can't switch to someone else. It locks only this app, not the TV.

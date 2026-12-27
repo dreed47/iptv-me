@@ -68,6 +68,10 @@ section > details summary { font-size: 19px; }
 .faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 12px; padding: 4px 0 14px; }
 .faces .face { width: 100%; aspect-ratio: 1; } .faces .face[aria-pressed=true] { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--go); }
 .faces .wide { grid-column: 1 / -1; }
+.crop { padding: 4px 0 14px; text-align: center; }
+.crop canvas { display: block; width: min(280px, 100%); aspect-ratio: 1; margin: 0 auto 12px; border-radius: 50%; box-shadow: 0 0 0 3px var(--line); cursor: grab; touch-action: none; }
+.crop p { margin: 0 0 6px; } .crop input { flex: 1; min-width: 0; padding: 0; accent-color: var(--go); }
+.crop div { display: flex; gap: 12px; margin-top: 8px; } .crop div button { flex: 1; } .crop .main { background: var(--go); color: var(--on-go); }
 #managerStatus, #antennaStatus { min-height: 1.5em; margin-bottom: 6px; }
 a { color: var(--go); }
 #note { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 8px; }
@@ -221,7 +225,7 @@ const ADVANCED = [
   ["catch_up_speed", "Speed while filling up (1 is full speed)", 0.9, 0.99, 0.01],
   ["retry_seconds", "Seconds before the first reconnect", 1, 30, 1]];
 const FIRST = 40;
-let people = [], characters = [], picking = null, hasPin = false, kids = null, settings, sports, services, channels = [], stations = [], noteTimer, kind = "iptv", showAll = false;
+let people = [], characters = [], picking = null, crop = null, hasPin = false, kids = null, settings, sports, services, channels = [], stations = [], noteTimer, kind = "iptv", showAll = false;
 const opened = new Set();  // channels whose options are open
 
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -355,28 +359,72 @@ function face(p, i, props) {
   else { b.style.background = FACES[i % FACES.length]; b.textContent = [...p.name][0].toUpperCase(); }
   return b;
 }
-// Cuts a photo to a small square here. This also drops what a phone hides in it, such as the place.
-async function square(file) {
+// Opens a photo for cropping: x and y are the middle of the square, zoom 1 is the largest square that fits.
+async function openPhoto(file, person) {
   const img = new Image(), url = URL.createObjectURL(file);
   try {
     img.src = url;
     await img.decode().catch(() => { throw new Error("This browser can’t open that picture"); });
-    const side = Math.min(img.naturalWidth, img.naturalHeight), canvas = make("canvas", { width: 320, height: 320 }), pen = canvas.getContext("2d");
-    pen.fillStyle = "#fff"; pen.fillRect(0, 0, 320, 320);
+    // A smaller copy keeps dragging smooth with big phone photos.
+    const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const photo = make("canvas", { width: Math.max(1, Math.round(img.naturalWidth * scale)), height: Math.max(1, Math.round(img.naturalHeight * scale)) }), pen = photo.getContext("2d");
+    pen.fillStyle = "#fff"; pen.fillRect(0, 0, photo.width, photo.height); pen.drawImage(img, 0, 0, photo.width, photo.height);
+    const side = Math.min(photo.width, photo.height);
     // In a tall photo the face is more often above the middle.
-    pen.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 3, side, side, 0, 0, 320, 320);
-    return await new Promise((done, failed) => canvas.toBlob(b => b ? done(b) : failed(new Error("This browser can’t use that picture")), "image/jpeg", 0.88));
+    return { person, photo, side, zoom: 1, x: photo.width / 2, y: (photo.height - side) / 3 + side / 2 };
   } finally { URL.revokeObjectURL(url); }
 }
+const MOST_ZOOM = 5;
+// The canvas is the picture that gets saved. A new drawing also drops what a phone hides in a photo, such as the place.
+function cropper(p) {
+  const c = crop, canvas = make("canvas", { width: 320, height: 320, tabIndex: 0, ariaLabel: "Picture. Arrow keys move it, plus and minus zoom." }), pen = canvas.getContext("2d");
+  canvas.setAttribute("role", "img");
+  const zoom = make("input", { type: "range", min: 1, max: MOST_ZOOM, step: 0.01, value: c.zoom, ariaLabel: "Zoom" });
+  const show = () => {
+    c.zoom = Math.min(MOST_ZOOM, Math.max(1, c.zoom));
+    const s = c.side / c.zoom, keep = (v, size) => Math.min(size - s / 2, Math.max(s / 2, v));
+    c.x = keep(c.x, c.photo.width); c.y = keep(c.y, c.photo.height); zoom.value = c.zoom;
+    pen.imageSmoothingQuality = "high"; pen.drawImage(c.photo, c.x - s / 2, c.y - s / 2, s, s, 0, 0, 320, 320);
+  };
+  // Moves by screen distance, so the photo stays under the finger.
+  const move = (dx, dy) => { const k = c.side / c.zoom / (canvas.clientWidth || 280); c.x -= dx * k; c.y -= dy * k; };
+  const fingers = new Map(), spread = () => { const [a, b] = [...fingers.values()]; return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+  canvas.onpointerdown = e => { if (fingers.size < 2) { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); } };
+  canvas.onpointermove = e => {
+    const last = fingers.get(e.pointerId); if (!last) return;
+    const before = spread(), n = fingers.size;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    move((e.clientX - last.x) / n, (e.clientY - last.y) / n);
+    if (before) c.zoom *= spread() / before;
+    show();
+  };
+  canvas.onpointerup = canvas.onpointercancel = e => fingers.delete(e.pointerId);
+  canvas.addEventListener("wheel", e => { e.preventDefault(); c.zoom *= e.deltaY < 0 ? 1.1 : 1 / 1.1; show(); }, { passive: false });
+  canvas.onkeydown = e => {
+    const step = { ArrowLeft: [10, 0], ArrowRight: [-10, 0], ArrowUp: [0, 10], ArrowDown: [0, -10] }[e.key], by = { "+": 1.1, "=": 1.1, "-": 1 / 1.1 }[e.key];
+    if (!step && !by) return;
+    e.preventDefault(); if (step) move(...step); else c.zoom *= by; show();
+  };
+  zoom.oninput = () => { c.zoom = Number(zoom.value); show(); };
+  const cancel = make("button", { type: "button", textContent: "Cancel", onclick: () => { crop = null; drawPeople(); } });
+  const keepIt = make("button", { type: "button", className: "main", textContent: "Save picture", onclick: () => savePeople(async () => {
+    const body = await new Promise((done, failed) => canvas.toBlob(b => b ? done(b) : failed(new Error("This browser can’t use that picture")), "image/jpeg", 0.88));
+    const r = await fetch(`api/people/${p.id}/photo`, { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body });
+    if (!r.ok) throw new Error("That picture didn’t save");
+    picking = crop = null;
+  }) });
+  show();
+  return make("div", { className: "crop" }, canvas, make("p", { className: "tip", textContent: "Drag to move. Pinch or slide to zoom." }),
+    make("label", {}, "Zoom", zoom), make("div", {}, cancel, keepIt));
+}
 function pictures(p, i) {
+  if (crop?.person === p.id) return cropper(p);
   const use = character => { picking = null; savePeople(() => call(`api/people/${p.id}/character`, "PUT", { character })); };
   const file = make("input", { type: "file", accept: "image/*", hidden: true });
-  file.onchange = () => file.files[0] && savePeople(async () => {
-    const image = await square(file.files[0]);
-    const r = await fetch(`api/people/${p.id}/photo`, { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body: image });
-    if (!r.ok) throw new Error("That picture didn’t save");
-    picking = null;
-  });
+  file.onchange = async () => {
+    if (!file.files[0]) return;
+    try { crop = await openPhoto(file.files[0], p.id); picking = p.id; drawPeople(); } catch (e) { note(e.message); }
+  };
   return make("div", { className: "faces" },
     make("button", { type: "button", className: "wide", textContent: "Upload a picture", onclick: () => file.click() }), file,
     ...characters.map(c => face(c, 0, { ariaLabel: c.id, ariaPressed: String(c.picture === p.picture), onclick: () => use(c.id) })),
@@ -385,7 +433,7 @@ function pictures(p, i) {
 function drawPeople() {
   $("everyone").replaceChildren(...people.flatMap((p, i) => {
     const picture = face(p, i, { ariaLabel: `Picture for ${p.name}`, ariaExpanded: String(picking === p.id) });
-    picture.onclick = () => { picking = picking === p.id ? null : p.id; drawPeople(); };
+    picture.onclick = () => { crop = null; picking = picking === p.id ? null : p.id; drawPeople(); };
     const name = make("input", { type: "text", value: p.name, maxLength: 20, autocomplete: "off", ariaLabel: "Name" });
     name.onchange = () => savePeople(() => call("api/people/" + p.id, "PUT", { name: name.value }));
     const remove = make("button", { textContent: "Remove", ariaLabel: "Remove " + p.name });
