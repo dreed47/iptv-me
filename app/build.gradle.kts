@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.dreed47.iptvme"
         minSdk = 28
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.12"
+        versionCode = 15
+        versionName = "0.14"
         buildConfigField("String", "SERVER", "\"${local.getProperty("iptv.server", "")}\"")
     }
     buildFeatures { compose = true; buildConfig = true }

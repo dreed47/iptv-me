@@ -59,8 +59,9 @@ See [server/README.md](server/README.md).
    address of the settings server once. The app gets everything else from it and
    keeps a copy for when that server is down.
 
-In a channel, press OK for Fast, Balanced, Smooth, Restart stream, Add favorite and (in games)
-Try another channel. Change everything else on the settings server's web page.
+In a channel, press OK for Fast, Balanced, Smooth, Restart stream, Captions on, Add favorite and (in
+games) Try another channel. Captions show only when the channel carries them, and stay on or off
+for every channel until you change them. Change everything else on the settings server's web page.
 
 Each channel shows what is on now and what follows. **Guide** on the home screen shows
 the next 24 hours: use the arrow keys to move, and press OK on a show that is on now to
@@ -73,24 +74,31 @@ channel without one borrows the picture of the IPTV channel with the same name, 
 network or first letter.
 
 **Home** shows your favorite channels, what you were watching, and what is popular and new on
-Netflix, Prime Video, Apple TV+, Disney+, Hulu and HBO Max. To make a channel a favorite, hold
-OK on it. Hold OK again to remove it. Favorites are also at the top of the **Antenna** and
-**IPTV** lists. The button at the top of a list switches between small and large blocks.
+Netflix, Prime Video, Apple TV+, Disney+, Hulu, HBO Max, Paramount+, Peacock, PBS and Hallmark+.
+To make a channel a favorite, hold OK on it. Hold OK again to remove it. Favorites are also at the
+top of the guide and of the **Antenna** and **IPTV** lists. The button at the top of a list switches between small and large blocks.
+
+Back takes you one step out, and always to the top of Home in the end. At the top of Home, press it twice
+to close the app.
 
 **Games** lists games from the NFL, college football, the NBA, the NHL and MLB for the next
 week, with the channels that show each one. Choose your teams on the settings page, under
-**Sports**, to put their games first.
+**Sports**, to put their games first. A team of yours with no game today gets a row that says so.
 
 The streaming rows list only titles your IPTV provider has, and play them from there. They need
 a free TMDB key: see [server/README.md](server/README.md). Titles play in regular HD, and their
-page offers 4K when there is a 4K version. Hold OK on a title to add it to your library in IPTV
-Manager. To remove it, use IPTV Manager. To hide the rows of a service, use the settings page,
-under **Playback**.
+page offers 4K when there is a 4K version. To hide the rows of a
+service, use the settings page, under **Playback**.
 
-**Movies** and **Series** list what you picked in IPTV Manager. The app keeps your place in
-each one, and shows subtitles when the file has them.
+**Your watchlist** is a row on Home. Hold OK on a movie or series to add it, and hold OK again to
+remove it. Each person has their own watchlist, and it stays in this app.
 
-**People** each have their own favorites and Continue watching. Add them on the settings page,
+**Movies** and **Series** list the shared library: what you picked in IPTV Manager. The page of a
+title has a button that adds it to the library or removes it, for everyone and for each media server
+that uses the library. The app keeps your place in each title, and shows subtitles when the file has
+them.
+
+**People** each have their own favorites, watchlist and Continue watching. Add them on the settings page,
 under **People**. With two or more, the app asks who's watching when it opens. A kids person sees
 only the channels, movies and series you allow, plus streaming rows rated up to PG and TV-PG. Set
 a PIN there too, so children can't switch to someone else. It locks only this app, not the TV.
@@ -114,7 +122,7 @@ looks for new episodes every night at 5 AM, every 12 hours, and within 5 minutes
 This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming data comes
 from JustWatch. Game schedules come from ESPN.
 
-IPTV Me is not connected with Netflix, Amazon, Apple, Disney, Hulu, HBO, Google, ESPN, SiliconDust
+IPTV Me is not connected with Netflix, Amazon, Apple, Disney, Hulu, HBO, Paramount, Peacock, PBS, Hallmark, Google, ESPN, SiliconDust
 or any sports league. Their names belong to their owners and appear only to describe what the app
 shows.
 

@@ -38,9 +38,9 @@ def fetch_movie(base, number):
     return _read(f"{base}/api/tv/movies/{number}")
 
 
-def add_title(base, kind, number):
-    """Pick a title in IPTV Manager. kind is "movies" or "series"."""
-    request = urllib.request.Request(f"{base}/api/tv/{kind}/{number}/picked", method="PUT")
+def pick_title(base, kind, number, on):
+    """Pick a title in IPTV Manager, or take it off the picks. kind is "movies" or "series"."""
+    request = urllib.request.Request(f"{base}/api/tv/{kind}/{number}/picked", method="PUT" if on else "DELETE")
     with urllib.request.urlopen(request, timeout=60) as response:
         response.read(MAX_BYTES)
 
@@ -69,7 +69,7 @@ def tidy_seconds(seconds):
 
 
 def one_copy_each(rows):
-    """Leave out a 4K copy when a regular copy of the same film is picked too.
+    """Leave out a 4K copy when a regular copy of the same film is picked too, unless it is on the watchlist.
 
     The 4K files are several times bigger, and some arrive slower than they play.
     """
@@ -77,7 +77,7 @@ def one_copy_each(rows):
         (row["title"].lower(), str(row["year"]))
         for row in rows if row["year"] and not row["is_4k"] and row.get("picked", True)
     }
-    return [row for row in rows if not (row["is_4k"] and (row["title"].lower(), str(row["year"])) in regular)]
+    return [row for row in rows if row.get("listed") or not (row["is_4k"] and (row["title"].lower(), str(row["year"])) in regular)]
 
 
 def in_progress(place):
@@ -87,8 +87,8 @@ def in_progress(place):
 class Library:
     """What is picked in IPTV Manager, with the details saved so far. Movies and Series build on this.
 
-    Titles that were started without being picked are extras. They come along with "picked" set to False, so
-    they show up in Continue watching.
+    Titles that were started or put on a watchlist without being picked are extras. They come along with
+    "picked" set to False, so they show up in Continue watching and on the watchlist.
     """
 
     kind = ""           # names the saved list and details
@@ -110,6 +110,7 @@ class Library:
                 self.at, self.base = time.monotonic(), base
                 try:
                     reply = self.fetch(base)
+                    self._keep_dropped(reply[self.kind])
                     self.store.cache_put(self.kind, reply[self.kind])
                     self.refreshed = reply.get("refreshed") or 0        # an older IPTV Manager doesn't send it
                     self.ok = True
@@ -130,15 +131,24 @@ class Library:
     def _extras(self):
         return self.store.cache_get(f"extras.{self.kind}") or {}
 
-    def started(self, number):
-        """Remember a title that isn't picked, because the rows it came from change every day."""
+    def _keep_dropped(self, rows):
+        """A title that is no longer picked stays an extra while somebody has it on a watchlist or has started it."""
+        numbers = {row["id"] for row in rows}
+        gone = {row["id"]: row for row in self.store.cache_get(self.kind) or [] if row["id"] not in numbers}
+        kept = gone.keys() & self.store.in_use(self.kind) if gone else ()
+        if kept:
+            self.store.cache_put(f"extras.{self.kind}", {**self._extras(), **{n: {**gone[n], "picked": False} for n in kept}})
+
+    def remember(self, number):
+        """Keep a title that isn't picked, because the rows it came from change every day. False when it is unknown."""
         with self.lock:
             extras = self._extras()
             if number in extras or any(row["id"] == number for row in self.store.cache_get(self.kind) or []):
-                return
+                return True
             title = self.elsewhere(number)
             if title:
                 self.store.cache_put(f"extras.{self.kind}", {**extras, number: {**title, "picked": False}})
+            return bool(title)
 
     def look_again(self):
         """Read the list again the next time someone asks, because it just changed."""
@@ -201,7 +211,7 @@ class Movies(Library):
     keep = DETAILS
 
     @staticmethod
-    def _row(movie, saved, place):
+    def _row(movie, saved, place, listed):
         title, year = tidy_title(movie["title"], movie.get("year"))
         return {
             "plot": "", "genres": [], "rating": "", "poster": "", "backdrop": "", "picked": True,
@@ -210,13 +220,18 @@ class Movies(Library):
             "seconds": tidy_seconds(saved.get("seconds") or 0),
             "position": round(place["position"]) if in_progress(place) else 0,
             "watched": place["updated"] if in_progress(place) else 0,
+            "listed": listed,
         }
 
     def list(self, base, person):
         """The picked movies with whatever details are saved so far. Missing details load in the background."""
         picked, details, loading = self.picked(base)
         places = self.store.movie_places(person)
-        rows = [self._row(movie, details.get(movie["id"]) or {}, places.get(movie["id"])) for movie in picked]
+        listed = self.store.watchlist(person, self.kind)
+        rows = [
+            self._row(movie, details.get(movie["id"]) or {}, places.get(movie["id"]), listed.get(movie["id"], 0))
+            for movie in picked
+        ]
         rows = one_copy_each(rows)
         rows.sort(key=lambda row: row["title"].lower())     # tidying can change the order
         return {"movies": rows, "ok": self.ok, "loading": loading}
@@ -224,4 +239,7 @@ class Movies(Library):
     def one(self, base, number, person):
         """One movie, or None. Asks for its details now if they aren't saved yet."""
         found, saved = self._find(base, number)
-        return self._row(found, saved, self.store.movie_places(person).get(number)) if found else None
+        if not found:
+            return None
+        place = self.store.movie_places(person).get(number)
+        return self._row(found, saved, place, self.store.watchlist(person, self.kind).get(number, 0))

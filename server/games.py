@@ -10,7 +10,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from store import STATION_NETWORKS
+from store import SPORTS, STATION_NETWORKS
 
 logger = logging.getLogger("uvicorn.error")
 SCHEDULE_URL = "https://site.api.espn.com/apis/site/v2/sports"
@@ -250,18 +250,22 @@ class Games:
     def __init__(self, store, schedule=fetch_schedule, search=fetch_search, now=lambda: datetime.now(timezone.utc)):
         self.store, self.schedule, self.search, self.now = store, schedule, search, now
         self.locks = {sport: threading.Lock() for sport in LEAGUES}
-        self.kept = {}      # by sport: (when it was made, IPTV Manager's address, games, problem)
+        self.kept = {}      # by sport: (when it was made, IPTV Manager's address, games, problem, teams with a game today)
 
     def list(self, sport, base, lineup, teams, stations=()):
-        """The games still to play or on now: chosen teams first, then live, then by start."""
+        """The games still to play or on now: chosen teams first, then live, then by start.
+
+        "idle" is the chosen teams with no game today, not even one that is over.
+        """
         with self.locks[sport]:
-            at, for_base, games, problem = self.kept.get(sport) or (None, None, [], None)
+            at, for_base, games, problem, today = self.kept.get(sport) or (None, None, [], None, None)
             if at is None or for_base != base or time.monotonic() - at > FRESH_SECONDS:
-                games, problem = self._look(sport, base, lineup)
-                self.kept[sport] = (time.monotonic(), base, games, problem)
+                games, problem, today = self._look(sport, base, lineup)
+                self.kept[sport] = (time.monotonic(), base, games, problem, today)
         games = [{**g, "mine": any(t in teams for t in g["teams"]), "antenna": antenna_channels(g, stations, sport)} for g in games]
         games.sort(key=lambda g: (not g["mine"], not g["live"], g["start"]))
-        return {"games": games, "problem": problem}
+        idle = [] if today is None else [SPORTS[sport]["teams"][t] for t in teams if t not in today]
+        return {"games": games, "problem": problem, "idle": sorted(idle)}
 
     def _look(self, sport, base, lineup):
         problem, now, kept = None, self.now(), f"games-{sport}"
@@ -274,6 +278,9 @@ class Games:
             rows, fresh = self.store.cache_get(kept) or [], False
             problem = "The game schedule is not answering, so times may be old" if rows else \
                 "The game schedule is not answering"
+        day = now.astimezone(EASTERN).date()
+        today = {t for g in rows if g["state"] == "in" or parse_start(g["start"]).astimezone(EASTERN).date() == day
+                 for t in g["teams"]} if fresh else None       # an old schedule can't tell
         games = []
         searching = bool(base)
         if not base:
@@ -298,4 +305,4 @@ class Games:
                 "teams": game["teams"], "networks": game["networks"],
                 "options": game_channels(game, channels, sport, now) + network_channels(game, lineup, sport),
             })
-        return games, problem
+        return games, problem, today

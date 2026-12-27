@@ -5,13 +5,14 @@ import time
 import unittest
 import urllib.error
 from datetime import date
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import main
 from fastapi.testclient import TestClient
 from store import Store
-from streaming import Streaming, discover, one_row, title_of
+from streaming import PROVIDERS, Streaming, discover, one_row, title_of
 
 KEY = "not-a-real-key"
 
@@ -20,7 +21,7 @@ class StreamingTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)     # details may still be saving
         self.addCleanup(self.tmp.cleanup)
-        self.asked, self.batches, self.languages, self.added, self.broken = [], [], [], [], None
+        self.asked, self.batches, self.languages, self.changed, self.broken = [], [], [], [], None
         self.picked = {"movies": [], "series": []}
         self.streaming = Streaming(Store(os.path.join(self.tmp.name, "iptv-me.db")), KEY, self.tmdb, self.find)
 
@@ -58,14 +59,17 @@ class StreamingTest(unittest.TestCase):
             movie=lambda base, number: {"id": number, "seconds": 6000, "plot": "Longer plot"},
             series=lambda base, number: {"id": number, "episodes": [
                 {"id": "501", "season": 1, "number": 1, "name": "One", "seconds": 3000}]},
-            add=self.add,
+            pick=self.pick,
         )
         return TestClient(app)
 
-    def add(self, base, kind, number):
+    def pick(self, base, kind, number, on):
         if self.broken:
             raise self.broken
-        self.added.append((base, kind, number))
+        self.changed.append((base, kind, number, on))
+        if not on:
+            self.picked[kind] = []
+            return
         self.picked[kind] = [{"id": number, "title": "Film A", "year": "2026", "is_4k": False, "added": "2026-12-27T00:00:00Z"}]
 
     def rows(self):
@@ -98,9 +102,25 @@ class StreamingTest(unittest.TestCase):
         self.streaming.store.save_settings({"hidden_services": []})
         self.assertEqual([row["name"] for row in shown()], every)
 
-    def test_one_batch_fits_in_what_the_manager_accepts(self):
-        from streaming import KINDS, LISTS, PAGES, SERVICES
-        self.assertLessEqual(len(SERVICES) * len(LISTS) * len(KINDS) * len(PAGES) * 20, 1000)
+    def test_a_long_list_goes_to_the_manager_in_parts_and_stays_in_order(self):
+        self.streaming.refresh("http://manager.test")
+        whole = self.rows()
+        self.batches.clear()
+        with mock.patch("streaming.FIND_TITLES", 2):
+            self.streaming.refresh("http://manager.test", time.time())
+        self.assertGreater(len(self.batches), 1)
+        self.assertLessEqual(max(map(len, self.batches)), 2)
+        self.assertEqual(self.rows(), whole)
+
+    def test_a_new_service_makes_the_rows_again_at_once(self):
+        self.streaming.refresh("http://manager.test")
+        saved = self.streaming.saved()
+        saved["services"].pop("pbs")
+        self.streaming.store.cache_put("streaming", saved)
+        self.streaming.refresh("http://manager.test")
+        self.assertEqual(len(self.batches), 2)
+        self.streaming.refresh("http://manager.test")
+        self.assertEqual(len(self.batches), 2)
 
     def test_asks_once_a_day_and_after_a_refresh(self):
         self.streaming.refresh("http://manager.test")
@@ -123,7 +143,7 @@ class StreamingTest(unittest.TestCase):
 
     def test_a_new_language_makes_the_rows_again_at_once(self):
         store, base = self.streaming.store, "http://manager.test"
-        store.cache_put("streaming", {"at": time.time(), "rows": []})      # saved by a version without languages
+        store.cache_put("streaming", {"at": time.time(), "services": PROVIDERS, "rows": []})      # no language: English
         self.streaming.refresh(base)
         self.assertEqual(self.languages, [])
         self.broken = OSError("down")
@@ -201,9 +221,44 @@ class StreamingTest(unittest.TestCase):
         http.put("/api/movies/11/place", json={"position": 600, "length": 6000})
         self.assertEqual((film()["picked"], film()["position"], film()["id_4k"]), (False, 600, "911"))
         self.assertEqual(http.put("/api/movies/11/picked").status_code, 200)
-        self.assertEqual(self.added, [("http://manager.test", "movies", "11")])
+        self.assertEqual(self.changed, [("http://manager.test", "movies", "11", True)])
         self.assertEqual((film()["picked"], film()["position"]), (True, 600))
         self.assertEqual([(m["id"], m["picked"]) for m in http.get("/api/movies").json()["movies"]], [("11", True)])
+        self.assertEqual(http.delete("/api/movies/11/picked").status_code, 200)      # started, so it stays as an extra
+        self.assertEqual(self.changed[-1], ("http://manager.test", "movies", "11", False))
+        self.assertEqual([(m["id"], m["picked"]) for m in http.get("/api/movies").json()["movies"]], [("11", False)])
+
+    def test_a_watchlist_title_stays_and_never_reaches_iptv_manager(self):
+        self.streaming.refresh("http://manager.test")
+        http = self.client()
+        for kind in ("movies", "series"):
+            def mine():
+                return [(r["id"], r["picked"], r["listed"] > 0) for r in http.get(f"/api/{kind}").json()[kind]]
+
+            self.assertEqual(http.put(f"/api/{kind}/11/watchlist").status_code, 200)
+            self.assertEqual(http.put(f"/api/{kind}/99/watchlist").status_code, 404)
+            self.assertEqual(http.put(f"/api/{kind}/1x/watchlist").status_code, 404)
+            self.assertEqual(mine(), [("11", False, True)])
+            shown = [t for t in http.get("/api/streaming").json()["rows"][0]["titles"] if t["id"] == "11" and t["kind"] == ("movie" if kind == "movies" else "series")]
+            self.assertTrue(shown[0]["listed"])
+        self.streaming.store.cache_put("streaming", {"at": time.time(), "rows": []})
+        self.assertEqual(mine(), [("11", False, True)])
+        other = http.post("/api/people", json={"name": "Other", "kids": False}).json()
+        other = next(p["id"] for p in http.get("/api/people").json()["people"] if p["name"] == "Other")
+        self.assertFalse(any(r["listed"] for r in http.get(f"/api/series?person={other}").json()["series"]))
+        self.assertEqual(http.delete("/api/series/11/watchlist").status_code, 200)
+        self.assertFalse(any(listed for _, _, listed in mine()))
+        self.assertEqual(self.changed, [])
+
+    def test_a_watchlist_title_outlives_the_shared_library(self):
+        self.streaming.refresh("http://manager.test")
+        http = self.client()
+        http.put("/api/movies/11/picked")
+        http.put("/api/movies/11/watchlist")
+        self.assertEqual([m["id"] for m in http.get("/api/movies").json()["movies"]], ["11"])
+        self.streaming.store.cache_put("streaming", {"at": time.time(), "rows": []})
+        http.delete("/api/movies/11/picked")
+        self.assertEqual([(m["title"], m["picked"], m["listed"] > 0) for m in http.get("/api/movies").json()["movies"]], [("Film A", False, True)])
 
     def test_adding_reports_what_went_wrong(self):
         http = self.client()

@@ -26,8 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -69,8 +71,8 @@ fun rememberNow(): Long {
  */
 @Composable
 fun GuideScreen(title: String, all: List<Channel>, guide: Guide, last: String?, onPick: (Channel) -> Unit) {
-    // Channels without listings go last, so they don't break up the ones that have some.
-    val channels = remember(all, guide) { all.sortedBy { it.key !in guide } }
+    // Favorites come first. In each part, channels without listings go last, so they don't break up the ones that have some.
+    val channels = remember(all, guide) { all.sortedBy { it.key !in guide }.favoritesFirst() }
     val now = rememberNow()
     var picked by remember { mutableStateOf(Spot.start(channels.indexOfFirst { it.key == last }.coerceAtLeast(0), now)) }
     var top by remember { mutableIntStateOf(picked.row - ROWS / 2) }
@@ -112,11 +114,15 @@ fun GuideScreen(title: String, all: List<Channel>, guide: Guide, last: String?, 
         for (row in first until minOf(first + ROWS, channels.size)) {
             val c = channels[row]
             key(c.key) {
-                Row(Modifier.padding(bottom = 5.dp).height(rowHeight)) {
+                val lastFavorite = c.favorite && channels.getOrNull(row + 1)?.favorite == false
+                Row(Modifier.drawBehind {
+                    val y = size.height - 2.dp.toPx()
+                    if (lastFavorite) drawLine(quiet, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                }.padding(bottom = 5.dp).height(rowHeight)) {
                     Row(Modifier.width(nameWidth).fillMaxHeight().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ChannelPicture(c, 70.dp, 48.dp)
+                        ChannelPicture(c, 70.dp, 48.dp, c.favorite)
                         Column(Modifier.padding(start = 8.dp)) {
-                            Text(c.number, color = white, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("${c.number}", color = white, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
                             Text(c.name, color = quiet, fontSize = 14.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }

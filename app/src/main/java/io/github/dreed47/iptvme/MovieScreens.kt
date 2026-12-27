@@ -73,7 +73,7 @@ data class Spotted(val row: String, val id: String)
 
 /** Movies or series, as [name] says, in rows of posters. [titles] is null until the list arrives. */
 @Composable
-fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, problem: String, last: Spotted?, onSearch: (() -> Unit)?, onPick: (Spotted) -> Unit) {
+fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, problem: String, last: Spotted?, onSearch: (() -> Unit)?, onList: (T) -> Unit, onPick: (Spotted) -> Unit) {
     val rows = remember(titles) { titleRows(titles ?: emptyList(), "All ${name.lowercase()}") }
     if (rows.isEmpty()) {
         val note = problem.ifEmpty {
@@ -99,7 +99,7 @@ fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, proble
         item(key = "top") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(name, Modifier.weight(1f), white, 32.sp)
-                if (problem.isNotEmpty()) Text(problem, Modifier.padding(end = 20.dp), quiet, 18.sp)
+                Text(problem.ifEmpty { "Hold OK on a title to add it to your watchlist, or to take it off" }, Modifier.padding(end = 20.dp), quiet, 18.sp)
                 if (onSearch != null) Button(onSearch) { Text("Search", fontSize = 22.sp) }
             }
         }
@@ -114,7 +114,7 @@ fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, proble
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     itemsIndexed(row.titles, key = { _, m -> m.id }) { j, m ->
-                        Poster(m, if (here && j == at) Modifier.focusRequester(focus) else Modifier) { onPick(Spotted(row.name, m.id)) }
+                        Poster(m, if (here && j == at) Modifier.focusRequester(focus) else Modifier, checked(m.badge, m), { onList(m) }) { onPick(Spotted(row.name, m.id)) }
                     }
                 }
             }
@@ -137,7 +137,7 @@ fun Poster(m: Title, modifier: Modifier = Modifier, badge: String? = m.badge, on
                 m.poster?.let { url -> AsyncImage(
                     rememberPicture(url), null, Modifier.fillMaxSize(), onSuccess = { loaded = true }, contentScale = ContentScale.Crop,
                 ) }
-                badge?.let { Text(it, Modifier.align(Alignment.TopEnd).background(Color(0xCC000000)).padding(horizontal = 6.dp, vertical = 2.dp), white, 13.sp) }
+                badge?.let { Text(marked(it), Modifier.align(Alignment.TopEnd).background(Color(0xCC000000)).padding(horizontal = 6.dp, vertical = 2.dp), white, 15.sp) }
                 if (m.part > 0) TimeBar(m.part, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), 6)
             }
             Text(m.title, Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -152,11 +152,11 @@ fun TimeBar(part: Float, modifier: Modifier, height: Int) {
     }
 }
 
-/** [titles] are the viewer's own. [others] is what the provider has for [typed], and [status] says how that search is going. */
+/** [titles] are in the library. [others] is what the provider has for [typed], and [status] says how that search is going. */
 @Composable
 fun <T : Title> TitleSearchScreen(
     name: String, titles: List<T>, others: List<T>, status: String, typed: String, last: String?,
-    onType: (String) -> Unit, onAdd: (T) -> Unit, onPick: (T) -> Unit,
+    onType: (String) -> Unit, onList: (T) -> Unit, onPick: (T) -> Unit,
 ) {
     val found = remember(titles, others, typed) { withFound(searchTitles(titles, typed), others) }
     val box = remember { FocusRequester() }
@@ -173,7 +173,7 @@ fun <T : Title> TitleSearchScreen(
             keyboardActions = KeyboardActions { defaultKeyboardAction(ImeAction.Done); runCatching { result.requestFocus() } },
         )
         Text(
-            status.ifEmpty { if (found.isEmpty()) "Nothing matches" else "✓ is in your library. To add another, hold OK on it." },
+            marked(status.ifEmpty { if (found.isEmpty()) "Nothing matches" else "✓ is on your watchlist. To add a title or take it off, hold OK on it." }),
             Modifier.padding(top = 14.dp), quiet, 20.sp,
         )
         LazyVerticalGrid(
@@ -181,7 +181,7 @@ fun <T : Title> TitleSearchScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             itemsIndexed(found, key = { _, m -> m.id }) { i, m ->
-                Poster(m, if (i == listed) Modifier.focusRequester(result) else Modifier, searchBadge(m), { onAdd(m) }) { onPick(m) }
+                Poster(m, if (i == listed) Modifier.focusRequester(result) else Modifier, searchBadge(m), { onList(m) }) { onPick(m) }
             }
         }
     }
@@ -190,12 +190,11 @@ fun <T : Title> TitleSearchScreen(
 
 /** One movie: what it is about, and where to start it. */
 @Composable
-fun MovieScreen(m: Movie, onAdd: (() -> Unit)?, onPlay: (Feature, startSeconds: Int) -> Unit) {
+fun MovieScreen(m: Movie, onList: () -> Unit, onLibrary: (() -> Unit)?, onPlay: (Feature, startSeconds: Int) -> Unit) {
     val focus = remember { FocusRequester() }
     // A button that takes focus while the page is still appearing keeps its unfocused look, so hold focus back.
     var ready by remember(m.id) { mutableStateOf(false) }
     val button = Modifier.focusProperties { canFocus = ready }
-    val offer = remember(m.id) { !m.picked }                // the button stays after adding, so the focus does too
     Box(Modifier.fillMaxSize()) {
         if (m.backdrop != null) {
             AsyncImage(rememberPicture(m.backdrop), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.45f)
@@ -205,24 +204,22 @@ fun MovieScreen(m: Movie, onAdd: (() -> Unit)?, onPlay: (Feature, startSeconds: 
             if (m.poster != null) AsyncImage(
                 rememberPicture(m.poster), null, Modifier.size(200.dp, 300.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop,
             )
-            Column(Modifier.width(560.dp), Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.weight(1f), Arrangement.spacedBy(14.dp)) {
                 Text(m.title, color = white, fontSize = 34.sp, lineHeight = 40.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (m.facts.isNotEmpty()) Text(m.facts, color = quiet, fontSize = 18.sp)
                 if (m.plot.isNotEmpty()) Text(m.plot, color = white, fontSize = 19.sp, lineHeight = 26.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(16.dp)) {
                     if (m.position > 0) {
-                        Button({ onPlay(m.feature, m.position) }, button.focusRequester(focus)) { Text("Resume at ${clockTime(m.position.toLong())}", fontSize = 22.sp) }
-                        Button({ onPlay(m.feature, 0) }, button) { Text("Start over", fontSize = 22.sp) }
+                        Button({ onPlay(m.feature, m.position) }, button.focusRequester(focus)) { Text("Resume at ${clockTime(m.position.toLong())}", fontSize = 20.sp) }
+                        Button({ onPlay(m.feature, 0) }, button) { Text("Start over", fontSize = 20.sp) }
                     } else {
-                        Button({ onPlay(m.feature, 0) }, button.focusRequester(focus)) { Text("Play", Modifier.padding(horizontal = 20.dp), fontSize = 22.sp) }
+                        Button({ onPlay(m.feature, 0) }, button.focusRequester(focus)) { Text("Play", Modifier.padding(horizontal = 20.dp), fontSize = 20.sp) }
                     }
-                }
-                if (m.feature4k != null || (offer && onAdd != null)) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     m.feature4k?.let { f ->
-                        Button({ onPlay(f, m.position) }, button) { Text(if (m.position > 0) "Resume in 4K" else "Play in 4K", fontSize = 22.sp) }
+                        Button({ onPlay(f, m.position) }, button) { Text(if (m.position > 0) "Resume in 4K" else "Play in 4K", fontSize = 20.sp) }
                     }
-                    if (offer && onAdd != null) AddButton(m.picked, button, onAdd)
                 }
+                ListButtons(m, button, onList, onLibrary)
             }
         }
     }
@@ -234,9 +231,12 @@ fun MovieScreen(m: Movie, onAdd: (() -> Unit)?, onPlay: (Feature, startSeconds: 
     }
 }
 
+/** The viewer's own watchlist, then the library that everyone shares. Both buttons stay after a press, so the focus does too. */
 @Composable
-fun AddButton(picked: Boolean, modifier: Modifier, onAdd: () -> Unit) =
-    Button(onAdd, modifier) { Text(if (picked) "✓ In your library" else "Add to my library", fontSize = 22.sp) }
+fun ListButtons(t: Title, modifier: Modifier, onList: () -> Unit, onLibrary: (() -> Unit)?) = Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Button(onList, modifier) { Text(if (t.listed > 0) "Remove from watchlist" else "Add to watchlist", fontSize = 18.sp) }
+    if (onLibrary != null) Button(onLibrary, modifier) { Text(if (t.picked) "Remove from shared library" else "Add to shared library", fontSize = 18.sp) }
+}
 
 /** OK pauses and opens the menu. Left goes back 10 seconds and right goes forward 30. */
 @Composable

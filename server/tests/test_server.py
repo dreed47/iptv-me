@@ -130,13 +130,12 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(s["kids_youtube"])
         self.assertNotIn("9", self.numbers())
 
-    def test_channels_hide_order_and_preset(self):
+    def test_channels_hide_and_preset(self):
         self.assertEqual(self.numbers(), ["9", "18.1", "72"])
-        self.http.put("/api/channels/order", json={"numbers": ["72"]})
         self.http.put("/api/channels/9", json={"shown": False})
         self.http.put("/api/channels/72", json={"preset": "FAST"})
-        self.assertEqual(self.numbers(), ["72", "18.1"])
-        self.assertEqual(self.http.get("/api/config").json()["channels"][0]["preset"], "FAST")
+        self.assertEqual(self.numbers(), ["18.1", "72"])
+        self.assertEqual(self.http.get("/api/config").json()["channels"][1]["preset"], "FAST")
         self.http.put("/api/channels/72", json={"preset": None})
         self.assertIsNone(self.http.get("/api/config").json()["channels"][0]["preset"])
         self.assertEqual(self.http.put("/api/channels/72", json={"preset": "X"}).status_code, 422)
@@ -199,15 +198,11 @@ class ServerTest(unittest.TestCase):
             "key": "ant:8.1", "number": "8.1", "name": "FOX", "url": "http://10.0.0.9:5004/auto/v8.1", "preset": None,
             "network": "Fox", "favorite": False, "image": None})
         self.assertEqual([c["number"] for c in config["antenna"]], ["8.1", "9", "19.1"])   # the locked one is gone
-        self.http.put("/api/channels/order", json={"numbers": ["72"]})
-        self.http.put("/api/channels/order", json={"numbers": ["ant:19.1"], "antenna": True})
         self.http.put("/api/channels/ant:9", json={"shown": False})
         self.http.put("/api/channels/ant:8.1", json={"preset": "SMOOTH"})
         config = self.client().get("/api/config").json()
-        self.assertEqual([(c["number"], c["preset"]) for c in config["antenna"]], [("19.1", None), ("8.1", "SMOOTH")])
-        self.assertEqual([c["number"] for c in config["channels"]], ["72", "9", "18.1"])   # IPTV 9 still shows
-        self.http.put("/api/channels/order", json={"numbers": []})
-        self.assertEqual(self.http.get("/api/config").json()["antenna"][0]["number"], "19.1")
+        self.assertEqual([(c["number"], c["preset"]) for c in config["antenna"]], [("8.1", "SMOOTH"), ("19.1", None)])
+        self.assertEqual([c["number"] for c in config["channels"]], ["9", "18.1", "72"])   # IPTV 9 still shows
 
     def test_channel_pictures(self):
         self.rows = main.parse_lineup([
@@ -277,7 +272,7 @@ class ServerTest(unittest.TestCase):
             con.execute("INSERT INTO channels VALUES ('9', 0, 'FAST', NULL)")
             con.commit(); con.close()
             choices = Store(os.path.join(old, "iptv-me.db")).channel_choices()
-            self.assertEqual(choices["9"], {"shown": False, "preset": "FAST", "position": None, "network": None})
+            self.assertEqual(choices["9"], {"shown": False, "preset": "FAST", "network": None})
 
     def test_bad_addresses_are_never_fetched(self):
         for bad in ("", "   ", "http://", "ftp://10.0.0.5", "file:///etc/passwd", "http://user:pass@10.0.0.5", "http://10.0.0.5:5102/x",

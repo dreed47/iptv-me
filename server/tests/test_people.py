@@ -31,7 +31,7 @@ class PeopleTest(unittest.TestCase):
             fetch=lambda base: self.lineup, search=self.search, schedule=self.offline, pictures=self.offline,
             manager_guide=self.offline, antenna_guide=self.offline,
             antenna=lambda base: [{"number": "13.1", "name": "KIDS", "url": "http://10.0.0.9:5004/auto/v13.1"}],
-            movies=lambda base: {"movies": MOVIES}, series_list=lambda base: {"series": SERIES}, add=lambda *args: None,
+            movies=lambda base: {"movies": MOVIES}, series_list=lambda base: {"series": SERIES}, pick=lambda *args: None,
             movie=lambda base, number: {"id": number, "seconds": 6000},
             series=lambda base, number: {"id": number, "episodes": [{"id": "501", "season": 1, "number": 1, "name": "One", "seconds": 3000}]},
         ))
@@ -103,7 +103,7 @@ class PeopleTest(unittest.TestCase):
                 (first,) = store.people()
                 self.assertFalse(first["kids"])
                 self.assertEqual(store.favorites(first["id"]), {"5"})
-                self.assertEqual(store.channel_choices()["5"], {"shown": True, "preset": "FAST", "position": 2, "network": None})
+                self.assertEqual(store.channel_choices()["5"], {"shown": True, "preset": "FAST", "network": None})
                 self.assertEqual(store.movie_places(first["id"])["71"]["position"], 500)
                 self.assertTrue(store.episode_places(first["id"], "81")["501"]["watched"])
 
@@ -118,7 +118,9 @@ class PeopleTest(unittest.TestCase):
         for person, position, watched in ((self.me, 0, False), (other, 600, True)):
             self.assertEqual(self.get("/api/movies/71", person)["position"], position)
             self.assertEqual(self.get("/api/series/81", person)["episodes"][0]["watched"], watched)
+        self.store.save_listed(other, "movies", "71", True)
         self.assertEqual(self.http.delete(f"/api/people/{other}").status_code, 200)
+        self.assertEqual(self.store.watchlist(other, "movies"), {})
         self.assertEqual(self.http.get("/api/config", params={"person": other}).status_code, 404)
         self.assertNotEqual(self.add("New"), other)         # a TV that still has the old number must not get somebody else
 
@@ -161,7 +163,7 @@ class PeopleTest(unittest.TestCase):
         place = {"position": 600, "length": 6000}
         for path, body, code in (("movies/71/picked", {}, 403), ("series/81/picked", {}, 403), ("movies/71/place", place, 404),
                                  ("series/81/episodes/501/place", place, 404), ("series/81/episodes/501/watched", {"watched": True}, 404),
-                                 ("channels/5", {"favorite": True}, 403)):
+                                 ("movies/71/watchlist", {}, 404), ("series/81/watchlist", {}, 404), ("channels/5", {"favorite": True}, 403)):
             self.assertEqual(self.put(f"/api/{path}", kids, **body), code, path)
         self.assertEqual(self.store.kids_choices("movie"), {})      # asking for a title must not allow it
 

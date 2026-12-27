@@ -87,7 +87,7 @@ a { color: var(--go); }
       <button aria-pressed="false" data-kind="antenna">Antenna</button>
     </div>
     <input type="search" id="find" placeholder="Find by name or number" aria-label="Find a channel">
-    <p class="tip">Untick a channel to hide it on the TV. Select ⋯ to change its picture mode or pin it to the top.</p>
+    <p class="tip">Untick a channel to hide it on the TV. Select ⋯ to change its picture mode or make it a favorite.</p>
     <div id="channels"></div>
     <button id="all" class="wide" hidden></button>
   </section>
@@ -290,20 +290,19 @@ Object.keys(SOURCES).forEach(kind => {
   $(kind).onsubmit = e => { e.preventDefault(); trySource(kind, "PUT", "", async r => { drawSource(kind, r); note("Saved"); await SOURCES[kind].reload(); }); };
 });
 // One line for a channel, with its other settings behind the ⋯ button.
-function channelRow(c, all, antenna) {
+function channelRow(c, antenna) {
   const key = c.key ?? c.number, reload = SOURCES[antenna ? "antenna" : "manager"].reload;
   const put = (change, who = "") => save(async () => { await call("api/channels/" + encodeURIComponent(key) + who, "PUT", change); await reload(); }, drawChannels);
   const shown = make("input", { type: "checkbox", checked: c.shown, ariaLabel: "Show " + c.name });
   shown.onchange = () => put({ shown: shown.checked });
-  const pinned = c.position !== null;
-  const facts = [c.number, pinned && "Pinned", c.favorites.length && "On Home", MODES.find(([k]) => k === c.preset)?.[1], antenna && (c.choice ?? c.guess) !== "none" && (c.choice ?? c.guess)].filter(Boolean);
+  const facts = [c.number, c.favorites.length && "On Home", MODES.find(([k]) => k === c.preset)?.[1], antenna && (c.choice ?? c.guess) !== "none" && (c.choice ?? c.guess)].filter(Boolean);
   const more = make("button", { textContent: "⋯", ariaLabel: "Options for " + c.name, ariaExpanded: String(opened.has(key)) });
   more.onclick = () => { opened.has(key) ? opened.delete(key) : opened.add(key); drawChannels(); };
   const row = make("div", { className: "row" + (c.shown ? "" : " off") },
     make("label", {}, shown, make("span", { className: "name" }, c.name, make("small", { textContent: facts.join(" · ") }))), more);
-  return opened.has(key) ? [row, options(c, key, all, antenna, put, reload)] : [row];
+  return opened.has(key) ? [row, options(c, key, antenna, put, reload)] : [row];
 }
-function options(c, key, all, antenna, put, reload) {
+function options(c, key, antenna, put, reload) {
   const mode = modes(c.preset, "Normal");
   mode.onchange = () => put({ preset: mode.value || null });
   const box = make("div", { className: "more" }, make("label", {}, "Picture mode", mode));
@@ -315,19 +314,11 @@ function options(c, key, all, antenna, put, reload) {
     s.onchange = () => put({ network: s.value || null });
     box.append(make("label", {}, "Network, used to find games", s));
   }
-  const pinned = c.position !== null;
-  const pin = make("button", { textContent: pinned ? "Unpin" : "Pin to top", ariaLabel: (pinned ? "Unpin " : "Pin to top ") + c.name });
-  pin.onclick = () => save(async () => {
-    const pins = all.filter(x => x.position !== null && x !== c).map(x => x.key ?? x.number);
-    await call("api/channels/order", "PUT", { numbers: pinned ? pins : [key, ...pins], antenna });
-    await reload();
-  }, drawChannels);
   people.filter(p => !p.kids).forEach(p => {
     const text = `On ${p.name}’s Home screen`, star = make("input", { type: "checkbox", checked: c.favorites.includes(p.id), ariaLabel: `${c.name}: ${text}` });
     star.onchange = () => put({ favorite: star.checked }, "?person=" + p.id);
     box.append(make("label", {}, text, star));
   });
-  box.append(make("label", {}, "Place in the list", pin));
   return box;
 }
 function drawChannels() {
@@ -342,7 +333,7 @@ function drawChannels() {
   const want = $("find").value.trim().toLowerCase();
   const rows = all.filter(c => !want || c.name.toLowerCase().includes(want) || c.number.startsWith(want));
   const cut = !want && !showAll && rows.length > FIRST + 5;
-  $("channels").replaceChildren(...(cut ? rows.slice(0, FIRST) : rows).flatMap(c => channelRow(c, all, antenna)));
+  $("channels").replaceChildren(...(cut ? rows.slice(0, FIRST) : rows).flatMap(c => channelRow(c, antenna)));
   $("all").hidden = !cut; $("all").textContent = `Show all ${rows.length} channels`;
   if (!rows.length) $("channels").textContent = all.length ? "No channels found." : "No channels yet. Set the address in Sources.";
 }

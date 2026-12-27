@@ -2,7 +2,7 @@
 
 Settings for the IPTV Me TV app, and the web page that edits them. It reads the
 channel lists from IPTV Manager and an optional HDHomeRun. The only thing it
-changes there is the library, when you add a title from the TV. Video goes
+changes there is the library, when you add or remove a title from the TV. Video goes
 straight from those to the TV, so playback continues if this container is down.
 
 - Web page: `http://HOST:5110/`
@@ -10,14 +10,17 @@ straight from those to the TV, so playback continues if this container is down.
 - TV app reports viewing: `POST /api/sessions`
 - TV app lists games: `GET /api/games/SPORT` (`nfl`, `ncaaf`,
   `nba`, `nhl` or `mlb`; schedule from ESPN, matched by team
-  names to channels in IPTV Manager, and by network to antenna channels)
+  names to channels in IPTV Manager, and by network to antenna channels.
+  `idle` is your teams with no game today)
 - TV app lists shows: `GET /api/guide` (the next 24 hours, from IPTV Manager's
   `/epg.xml` and HDHomeRun's online guide)
 - TV app lists streaming rows: `GET /api/streaming` (popular and new on Netflix,
-  Prime Video, Apple TV, Disney+, Hulu and HBO Max, as far as your provider has
+  Prime Video, Apple TV, Disney+, Hulu, HBO Max, Paramount+, Peacock, PBS and Hallmark+, as far as your provider has
   the titles)
-- TV app adds a title to the library: `PUT /api/movies/ID/picked` or
-  `PUT /api/series/ID/picked`, passed on to IPTV Manager
+- TV app adds a title to the library, or removes it: `PUT` or `DELETE` on
+  `/api/movies/ID/picked` or `/api/series/ID/picked`, passed on to IPTV Manager
+- TV app changes a person's watchlist: `PUT` or `DELETE` on
+  `/api/movies/ID/watchlist` or `/api/series/ID/watchlist`, stored here
 
 ## Run
 

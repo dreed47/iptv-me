@@ -55,6 +55,12 @@ class ConfigTest {
         assertEquals(Instant.parse("2026-12-27T18:00:00Z"), g.games[0].start)
         assertEquals("Fox", g.games[0].networks)
         assertEquals(GameOption("FOX", "/auto/v9", true), g.games[0].options[1])
+        assertEquals(emptyList<String>(), g.idle)               // an older settings server has no such list
+    }
+
+    @Test fun favoriteTeamsWithNoGameToday() {
+        val g = parseGames("""{"problem":null,"games":[],"idle":["Buffalo Bills","Pittsburgh Steelers"]}""")
+        assertEquals(listOf("Buffalo Bills", "Pittsburgh Steelers"), g.idle)
     }
 
     @Test fun antennaAndIptvStaySeparate() {

@@ -92,7 +92,8 @@ data class Game(
     val playable get() = options.isNotEmpty() || antenna.isNotEmpty()
 }
 
-data class Games(val games: List<Game>, val problem: String?)
+/** [idle] is the names of the favorite teams with no game today. */
+data class Games(val games: List<Game>, val problem: String?, val idle: List<String> = emptyList())
 
 private fun preset(name: String?) = Preset.entries.find { it.name == name }
 
@@ -154,6 +155,7 @@ fun parseGames(json: String): Games {
             )
         },
         if (o.isNull("problem")) null else o.getString("problem"),
+        o.optJSONArray("idle")?.let { names -> (0 until names.length()).map { names.getString(it) } } ?: emptyList(),
     )
 }
 

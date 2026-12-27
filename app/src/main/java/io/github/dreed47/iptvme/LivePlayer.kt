@@ -10,9 +10,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -40,6 +43,7 @@ class LivePlayer(
     private val channel: Channel,
     private val preset: Preset,
     private val settings: Settings,
+    private var captionsOn: Boolean,
     private val report: (id: String, Status) -> Unit,
 ) {
     var status by mutableStateOf(Status(message = "Starting ${channel.name}"))
@@ -81,6 +85,7 @@ class LivePlayer(
                 val video = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
                 noDecoder = if (video.isEmpty() || video.any { it.isSupported }) "" else video[0].getTrackFormat(0).sampleMimeType ?: "unknown"
                 if (noDecoder.isNotEmpty()) logLine("no decoder for $noDecoder")
+                chooseCaptions(tracks)
                 refresh()
             }
             override fun onPlayerError(error: PlaybackException) = failed(error)
@@ -107,12 +112,30 @@ class LivePlayer(
             .setConnectTimeoutMs(8_000)
             .setReadTimeoutMs(30_000)                    // the server waits up to 20 s for a first picture
         val extractors = DefaultExtractorsFactory()
-            .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
+            // Captions travel inside the picture, and many channels don't announce them. So always look for the main ones.
+            .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_OVERRIDE_CAPTION_DESCRIPTORS)
+            .setTsSubtitleFormats(listOf(Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_CEA608).setAccessibilityChannel(1).build()))
         player.setMediaSource(
             ProgressiveMediaSource.Factory(http, extractors)
                 .createMediaSource(MediaItem.fromUri(url))
         )
         player.prepare()
+    }
+
+    fun showCaptions(on: Boolean) {
+        captionsOn = on
+        chooseCaptions(player.currentTracks)
+    }
+
+    private fun chooseCaptions(tracks: Tracks) {
+        val group = tracks.groups.find { it.type == C.TRACK_TYPE_TEXT && it.isTrackSupported(0) }
+        val next = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !captionsOn)
+        if (group != null) next.addOverride(TrackSelectionOverride(group.mediaTrackGroup, 0))
+        val built = next.build()
+        if (built == player.trackSelectionParameters) return
+        player.trackSelectionParameters = built
+        logLine("captions ${if (captionsOn) "on" else "off"}")
     }
 
     /** A live stream arrives at normal speed, so the cushion only grows while the picture plays slower than that. */
@@ -159,7 +182,7 @@ class LivePlayer(
         val code = answer?.responseCode
         lastError = if (channel.antenna) antennaError(answer) else when (code) {
             429, 503 ->
-                if ("in use" in String(answer.responseBody)) "Plex or Jellyfin is using the one live stream. This starts when it is free"
+                if ("in use" in String(answer.responseBody)) "Something else is using the one live stream. This starts when it is free"
                 else "This channel is not on right now"
             null -> "Lost connection"
             else -> "IPTV Manager answered $code"

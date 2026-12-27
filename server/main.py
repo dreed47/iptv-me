@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from finding import Finder, fetch_found
 from games import Games, fetch_schedule, fetch_search, station_network
 from guide import Guide
-from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, add_title, fetch_movie, fetch_movies
+from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, pick_title, fetch_movie, fetch_movies
 from series import Series, fetch_series, fetch_series_list
 from store import ANTENNA, FEED, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, check_address
 from streaming import KidsStreaming, Streaming, fetch_tmdb, find_titles, with_library
@@ -195,11 +195,6 @@ class ChannelChange(BaseModel):
     favorite: bool | None = None
 
 
-class Order(BaseModel):
-    numbers: list[str] = Field(max_length=5000)
-    antenna: bool = False
-
-
 class Reset(BaseModel):
     confirm: bool
 
@@ -274,7 +269,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
                pictures=fetch_pictures, manager_guide=fetch_manager_guide, antenna_guide=fetch_antenna_guide,
                movies=fetch_movies, movie=fetch_movie, movie_pause=DETAILS_PAUSE_SECONDS,
                series_list=fetch_series_list, series=fetch_series, watch=0,
-               tmdb_key="", tmdb=fetch_tmdb, find=find_titles, add=add_title,
+               tmdb_key="", tmdb=fetch_tmdb, find=find_titles, pick=pick_title,
                found=fetch_found):
     app = FastAPI(title="IPTV Me", docs_url=None, redoc_url=None)
     app.add_middleware(GZipMiddleware, minimum_size=10_000)     # a day of listings is large, and mostly repeats
@@ -627,29 +622,53 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         """Where a movie was left. Past the end credits it counts as watched, so it leaves Continue watching."""
         known_shape(number, 12, "movie")
         keep_for_kids(person, "movie", number)
-        library.started(number)
+        library.remember(number)
         store.save_movie_place(person["id"], number, body.position, body.length)
         return {"ok": True}
 
-    def add_to_library(kind, number, what):
+    def save_pick(kind, number, what, on):
         known_shape(number, 12, what)
         try:
-            add(sources["manager"].address(), kind.kind, number)
+            pick(sources["manager"].address(), kind.kind, number, on)
         except urllib.error.HTTPError as exc:
-            raise HTTPException(404 if exc.code == 404 else 502, f"IPTV Manager could not add the {what}")
+            raise HTTPException(404 if exc.code == 404 else 502, f"IPTV Manager could not change the {what}")
         except Exception as exc:
-            logger.warning("Adding to %s failed: %s", kind.kind, type(exc).__name__)
+            logger.warning("Changing the picked %s failed: %s", kind.kind, type(exc).__name__)
             raise HTTPException(502, "IPTV Manager did not answer")
         kind.look_again()
         return {"ok": True}
 
     @app.put("/api/movies/{number}/picked")
     def add_movie(number: str, person: GrownUp):
-        return add_to_library(library, number, "movie")
+        return save_pick(library, number, "movie", True)
 
     @app.put("/api/series/{number}/picked")
     def add_series(number: str, person: GrownUp):
-        return add_to_library(shows, number, "series")
+        return save_pick(shows, number, "series", True)
+
+    @app.delete("/api/movies/{number}/picked")
+    def remove_movie(number: str, person: GrownUp):
+        return save_pick(library, number, "movie", False)
+
+    @app.delete("/api/series/{number}/picked")
+    def remove_series(number: str, person: GrownUp):
+        return save_pick(shows, number, "series", False)
+
+    @app.put("/api/{kind}/{number}/watchlist")
+    def list_title(kind: Literal["movies", "series"], number: str, person: Viewer):
+        """Put a title on this person's own watchlist. IPTV Manager isn't told."""
+        what = "movie" if kind == "movies" else "series"
+        known_shape(number, 12, what)
+        keep_for_kids(person, what, number)
+        if not (library if kind == "movies" else shows).remember(number):
+            raise HTTPException(404, f"No such {what}")
+        store.save_listed(person["id"], kind, number, True)
+        return {"ok": True}
+
+    @app.delete("/api/{kind}/{number}/watchlist")
+    def unlist_title(kind: Literal["movies", "series"], number: str, person: Viewer):
+        store.save_listed(person["id"], kind, number, False)
+        return {"ok": True}
 
     @app.get("/api/streaming")
     def streaming_rows(person: Viewer):
@@ -677,7 +696,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         known_shape(number, 12, "series")
         known_shape(episode, 15, "episode")
         keep_for_kids(person, "series", number)
-        shows.started(number)
+        shows.remember(number)
         store.save_episode_place(person["id"], number, episode, body.position, body.length, STARTED_SECONDS, FINISHED_PART)
         return {"ok": True}
 
@@ -686,7 +705,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         known_shape(number, 12, "series")
         known_shape(episode, 15, "episode")
         keep_for_kids(person, "series", number)
-        shows.started(number)
+        shows.remember(number)
         store.mark_episode(person["id"], number, episode, body.watched)
         return {"ok": True}
 
@@ -721,11 +740,6 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     def antenna_channels():
         rows, fresh = stations()
         return {"channels": with_fans(rows), "ok": fresh}
-
-    @app.put("/api/channels/order")
-    def order(body: Order):
-        store.save_order(body.numbers, body.antenna)
-        return {"ok": True}
 
     @app.put("/api/channels/{number}")
     def channel(number: str, body: ChannelChange, person: Viewer):

@@ -46,7 +46,7 @@ What depends on what:
 - IPTV Manager must run with `STREAM_ENGINE=engine`, and be new enough to answer
   `/api/tv/channels`.
 - Channels are added in IPTV Manager, never here. That lineup is shared with Plex, Jellyfin and
-  Emby. IPTV Me can hide, reorder and mark favorites without touching the others.
+  Emby. IPTV Me can hide channels and mark favorites without touching the others.
 - The provider allows a fixed number of streams at once, often one, for the whole house.
   Antenna channels don't count.
 

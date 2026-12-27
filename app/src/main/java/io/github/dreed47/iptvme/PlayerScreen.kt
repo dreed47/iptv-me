@@ -66,7 +66,7 @@ data class Playing(val options: List<Option>, val index: Int = 0, val title: Str
 @Composable
 fun PlayerScreen(
     playing: Playing, config: Config, preset: Preset, server: Server, shows: List<Show>,
-    onPreset: (Preset) -> Unit, onFavorite: (() -> Unit)?, onOther: () -> Unit, onClose: () -> Unit, onStep: (Int) -> Unit,
+    onPreset: (Preset) -> Unit, captions: Boolean, onCaptions: (Boolean) -> Unit, onFavorite: (() -> Unit)?, onOther: () -> Unit, onClose: () -> Unit, onStep: (Int) -> Unit,
 ) {
     val context = LocalContext.current
     val channel = playing.option.channel
@@ -74,7 +74,7 @@ fun PlayerScreen(
     var menu by remember(channel) { mutableStateOf(false) }
     val live = remember(channel, preset, restarts) {
         val url = channel.url(config.managerUrl, config.settings.seconds.getValue(preset))
-        LivePlayer(context, url, channel, preset, config.settings) { id, s -> server.saveSession(id, channel, preset, s) }
+        LivePlayer(context, url, channel, preset, config.settings, captions) { id, s -> server.saveSession(id, channel, preset, s) }
     }
     DisposableEffect(live) { onDispose { live.release() } }
 
@@ -136,6 +136,11 @@ fun PlayerScreen(
                         ) { Text(if (p == preset) "✓ ${p.label}" else p.label, fontSize = 20.sp) }
                     }
                     Button(onClick = { restarts++; menu = false }) { Text("Restart stream", fontSize = 20.sp) }
+                    Button({
+                        live.showCaptions(!captions)
+                        onCaptions(!captions)
+                        menu = false
+                    }) { Text(if (captions) "Captions off" else "Captions on", fontSize = 20.sp) }
                     if (!playing.isGame && onFavorite != null) {
                         // The menu stays open, so the new words on the button show that it worked.
                         val on = config.all.any { it.key == channel.key && it.favorite }

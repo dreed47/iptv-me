@@ -49,7 +49,7 @@ private fun seasonName(season: Int) = if (season == 0) "Specials" else "Season $
 
 /** One series: the button for the next episode, then the seasons and their episodes. [last] is the episode just looked at. */
 @Composable
-fun SeriesScreen(show: Series, last: Episode?, onAdd: (() -> Unit)?, onPlay: (Episode, startSeconds: Int) -> Unit, onOpen: (Episode) -> Unit) {
+fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: (() -> Unit)?, onPlay: (Episode, startSeconds: Int) -> Unit, onOpen: (Episode) -> Unit) {
     val seasons = show.seasons
     var season by remember(show.id) { mutableIntStateOf(last?.season ?: show.next?.season ?: seasons.firstOrNull() ?: 1) }
     val episodes = remember(show, season) { show.episodes.filter { it.season == season } }
@@ -58,7 +58,6 @@ fun SeriesScreen(show: Series, last: Episode?, onAdd: (() -> Unit)?, onPlay: (Ep
     val back = remember { episodes.indexOfFirst { it.id == last?.id } }
     var ready by remember { mutableStateOf(false) }         // see MovieScreen
     val button = Modifier.focusProperties { canFocus = ready }
-    val offer = remember(show.id) { !show.picked }
 
     Box(Modifier.fillMaxSize()) {
         Backdrop(show.backdrop)
@@ -86,8 +85,8 @@ fun SeriesScreen(show: Series, last: Episode?, onAdd: (() -> Unit)?, onPlay: (Ep
                             } else if (first != null) {
                                 Button({ onPlay(first, 0) }, button.focusRequester(top)) { Text("Watch again from ${first.code}", fontSize = 22.sp) }
                             }
-                            if (offer && onAdd != null) AddButton(show.picked, button, onAdd)
                         }
+                        ListButtons(show, button, onList, onLibrary)
                         if (next != null && next.name.isNotEmpty()) Text(next.name, color = quiet, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (first == null) Text("The provider sent no episodes for this series. Try again later.", color = quiet, fontSize = 20.sp)
                     }
@@ -107,12 +106,12 @@ fun SeriesScreen(show: Series, last: Episode?, onAdd: (() -> Unit)?, onPlay: (Ep
                 Button(
                     { onOpen(e) }, button.fillMaxWidth().then(if (e.id == last?.id) Modifier.focusRequester(row) else Modifier),
                     shape = ButtonDefaults.shape(RoundedCornerShape(10.dp)), scale = ButtonDefaults.scale(focusedScale = 1.02f),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                    contentPadding = PaddingValues(8.dp),
                 ) {
-                    Text(e.line, Modifier.weight(1f), fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (e.position > 0 && e.seconds > 0) TimeBar(e.position / e.seconds.toFloat(), Modifier.padding(horizontal = 14.dp).width(110.dp), 6)
+                    EpisodePicture(e)
+                    Text(e.line, Modifier.padding(start = 16.dp).weight(1f), fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (e.watched) Text("✓ Watched", Modifier.padding(horizontal = 14.dp), fontSize = 16.sp)
-                    if (e.seconds >= 60) Text(spokenLength(e.seconds), fontSize = 16.sp)
+                    if (e.seconds >= 60) Text(spokenLength(e.seconds), Modifier.padding(end = 12.dp), fontSize = 16.sp)
                 }
             }
         }
@@ -122,6 +121,15 @@ fun SeriesScreen(show: Series, last: Episode?, onAdd: (() -> Unit)?, onPlay: (Ep
         ready = true
         withFrameNanos { }
         runCatching { (if (back >= 0) row else top).requestFocus() }
+    }
+}
+
+/** A scene from the episode, with a bar when it was left part way. */
+@Composable
+private fun EpisodePicture(e: Episode) {
+    Box(Modifier.size(142.dp, 80.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF46525E))) {
+        e.picture?.let { AsyncImage(rememberPicture(it), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        if (e.position > 0 && e.seconds > 0) TimeBar(e.position / e.seconds.toFloat(), Modifier.align(Alignment.BottomCenter).fillMaxWidth(), 6)
     }
 }
 

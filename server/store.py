@@ -32,6 +32,10 @@ SERVICES = (
     ("disney", "Disney+", "337"),
     ("hulu", "Hulu", "15"),
     ("max", "HBO Max", "1899"),
+    ("paramount", "Paramount+", "2303|2616"),
+    ("peacock", "Peacock", "386|387"),
+    ("pbs", "PBS", "209|2796"),
+    ("hallmark", "Hallmark+", "2058|290|1746"),
 )
 
 LANGUAGES = {                   # the ones IPTV Manager can search the provider for
@@ -140,7 +144,6 @@ class Store:
                     number TEXT PRIMARY KEY,
                     shown INTEGER NOT NULL DEFAULT 1,
                     preset TEXT,
-                    position INTEGER,
                     network TEXT
                 );
                 CREATE TABLE IF NOT EXISTS people (
@@ -149,6 +152,13 @@ class Store:
                     kids INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE TABLE IF NOT EXISTS favorites (person INTEGER NOT NULL, number TEXT NOT NULL, PRIMARY KEY (person, number));
+                CREATE TABLE IF NOT EXISTS watchlist (
+                    person INTEGER NOT NULL,
+                    kind TEXT NOT NULL,
+                    id TEXT NOT NULL,
+                    added REAL NOT NULL,
+                    PRIMARY KEY (person, kind, id)
+                );
                 CREATE TABLE IF NOT EXISTS kids_choices (
                     kind TEXT NOT NULL,
                     id TEXT NOT NULL,
@@ -190,6 +200,8 @@ class Store:
         if "favorite" in saved:                                           # made before 0.12
             con.execute("INSERT OR IGNORE INTO favorites SELECT ?, number FROM channels WHERE favorite", (first,))
             con.execute("ALTER TABLE channels DROP COLUMN favorite")
+        if "position" in saved:                                           # pinned channels, made before 0.13
+            con.execute("ALTER TABLE channels DROP COLUMN position")
         for table, more in (("movie_places", ""), ("episode_places", "series TEXT NOT NULL,")):
             old = columns(table)
             if "person" in old:
@@ -288,7 +300,7 @@ class Store:
             if not con.execute("SELECT 1 FROM people WHERE NOT kids AND id != ?", (person,)).fetchone():
                 raise ValueError("Someone who isn\u2019t a kid has to stay")
             con.execute("DELETE FROM people WHERE id = ?", (person,))
-            for table in ("favorites", "movie_places", "episode_places"):
+            for table in ("favorites", "watchlist", "movie_places", "episode_places"):
                 con.execute(f"DELETE FROM {table} WHERE person = ?", (person,))
 
     def _pin(self):
@@ -352,7 +364,7 @@ class Store:
     def channel_choices(self):
         with self._db() as con:
             return {
-                r["number"]: {"shown": bool(r["shown"]), "preset": r["preset"], "position": r["position"], "network": r["network"]}
+                r["number"]: {"shown": bool(r["shown"]), "preset": r["preset"], "network": r["network"]}
                 for r in con.execute("SELECT * FROM channels")
             }
 
@@ -370,26 +382,17 @@ class Store:
             if "network" in changes:
                 con.execute("UPDATE channels SET network = ? WHERE number = ?", (changes["network"], number))
 
-    def save_order(self, numbers, antenna=False):
-        """Listed channels come first, in this order. The rest follow by number."""
-        with self._db() as con:
-            con.execute("UPDATE channels SET position = NULL WHERE (number LIKE ?) = ?", (ANTENNA + "%", int(antenna)))
-            for position, number in enumerate(dict.fromkeys(numbers)):
-                con.execute("INSERT OR IGNORE INTO channels (number) VALUES (?)", (number,))
-                con.execute("UPDATE channels SET position = ? WHERE number = ?", (position, number))
-
     def merge(self, lineup):
-        """Lineup rows with the saved choices applied, in display order."""
+        """Lineup rows with the saved choices applied, by number."""
         choices = self.channel_choices()
-        blank = {"shown": True, "preset": None, "position": None, "network": None}
+        blank = {"shown": True, "preset": None, "network": None}
         rows = [{**c, **choices.get(c.get("key", c["number"]), blank)} for c in lineup]
 
         def order(row):
             try:
-                number = float(row["number"])
+                return float(row["number"])
             except ValueError:
-                number = float("inf")
-            return (row["position"] is None, row["position"] or 0, number)
+                return float("inf")
 
         rows.sort(key=order)
         return rows
@@ -443,6 +446,25 @@ class Store:
                     ON CONFLICT(id) DO UPDATE SET at = excluded.at, ok = excluded.ok, value = COALESCE(excluded.value, value)""",
                 (number, time.time(), int(details is not None), None if details is None else json.dumps(details)),
             )
+
+    def watchlist(self, person, kind):
+        """When this person put each title on their watchlist, by id. kind is "movies" or "series"."""
+        with self._db() as con:
+            rows = con.execute("SELECT id, added FROM watchlist WHERE person = ? AND kind = ?", (person, kind))
+            return {r["id"]: r["added"] for r in rows}
+
+    def save_listed(self, person, kind, number, listed):
+        with self._db() as con:
+            if listed:
+                con.execute("INSERT OR IGNORE INTO watchlist VALUES (?, ?, ?, ?)", (person, kind, number, time.time()))
+            else:
+                con.execute("DELETE FROM watchlist WHERE person = ? AND kind = ? AND id = ?", (person, kind, number))
+
+    def in_use(self, kind):
+        """The titles somebody has on a watchlist or has started, by id."""
+        places = {"movies": "SELECT id FROM movie_places", "series": "SELECT series FROM episode_places"}[kind]
+        with self._db() as con:
+            return {r[0] for r in con.execute(f"SELECT id FROM watchlist WHERE kind = ? UNION {places}", (kind,))}
 
     def movie_places(self, person):
         with self._db() as con:

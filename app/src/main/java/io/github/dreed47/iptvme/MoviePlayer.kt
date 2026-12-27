@@ -256,7 +256,7 @@ class MoviePlayer(
             message = when {
                 problem.isNotEmpty() -> problem
                 !started -> "Starting ${feature.title}"
-                player.playbackState == Player.STATE_BUFFERING && target == null ->
+                player.playbackState == Player.STATE_BUFFERING && target == null && !jumped ->
                     if (stops >= SLOW_STOPS) "This copy arrives slower than it plays. Getting more of it." else "Getting more of the ${feature.noun}"
                 noSound.isNotEmpty() -> "This device can't play this ${feature.noun}'s sound ($noSound)"
                 now() < noSkipUntil -> "This copy can't skip"

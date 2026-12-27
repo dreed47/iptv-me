@@ -21,7 +21,7 @@ data class Series(
     override val added: String = "", val plot: String = "", override val genres: List<String> = emptyList(), val rating: String = "",
     override val poster: String? = null, val backdrop: String? = null, val seasonCount: Int = 0, val episodeCount: Int = 0,
     val next: Episode? = null, override val watched: Long = 0, val episodes: List<Episode> = emptyList(),
-    override val picked: Boolean = true,
+    override val picked: Boolean = true, override val listed: Long = 0,
 ) : Title {
     override val part get() = next?.takeIf { it.seconds > 0 }?.let { it.position / it.seconds.toFloat() } ?: 0f
     override val badge get() = if (watched > 0) next?.code else if (is4k) "4K" else null
@@ -48,10 +48,16 @@ data class Series(
 }
 
 data class SeriesLibrary(val series: List<Series>, val ok: Boolean = true, val loading: Boolean = false) {
-    /** The ones to list. The others are here only to carry on with. */
+    /** The shared library. The others are here because someone started them or put them on a watchlist. */
     val mine = series.filter { it.picked }
 
     fun withPicked(id: String, picked: Boolean) = copy(series = series.map { if (it.id == id) it.copy(picked = picked) else it })
+
+    /** A title from a streaming row or a search joins the list, so the watchlist shows it at once. */
+    fun withListed(show: Series, listed: Long): SeriesLibrary {
+        val known = if (series.any { it.id == show.id }) series else series + show.copy(episodes = emptyList())
+        return copy(series = known.map { if (it.id == show.id) it.copy(listed = listed) else it })
+    }
 
     /** With one row brought up to date, so the list is right before it is read again. */
     fun with(show: Series) = copy(series = series.map { if (it.id == show.id) show.copy(episodes = emptyList()) else it })
@@ -85,7 +91,7 @@ fun series(o: JSONObject) = Series(
     o.texts("genres"), o.words("rating"), o.words("poster").ifEmpty { null }, o.words("backdrop").ifEmpty { null },
     o.optInt("seasons"), o.optInt("episode_count"), o.optJSONObject("next")?.let(::episode), o.optLong("watched"),
     (o.optJSONArray("episodes") ?: JSONArray()).objects().map(::episode).distinctBy { it.id },
-    o.optBoolean("picked", true),
+    o.optBoolean("picked", true), o.optLong("listed"),
 )
 
 private fun episode(o: JSONObject) = Episode(

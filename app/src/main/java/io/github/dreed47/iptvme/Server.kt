@@ -53,8 +53,13 @@ class Server(val address: String, private val person: String? = null) {
     fun movie(id: String): Movie = afterSaving { movie(JSONObject(request("GET", "/api/movies/$id", null, 30_000))) }
 
     /** Blocking, so the viewer can be told when it fails. */
-    fun addToLibrary(title: Title) {
-        request("PUT", "/api/${if (title is Series) "series" else "movies"}/${title.id}/picked", null, 60_000)
+    fun savePicked(title: Title, on: Boolean) = saveTitle(title, "picked", on)
+
+    /** Blocking, for the same reason. The watchlist belongs to the person who is watching. */
+    fun saveListed(title: Title, on: Boolean) = saveTitle(title, "watchlist", on)
+
+    private fun saveTitle(title: Title, what: String, on: Boolean) {
+        request(if (on) "PUT" else "DELETE", "/api/${if (title is Series) "series" else "movies"}/${title.id}/$what", null, 60_000)
     }
 
     fun saveEpisodePlace(series: String, episode: String, position: Int, length: Int) = later {

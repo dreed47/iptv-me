@@ -43,6 +43,8 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okio.Path.Companion.toOkioPath
 import org.json.JSONException
@@ -81,7 +83,7 @@ class MainActivity : ComponentActivity() {
         onScreen = true
     }
 
-    /** Leaving the app closes the stream, which frees the provider connection for Plex and Jellyfin. */
+    /** Leaving the app closes the stream, which frees the provider connection for other players. */
     override fun onStop() {
         left = SystemClock.elapsedRealtime()
         onScreen = false
@@ -193,6 +195,8 @@ private fun Household(request: String?, visit: Int, visible: Boolean, untouched:
     }
 }
 
+private const val LEAVE = "Press Back again to close IPTV Me"
+
 /** The app for one [person]. [alone] means that there is nobody to switch to. */
 @Composable
 private fun App(
@@ -211,13 +215,14 @@ private fun App(
     var playing by remember { mutableStateOf<Playing?>(null) }
     var last by remember { mutableStateOf(prefs.getString("last.${person.id}", null)) }
     var small by remember { mutableStateOf(prefs.getString("blocks", null) != "large") }
+    var captions by remember { mutableStateOf(prefs.getBoolean("captions", false)) }      // on live channels
     var sport by remember { mutableStateOf(NFL) }
     var lastGame by remember { mutableStateOf<String?>(null) }
     var gamePreset by remember {
         mutableStateOf(Preset.entries.find { it.name == prefs.getString("preset.games", null) } ?: Preset.SMOOTH)
     }
 
-    var homeSpotted by remember { mutableStateOf<Spotted?>(null) }
+    var homeVisit by remember { mutableIntStateOf(0) }       // counts up to open the home screen again, at the top
     var library by remember(server) { mutableStateOf<Library?>(null) }
     var libraryProblem by remember(server) { mutableStateOf("") }
     var film by remember { mutableStateOf<Film?>(null) }
@@ -228,6 +233,7 @@ private fun App(
     var streaming by remember(server) { mutableStateOf(Streaming()) }
     var note by remember { mutableStateOf("") }              // a short message over whatever is on
     val scope = rememberCoroutineScope()
+    val saves = remember { Mutex() }                         // so two quick presses reach the server in order
 
     var seriesLibrary by remember(server) { mutableStateOf<SeriesLibrary?>(null) }
     var seriesProblem by remember(server) { mutableStateOf("") }
@@ -377,6 +383,7 @@ private fun App(
         try {
             val details = withContext(Dispatchers.IO) { server.movie(opened) }
             found = found.withDetails(details)
+            library = library?.withDetails(details)
         } catch (e: IOException) {
             Log.w(LivePlayer.TAG, "movie details: ${e.message}")
         } catch (e: JSONException) {
@@ -433,7 +440,16 @@ private fun App(
     fun favorite(c: Channel) {
         val on = config?.all?.find { it.key == c.key }?.favorite != true
         config = config?.withFavorite(c.key, on)
+        if (!busy) note = if (on) "Added ${c.name} to your favorites, at the top" else "Took ${c.name} off your favorites"
         server.saveFavorite(c.key, on)
+    }
+    /** On the home screen, a channel that is no longer a favorite leaves, even when it was the last one watched. */
+    fun dropOrKeep(c: Channel) {
+        favorite(c)
+        if (c.favorite && c.key == last) {
+            last = null
+            save("last.${person.id}", "")
+        }
     }
     fun setPicked(t: Title, on: Boolean) {
         streaming = streaming.withPicked(t, on)
@@ -443,23 +459,43 @@ private fun App(
             show = show?.let { if (it.id == t.id) it.copy(picked = on) else it }
         } else library = library?.withPicked(t.id, on)
     }
-    fun add(t: Title) {
-        if (t.picked) {
-            note = "${t.title} is already in your library"
-            return
-        }
-        setPicked(t, true)
-        note = "Adding ${t.title} to your library"
+    suspend fun saved(save: () -> Unit) = try {
+        withContext(Dispatchers.IO) { save() }
+        true
+    } catch (e: IOException) {
+        false
+    }
+    /** Adds a title to the library that everyone shares, or removes it. */
+    fun share(t: Title) {
+        val on = !t.picked
+        setPicked(t, on)
+        note = if (on) "Adding ${t.title} to the shared library" else "Removing ${t.title} from the shared library"
         scope.launch {
-            val added = try {
-                withContext(Dispatchers.IO) { server.addToLibrary(t) }
-                true
-            } catch (e: IOException) {
-                Log.w(LivePlayer.TAG, "add to library: ${e.message}")
-                false
+            val saved = saves.withLock { saved { server.savePicked(t, on) } }
+            setPicked(t, on == saved)                // again: a list read meanwhile can still have the old answer
+            note = if (!saved) "Can't change the shared library right now. Try again later."
+                else if (on) "Added ${t.title} to the shared library" else "Removed ${t.title} from the shared library"
+        }
+    }
+    fun setListed(t: Title, listed: Long) {
+        streaming = streaming.withListed(t, listed)
+        found = found.withListed(t, listed)
+        if (t is Series) {
+            seriesLibrary = seriesLibrary?.withListed(t, listed)
+            show = show?.let { if (it.id == t.id) it.copy(listed = listed) else it }
+        } else if (t is Movie) library = library?.withListed(t, listed)
+    }
+    /** Puts a title on this viewer's watchlist, or takes it off. */
+    fun list(t: Title) {
+        val listed = if (t.listed > 0) 0 else System.currentTimeMillis() / 1000
+        setListed(t, listed)
+        note = if (listed > 0) "Added ${t.title} to your watchlist" else "Took ${t.title} off your watchlist"
+        scope.launch {
+            val saved = saves.withLock { saved { server.saveListed(t, listed > 0) } }
+            if (!saved) {
+                setListed(t, t.listed)
+                note = "Can't change your watchlist right now. Try again later."
             }
-            setPicked(t, added)                      // again: a list read meanwhile can still have the old answer
-            note = if (added) "Added ${t.title} to your library" else "Can't add ${t.title} right now. Try again later."
         }
     }
     LaunchedEffect(note) {
@@ -482,6 +518,8 @@ private fun App(
             else -> Screen.HOME
         }
     }
+    // One press too many must not close the app. The second press, while the note shows, goes to the TV.
+    BackHandler(!busy && screen == Screen.HOME && note != LEAVE) { note = LEAVE }
 
     Box(Modifier.fillMaxSize().background(Color(0xFF0B1620))) {
         val now = playing
@@ -535,6 +573,11 @@ private fun App(
                             server.savePreset(channel.key, p)
                         }
                     },
+                    captions,
+                    onCaptions = {
+                        captions = it
+                        prefs.edit().putBoolean("captions", it).apply()
+                    },
                     onFavorite = if (kids) null else { { favorite(channel) } },
                     onOther = { playing = now.copy(index = (now.index + 1) % now.options.size) },
                     onClose = { playing = null },
@@ -565,10 +608,10 @@ private fun App(
                 )
                 // A new key puts the focus on the first button when the list goes from empty to full.
                 if (c == null) key(items.isEmpty()) { MenuScreen(if (alone) "IPTV Me" else person.name, items, problem.ifEmpty { "Connecting" }) }
-                else HomeScreen(
+                else key(homeVisit) { HomeScreen(
                     if (alone) "IPTV Me" else person.name, items, problem, c, guide ?: emptyMap(), last, continueWatching(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()),
-                    streaming, homeSpotted, onSpot = { homeSpotted = it }, onChannel = { watch(it) },
-                    onFavorite = if (kids) null else { { favorite(it) } }, onAdd = if (kids) null else { { add(it) } },
+                    watchlist(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()), streaming, onTop = { homeVisit++ }, onChannel = { watch(it) },
+                    onFavorite = if (kids) null else { { dropOrKeep(it) } }, onList = { list(it) },
                 ) {
                     if (it is Series) openShow(it.id, Screen.HOME)
                     else {
@@ -576,7 +619,7 @@ private fun App(
                         movieFrom = Screen.HOME
                         screen = Screen.MOVIE
                     }
-                }
+                } }
             }
             Screen.ANTENNA, Screen.IPTV -> {
                 val (title, list) = if (screen == Screen.ANTENNA) "Antenna" to c?.antenna else "IPTV" to c?.channels
@@ -611,7 +654,7 @@ private fun App(
                 playing = Playing.game(g)
             }
             Screen.MOVIES -> key(library == null) {
-                TitlesScreen("Movies", library?.mine, library?.ok != false, libraryProblem, spotted, onSearch = if (kids) null else { { typed = ""; movieId = null; screen = Screen.MOVIE_SEARCH } }) {
+                TitlesScreen("Movies", library?.mine, library?.ok != false, libraryProblem, spotted, onSearch = if (kids) null else { { typed = ""; movieId = null; screen = Screen.MOVIE_SEARCH } }, onList = { list(it) }) {
                     spotted = it
                     movieId = it.id
                     movieFrom = Screen.MOVIES
@@ -620,7 +663,7 @@ private fun App(
             }
             Screen.MOVIE_SEARCH -> TitleSearchScreen(
                 "Movies", library?.mine ?: emptyList(), found.rows.flatMap { it.titles }.filterIsInstance<Movie>(), searching, typed, movieId,
-                onType = { typed = it }, onAdd = { add(it) },
+                onType = { typed = it }, onList = { list(it) },
             ) {
                 movieId = it.id
                 movieFrom = Screen.MOVIE_SEARCH
@@ -630,12 +673,12 @@ private fun App(
                 val fromRow = streaming.movie(movieId) ?: found.movie(movieId)
                 val movie = library?.movies?.find { it.id == movieId }?.let { it.copy(id4k = it.id4k ?: fromRow?.id4k) } ?: fromRow
                 if (movie == null) MenuScreen("Movies", emptyList(), "This movie is no longer in your list")
-                else MovieScreen(movie, onAdd = if (kids) null else { { add(movie) } }) { feature, seconds -> start(Film(feature, seconds)) }
+                else MovieScreen(movie, onList = { list(movie) }, onLibrary = if (kids) null else { { share(movie) } }) { feature, seconds -> start(Film(feature, seconds)) }
             }
             Screen.SERIES -> key(seriesLibrary == null) {
                 TitlesScreen(
                     "Series", seriesLibrary?.mine, seriesLibrary?.ok != false, seriesProblem, seriesSpotted,
-                    onSearch = if (kids) null else { { seriesTyped = ""; showId = null; screen = Screen.SERIES_SEARCH } },
+                    onSearch = if (kids) null else { { seriesTyped = ""; showId = null; screen = Screen.SERIES_SEARCH } }, onList = { list(it) },
                 ) {
                     seriesSpotted = it
                     openShow(it.id, Screen.SERIES)
@@ -643,7 +686,7 @@ private fun App(
             }
             Screen.SERIES_SEARCH -> TitleSearchScreen(
                 "Series", seriesLibrary?.mine ?: emptyList(), found.rows.flatMap { it.titles }.filterIsInstance<Series>(), searching, seriesTyped, showId,
-                onType = { seriesTyped = it }, onAdd = { add(it) },
+                onType = { seriesTyped = it }, onList = { list(it) },
             ) {
                 openShow(it.id, Screen.SERIES_SEARCH)
             }
@@ -658,7 +701,7 @@ private fun App(
                         showReads++
                     }
                 } else {
-                    SeriesScreen(s, episode, onAdd = if (kids) null else { { add(s) } }, onPlay = { e, seconds -> start(s, e, seconds) }) {
+                    SeriesScreen(s, episode, onList = { list(s) }, onLibrary = if (kids) null else { { share(s) } }, onPlay = { e, seconds -> start(s, e, seconds) }) {
                         episodeId = it.id
                         screen = Screen.EPISODE
                     }

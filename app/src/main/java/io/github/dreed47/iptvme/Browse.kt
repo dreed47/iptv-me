@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -40,12 +41,17 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,6 +71,18 @@ import org.json.JSONException
 
 val white = Color(0xFFF2F2F2)
 val quiet = Color(0xFFB4C0CA)
+val gold = Color(0xFFFFC83D)
+
+/** The mark on a favorite. Its own dark backing keeps it bright on a tile with the focus, which is light. */
+@Composable
+fun Star(modifier: Modifier = Modifier) {
+    Text("★", modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xE6101418)).padding(horizontal = 4.dp), gold, 17.sp, lineHeight = 20.sp)
+}
+
+/** [text] with each star and check mark in gold, for text on a dark background. */
+fun marked(text: String) = buildAnnotatedString {
+    text.forEach { if (it == '★' || it == '✓') withStyle(SpanStyle(gold, fontWeight = FontWeight.Bold)) { append(it) } else append(it) }
+}
 
 /** One screen of big buttons in a column. [note] tells the viewer about a problem. */
 @Composable
@@ -87,35 +105,68 @@ fun ChannelGrid(
     title: String, all: List<Channel>, guide: Guide, last: String?, small: Boolean, onSmall: (Boolean) -> Unit,
     onFavorite: ((Channel) -> Unit)?, onPick: (Channel) -> Unit,
 ) {
-    // The order stays while the list is open, so a new favorite doesn't jump away from under the focus.
-    val order = remember(all.map { it.key }) { all.favoritesFirst().map { it.key } }
-    val byKey = all.associateBy { it.key }
-    val channels = order.mapNotNull { byKey[it] }
+    val channels = all.favoritesFirst()
+    val favorites = all.count { it.favorite }
     val columns = if (small) 4 else 2
-    val start = channels.indexOfFirst { it.key == last }.coerceAtLeast(0)
-    val state = rememberLazyGridState(initialFirstVisibleItemIndex = (start / columns - 1).coerceAtLeast(0) * columns)
+    // The channel that gets the focus: first the one watched last, later the neighbor of one that moved away.
+    var aim by remember { mutableStateOf((channels.find { it.key == last } ?: channels[0]).key) }
+    val state = rememberLazyGridState(gridStart(channels.indexOfFirst { it.key == aim }.coerceAtLeast(0), favorites, channels.size, columns))
+    val focusManager = LocalFocusManager.current
+    val leaving = remember { Leaving(focusManager) }
     val now = rememberNow()
     val focus = remember { FocusRequester() }
     Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 28.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = white, fontSize = 32.sp)
-            Text(if (onFavorite == null) "" else "Hold OK on a channel to add or remove a favorite \u2605", Modifier.padding(horizontal = 24.dp).weight(1f), quiet, 18.sp, maxLines = 1)
+            Text(marked(if (onFavorite == null) "" else "Hold OK on a channel to add or remove a favorite ★"), Modifier.padding(horizontal = 24.dp).weight(1f), quiet, 18.sp, maxLines = 1)
             Button({ onSmall(!small) }) { Text(if (small) "Large blocks" else "Small blocks", fontSize = 18.sp) }
         }
         LazyVerticalGrid(
-            GridCells.Fixed(columns), Modifier.fillMaxSize().padding(top = 10.dp), state,
+            GridCells.Fixed(columns), Modifier.fillMaxSize().padding(top = 10.dp).onPreviewKeyEvent(leaving::swallow), state,
             PaddingValues(top = 10.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(if (small) 10.dp else 14.dp),
             horizontalArrangement = Arrangement.spacedBy(if (small) 10.dp else 18.dp),
         ) {
-            itemsIndexed(channels, key = { _, c -> c.key }) { i, c ->
-                val modifier = if (i == start) Modifier.focusRequester(focus) else Modifier
-                if (small) SmallChannelTile(c, guide, now, modifier, onHold = onFavorite?.let { { it(c) } }) { onPick(c) }
-                else ChannelTile(c, guide, now, modifier, onHold = onFavorite?.let { { it(c) } }) { onPick(c) }
+            fun part(list: List<Channel>) = itemsIndexed(list, key = { _, c -> c.key }) { i, c ->
+                val modifier = if (c.key == aim) Modifier.focusRequester(focus) else Modifier
+                // The channel moves to the other part right away. The list and the focus stay where they are.
+                val hold: (() -> Unit)? = onFavorite?.let {
+                    {
+                        (list.getOrNull(i + 1) ?: list.getOrNull(i - 1) ?: channels.find { o -> o.key != c.key })?.let { o -> aim = o.key }
+                        leaving.hold()
+                        state.requestScrollToItem(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
+                        it(c)
+                    }
+                }
+                if (small) SmallChannelTile(c, guide, now, modifier, hold) { onPick(c) }
+                else ChannelTile(c, guide, now, modifier, hold) { onPick(c) }
             }
+            if (split(favorites, channels.size)) {
+                item(key = "favorites", span = { GridItemSpan(maxLineSpan) }) { Text("Favorites", color = quiet, fontSize = 20.sp) }
+                part(channels.take(favorites))
+                item(key = "others", span = { GridItemSpan(maxLineSpan) }) {
+                    Column(Modifier.padding(top = 6.dp)) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(quiet))
+                        Text("All channels", Modifier.padding(top = 10.dp), quiet, 20.sp)
+                    }
+                }
+                part(channels.drop(favorites))
+            } else part(channels)
         }
     }
-    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }
+    LaunchedEffect(aim) { withFrameNanos { }; withFrameNanos { }; runCatching { focus.requestFocus() } }
+}
+
+/** Headings help only when there are both favorites and other channels. */
+private fun split(favorites: Int, all: Int) = favorites in 1 until all
+
+/** The first item to show, so channel [start] is on the second line. Each heading is an item too. */
+fun gridStart(start: Int, favorites: Int, all: Int, columns: Int): Int {
+    val split = split(favorites, all)
+    val other = split && start >= favorites
+    val column = (if (other) start - favorites else start) % columns
+    val item = start - column + (if (split) 1 else 0) + (if (other) 1 else 0)
+    return (item - 1).coerceAtLeast(0)
 }
 
 /** One channel: its picture, and what is on now and next. A star marks a favorite. */
@@ -128,10 +179,10 @@ fun ChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold:
         contentPadding = PaddingValues(8.dp),
     ) {
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            ChannelPicture(c, 96.dp, 64.dp)
+            ChannelPicture(c, 96.dp, 64.dp, c.favorite && onHold != null)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 val (show, next) = (guide[c.key] ?: emptyList()).nowAndNext(now)
-                Text("${if (c.favorite && onHold != null) "\u2605  " else ""}${c.label}", fontSize = 16.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(c.label, fontSize = 16.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (show != null) {
                     Text(show.title, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Until ${clock(show.end)}", fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1)
@@ -156,11 +207,11 @@ fun SmallChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, on
         contentPadding = PaddingValues(6.dp),
     ) {
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            ChannelPicture(c, 54.dp, 40.dp)
+            ChannelPicture(c, 54.dp, 40.dp, c.favorite && onHold != null)
             Column(Modifier.padding(start = 8.dp).weight(1f)) {
                 val (show, _) = (guide[c.key] ?: emptyList()).nowAndNext(now)
                 Text(
-                    "${if (c.favorite && onHold != null) "\u2605 " else ""}${c.label}", fontSize = 14.sp, lineHeight = 17.sp,
+                    c.label, fontSize = 14.sp, lineHeight = 17.sp,
                     maxLines = if (show == null) 2 else 1, overflow = TextOverflow.Ellipsis,
                 )
                 if (show != null) Text(show.title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -171,13 +222,14 @@ fun SmallChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, on
 
 /** The channel's logo or poster, whole, on a tile of one size. Shows the network or a letter until it loads. */
 @Composable
-fun ChannelPicture(c: Channel, width: Dp, height: Dp) {
+fun ChannelPicture(c: Channel, width: Dp, height: Dp, star: Boolean = false) {
     var loaded by remember(c.image) { mutableStateOf(false) }
     Box(Modifier.size(width, height).clip(RoundedCornerShape(8.dp)).background(Color(0xFF46525E)), Alignment.Center) {
         if (!loaded) Text(c.badge, color = white, fontSize = 22.sp, maxLines = 1)
         if (c.image != null) {
             AsyncImage(rememberPicture(c.image), null, Modifier.fillMaxSize().padding(3.dp), onSuccess = { loaded = true })
         }
+        if (star) Star(Modifier.align(Alignment.TopStart))
     }
 }
 
@@ -210,7 +262,10 @@ fun GamesScreen(server: Server, sport: Sport, last: String?, onPick: (Game) -> U
         }
     }
     val list = games?.games ?: emptyList()
-    val start = list.indexOfFirst { it.id == last }.coerceAtLeast(0)
+    val idle = games?.idle ?: emptyList()
+    val mine = list.count { it.mine }           // these come first, then the favorite teams with no game today
+    val rows = list.take(mine) + idle + list.drop(mine)
+    val start = rows.indexOfFirst { it is Game && it.id == last }.coerceAtLeast(0)
     val focus = remember { FocusRequester() }
     Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 28.dp)) {
         Text("${sport.name} games", color = white, fontSize = 32.sp)
@@ -219,17 +274,19 @@ fun GamesScreen(server: Server, sport: Sport, last: String?, onPick: (Game) -> U
             games == null -> Text("Finding games", Modifier.padding(top = 12.dp), quiet, 22.sp)
             list.isEmpty() -> Text("No games in the next few days", Modifier.padding(top = 12.dp), quiet, 22.sp)
         }
-        if (list.isNotEmpty()) {
+        if (rows.isNotEmpty()) {
             LazyColumn(
                 Modifier.fillMaxSize(), rememberLazyListState((start - 2).coerceAtLeast(0)),
                 PaddingValues(vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                itemsIndexed(list, key = { _, g -> g.id }) { i, g ->
-                    Button(
-                        onClick = { if (g.playable) onPick(g) },
-                        Modifier.fillMaxWidth().then(if (i == start) Modifier.focusRequester(focus) else Modifier),
-                    ) {
-                        Text(if (g.mine) "★" else "", Modifier.width(36.dp), fontSize = 22.sp)
+                itemsIndexed(rows, key = { _, r -> if (r is Game) r.id else "idle $r" }) { i, g ->
+                    val modifier = Modifier.fillMaxWidth().then(if (i == start) Modifier.focusRequester(focus) else Modifier)
+                    if (g !is Game) Button({}, modifier) {
+                        Box(Modifier.width(36.dp)) { Star() }
+                        Text("$g", Modifier.weight(1f), fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("No game today", Modifier.width(400.dp), fontSize = 20.sp)
+                    } else Button({ if (g.playable) onPick(g) }, modifier) {
+                        Box(Modifier.width(36.dp)) { if (g.mine) Star() }
                         Text(g.title, Modifier.weight(1f), fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (g.live) "Live now" else gameTime(g.start, Instant.now()), Modifier.width(230.dp), fontSize = 20.sp)
                         Text(if (!g.playable) "No channel yet" else g.networks, Modifier.width(170.dp), fontSize = 20.sp, maxLines = 1)

@@ -21,7 +21,8 @@ PICTURES = "https://image.tmdb.org/t/p"
 CREDIT = "This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming data from JustWatch."
 KINDS = {"movie": ("movie", "primary_release_date"), "series": ("tv", "first_air_date")}
 LISTS = ("Popular", "New")
-PAGES = (1, 2)                  # 20 titles each. IPTV Manager takes at most 1000 titles in one go
+PAGES = (1, 2)                  # 20 titles each
+FIND_TITLES = 1000              # as many as IPTV Manager takes in one go
 ROW_TITLES = 20
 NEW_DAYS = 400
 NEW_VOTES = 15                  # leaves out titles nobody has heard of
@@ -32,6 +33,7 @@ FOR_KIDS = {                    # up to PG and TV-PG. A title without a rating i
     "series": {"with_genres": KIDS},
 }
 KIDS_TV_RATINGS = {"TV-Y", "TV-Y7", "TV-Y7-FV", "TV-G", "TV-PG"}
+PROVIDERS = {service: providers for service, _, providers in SERVICES}      # saved with the rows, so a new service shows at once
 RETRY_SECONDS = 3600
 FIND_TIMEOUT_SECONDS = 180      # right after a restart, IPTV Manager first reads the whole catalog
 
@@ -112,14 +114,14 @@ def newest_first(lists):
 
 
 def with_library(titles, library, shows, base, person):
-    """Titles with what the library knows about each one: its details, its place, and whether it is picked."""
+    """Titles with what the library knows about each one: its details, its place, and whether it is picked or on the watchlist."""
     mine, known = {}, {}
     for kind, of in (("movie", library), ("series", shows)):
         mine[kind] = {row["id"] for row in of.picked(base)[0] if row.get("picked", True)}
         known[kind] = {row["id"]: row for row in of.list(base, person)[of.kind]}
     blank = {
-        "movie": {"seconds": 0, "position": 0, "watched": 0},
-        "series": {"seasons": 0, "episode_count": 0, "next": None, "watched": 0},
+        "movie": {"seconds": 0, "position": 0, "watched": 0, "listed": 0},
+        "series": {"seasons": 0, "episode_count": 0, "next": None, "watched": 0, "listed": 0},
     }
     return [
         {**blank[title["kind"]], **title,
@@ -140,7 +142,7 @@ class Streaming:
         self.retry, self.tried = 0, ""
 
     def saved(self):
-        return {"at": 0, "language": "en", "rows": [], **(self.store.cache_get(self.cache) or {})}
+        return {"at": 0, "language": "en", "services": {}, "rows": [], **(self.store.cache_get(self.cache) or {})}
 
     def title(self, kind, number):
         """One title from the rows, or None."""
@@ -155,7 +157,7 @@ class Streaming:
             language, saved = self.store.settings()["language"], self.saved()
             if not (self.key and base) or (now < self.retry and language == self.tried):
                 return
-            if saved["at"] >= due and saved["language"] == language:
+            if saved["at"] >= due and saved["language"] == language and saved["services"] == PROVIDERS:
                 return
             self.retry, self.tried = now + RETRY_SECONDS, language
             try:
@@ -166,7 +168,7 @@ class Streaming:
             except Exception as exc:
                 logger.warning("Streaming rows failed: %s", type(exc).__name__)
                 return
-            self.store.cache_put(self.cache, {"at": now, "language": language, "rows": rows})
+            self.store.cache_put(self.cache, {"at": now, "language": language, "services": PROVIDERS, "rows": rows})
             self.retry = 0
             logger.info("Rows for %s: %s", self.cache, ", ".join(f"{row['name']} {len(row['titles'])}" for row in rows))
 
@@ -202,7 +204,10 @@ class Streaming:
              "service": service, "countries": title["countries"]}
             for (service, _, _), titles in lists.items() for title in titles
         ]
-        found = iter(self.find(base, wanted, language))
+        found = iter([
+            copy for start in range(0, len(wanted), FIND_TITLES)
+            for copy in self.find(base, wanted[start:start + FIND_TITLES], language)
+        ])
         for key, titles in lists.items():
             matched = [(title, next(found)) for title in titles]
             lists[key] = [

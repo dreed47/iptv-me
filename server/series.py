@@ -68,7 +68,7 @@ class Series(Library):
         return max(refreshed, last_nightly(now)) if ok else refreshed
 
     @staticmethod
-    def _row(show, saved, places):
+    def _row(show, saved, places, listed):
         title, year = tidy_title(show["title"], show.get("year"))
         episodes = saved.get("episodes") or []
         coming = up_next(episodes, places)
@@ -80,6 +80,7 @@ class Series(Library):
             "episode_count": len(episodes),
             "next": with_place(coming, places.get(coming["id"])) if coming else None,
             "watched": updated if coming else 0,       # when, for Continue watching
+            "listed": listed,                          # when, for the watchlist
         }
 
     def list(self, base, person):
@@ -87,7 +88,11 @@ class Series(Library):
         places = {}
         for number, place in self.store.episode_places(person).items():
             places.setdefault(place["series"], {})[number] = place
-        rows = [self._row(show, details.get(show["id"]) or {}, places.get(show["id"], {})) for show in picked]
+        listed = self.store.watchlist(person, self.kind)
+        rows = [
+            self._row(show, details.get(show["id"]) or {}, places.get(show["id"], {}), listed.get(show["id"], 0))
+            for show in picked
+        ]
         rows.sort(key=lambda row: row["title"].lower())
         return {"series": rows, "ok": self.ok, "loading": loading}
 
@@ -98,4 +103,5 @@ class Series(Library):
             return None
         places = self.store.episode_places(person, number)
         episodes = [with_place(ep, places.get(ep["id"])) for ep in saved.get("episodes") or []]
-        return {**self._row(show, saved, places), "episodes": episodes}
+        listed = self.store.watchlist(person, self.kind).get(number, 0)
+        return {**self._row(show, saved, places, listed), "episodes": episodes}

@@ -74,6 +74,20 @@ class GamesTest(unittest.TestCase):
         self.assertEqual([g["id"] for g in found], ["1", "2", "4"])
         self.assertEqual([g["mine"] for g in found], [True, False, False])
 
+    def test_chosen_teams_with_no_game_today(self):
+        # It is December 26 for the test: Bengals play now, Steelers tomorrow, and the Bills not at all.
+        self.assertEqual(self.look(["PIT", "CIN", "BUF"])["idle"], ["Buffalo Bills", "Pittsburgh Steelers"])
+        self.assertEqual(self.look()["idle"], [])
+
+    def test_a_game_that_is_over_was_still_today(self):
+        self.events = [event("5", ("BUF", "Bills"), ("MIA", "Dolphins"), "2026-12-26T18:00Z", "post", "CBS")]
+        self.assertEqual(self.look(["BUF", "MIA", "PIT"])["idle"], ["Pittsburgh Steelers"])
+
+    def test_no_game_today_needs_a_fresh_schedule(self):
+        self.look(["BUF"])
+        self.events = None
+        self.assertEqual(self.look(["BUF"])["idle"], [])
+
     def test_best_channel_first_and_other_days_left_out(self):
         options = self.look(["PIT"])["games"][0]["options"]
         self.assertEqual([o["path"] for o in options], [

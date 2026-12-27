@@ -21,8 +21,11 @@ interface Title {
     /** A few letters in the corner of the poster. */
     val badge: String?
 
-    /** False for a title that was started from a streaming row but is not in the library. */
+    /** False for a title that is not in the shared library, but was started or put on a watchlist. */
     val picked: Boolean
+
+    /** When this viewer put it on their watchlist, in seconds, or 0 when it isn't there. */
+    val listed: Long
 }
 
 /** One movie. [id4k] is the same movie in 4K, when the provider has both. [position] is where it was left, in seconds, or 0 when there is nothing to resume. */
@@ -31,6 +34,7 @@ data class Movie(
     override val added: String = "", val plot: String = "", override val genres: List<String> = emptyList(), val seconds: Int = 0,
     val rating: String = "", override val poster: String? = null, val backdrop: String? = null, val position: Int = 0,
     override val watched: Long = 0, override val picked: Boolean = true, val id4k: String? = null,
+    override val listed: Long = 0,
 ) : Title {
     override val part get() = if (seconds > 0) position / seconds.toFloat() else 0f
     override val badge get() = if (is4k) "4K" else null
@@ -54,15 +58,26 @@ data class Feature(val id: String, val title: String, val seconds: Int, val path
 
 fun spokenRating(rating: String) = rating.toDoubleOrNull()?.takeIf { it > 0 }?.let { "Rated %.1f".format(it) }
 
+/** This one with everything the server knows about it. Details can lack a picture and a 4K copy that a search did find. */
+fun Movie.withDetails(m: Movie) = if (id == m.id) m.copy(id4k = m.id4k ?: id4k, poster = m.poster ?: poster) else this
+
 /** [loading] means the settings server is still collecting plots and pictures. [ok] is false when its list is an old copy. */
 data class Library(val movies: List<Movie>, val ok: Boolean = true, val loading: Boolean = false) {
-    /** The ones to list. The others are here only to carry on with. */
+    /** The shared library. The others are here because someone started them or put them on a watchlist. */
     val mine = movies.filter { it.picked }
 
     fun withPlace(id: String, position: Int, length: Int, now: Long) =
         copy(movies = movies.map { if (it.id == id) it.at(position, length, now) else it })
 
     fun withPicked(id: String, picked: Boolean) = copy(movies = movies.map { if (it.id == id) it.copy(picked = picked) else it })
+
+    fun withDetails(movie: Movie) = copy(movies = movies.map { it.withDetails(movie) })
+
+    /** A title from a streaming row or a search joins the list, so the watchlist shows it at once. */
+    fun withListed(movie: Movie, listed: Long): Library {
+        val known = if (movies.any { it.id == movie.id }) movies else movies + movie
+        return copy(movies = known.map { if (it.id == movie.id) it.copy(listed = listed) else it })
+    }
 }
 
 data class TitleRow<T : Title>(val name: String, val titles: List<T>)
@@ -88,7 +103,7 @@ fun movie(o: JSONObject) = Movie(
     o.getString("id"), o.getString("title"), o.words("year").ifEmpty { null }, o.optBoolean("is_4k"), o.words("added"),
     o.words("plot"), o.texts("genres"), o.optInt("seconds"), o.words("rating"),
     o.words("poster").ifEmpty { null }, o.words("backdrop").ifEmpty { null }, o.optInt("position"), o.optLong("watched"),
-    o.optBoolean("picked", true), o.words("id_4k").takeIf { it.isNotEmpty() && it != o.getString("id") },
+    o.optBoolean("picked", true), o.words("id_4k").takeIf { it.isNotEmpty() && it != o.getString("id") }, o.optLong("listed"),
 )
 
 /** Small genres get no row of their own. Everything is still in the last row, called [all]. */
