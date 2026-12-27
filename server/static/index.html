@@ -13,6 +13,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.5 syste
 main { max-width: 780px; margin: 0 auto; padding: 24px 16px 80px; }
 h1 { font-size: 28px; margin: 0 0 16px; }
 h2 { font-size: 21px; margin: 0 0 4px; }
+h3 { font-size: 18px; margin: 18px 0 2px; }
 p { margin: 0 0 14px; color: var(--soft); }
 section, details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 18px; }
 summary { font-size: 21px; font-weight: 700; cursor: pointer; }
@@ -31,9 +32,9 @@ button { cursor: pointer; }
 .row.off .name { color: var(--soft); }
 .row small { color: var(--soft); }
 .warn { color: var(--bad); }
-#source { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-#source input { flex: 1 1 260px; min-width: 0; }
-#sourceStatus { min-height: 1.5em; margin-bottom: 6px; }
+.source { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.source input { flex: 1 1 260px; min-width: 0; }
+#managerStatus, #antennaStatus { min-height: 1.5em; margin-bottom: 6px; }
 a { color: var(--go); }
 #note { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 8px; }
 @media (max-width: 560px) { .row { flex-wrap: wrap; } .row .name { flex-basis: 70%; } }
@@ -45,14 +46,23 @@ a { color: var(--go); }
 
 <section>
   <h2>Sources</h2>
+  <h3>IPTV</h3>
   <p>Channels come from IPTV Manager. Your provider’s addresses and logins stay there.</p>
-  <form id="source">
-    <input type="text" id="address" inputmode="url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="http://192.168.1.10:5102" aria-label="IPTV Manager address">
-    <button type="button" id="test">Test</button>
+  <form class="source" id="manager">
+    <input type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="http://192.168.1.10:5102" aria-label="IPTV Manager address">
+    <button type="button">Test</button>
     <button type="submit">Save</button>
   </form>
-  <p id="sourceStatus" role="status"></p>
+  <p id="managerStatus" role="status"></p>
   <a id="openManager" target="_blank" rel="noopener" hidden>Open IPTV Manager to change provider feeds</a>
+  <h3>Antenna</h3>
+  <p>Your HDHomeRun’s address. Optional: save it empty to remove the antenna.</p>
+  <form class="source" id="antenna">
+    <input type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="http://192.168.1.11" aria-label="HDHomeRun address">
+    <button type="button">Test</button>
+    <button type="submit">Save</button>
+  </form>
+  <p id="antennaStatus" role="status"></p>
 </section>
 
 <section>
@@ -64,12 +74,18 @@ a { color: var(--go); }
 
 <section>
   <h2>Normal picture mode</h2>
-  <p>Used for channels you haven’t set.</p>
+  <p>Used for IPTV channels and games you haven’t set. Antenna channels normally use Fast.</p>
   <select id="default_preset" aria-label="Normal picture mode"></select>
 </section>
 
+<section id="antennaSection" hidden>
+  <h2>Antenna channels</h2>
+  <p>Untick a channel to hide it on the TV. Set the network so games can find the channel.</p>
+  <div id="antennaChannels"></div>
+</section>
+
 <section>
-  <h2>Channels</h2>
+  <h2>IPTV channels</h2>
   <p>Untick a channel to hide it on the TV.</p>
   <input type="search" id="find" placeholder="Find a channel" aria-label="Find a channel">
   <div id="channels"></div>
@@ -94,11 +110,11 @@ const $ = id => document.getElementById(id);
 const MODES = [["FAST", "Fast"], ["BALANCED", "Balanced"], ["SMOOTH", "Smooth"]];
 const ADVANCED = [
   ["fast_seconds", "Fast: seconds held ready", 1, 60, 1], ["balanced_seconds", "Balanced: seconds held ready", 1, 60, 1],
-  ["smooth_seconds", "Smooth: seconds held ready", 1, 60, 1], ["quick_start", "Start early, then fill up while playing"],
+  ["smooth_seconds", "Smooth: seconds held ready", 1, 60, 1], ["quick_start", "Fast and Balanced: start early, then fill up while playing"],
   ["quick_start_seconds", "Start early after this many seconds", 1, 30, 1],
   ["catch_up_speed", "Speed while filling up (1 is full speed)", 0.9, 0.99, 0.01],
   ["retry_seconds", "Seconds before the first reconnect", 1, 30, 1]];
-let settings, nfl, channels = [], noteTimer;
+let settings, nfl, channels = [], stations = [], noteTimer;
 
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 function note(text) { $("note").textContent = text; $("note").hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => $("note").hidden = true, 3000); }
@@ -135,44 +151,65 @@ function drawSettings() {
     return make("label", {}, label, input);
   }));
 }
-function drawSource(s) {
-  $("address").value = s.address;
-  $("openManager").hidden = !s.address; if (s.address) $("openManager").href = s.address;
-  sourceStatus(s.ok ? `Connected. ${s.channels} channels.` : s.address ? "IPTV Manager isn’t answering. The TV uses the last channel list." : "Enter IPTV Manager’s address to start.", !s.ok);
+const SOURCES = {
+  manager: { down: "IPTV Manager isn’t answering. The TV uses the last channel list.", empty: "Enter IPTV Manager’s address to start.",
+    reload: async () => { channels = (await call("api/channels")).channels; drawChannels(); } },
+  antenna: { down: "The HDHomeRun isn’t answering. The TV uses the last channel list.", empty: "No antenna set.",
+    reload: async () => { stations = (await call("api/antenna")).channels; drawAntenna(); } } };
+function drawSource(kind, s) {
+  $(kind).querySelector("input").value = s.address;
+  if (kind === "manager") { $("openManager").hidden = !s.address; if (s.address) $("openManager").href = s.address; }
+  sourceStatus(kind, s.ok ? `Connected. ${s.channels} channels.` : s.address ? SOURCES[kind].down : SOURCES[kind].empty, !s.ok && (s.address || kind === "manager"));
 }
-function sourceStatus(text, bad) { $("sourceStatus").textContent = text; $("sourceStatus").className = bad ? "warn" : ""; }
-async function trySource(method, path, done) {
-  const buttons = $("source").querySelectorAll("button");
-  buttons.forEach(b => b.disabled = true); sourceStatus("Checking…");
-  try { await done(await call(path, method, { address: $("address").value })); }
-  catch (e) { sourceStatus((e instanceof TypeError ? "Can’t reach this server" : e.message) + ". Nothing changed.", true); }
+function sourceStatus(kind, text, bad) { $(kind + "Status").textContent = text; $(kind + "Status").className = bad ? "warn" : ""; }
+async function trySource(kind, method, path, done) {
+  const form = $(kind), buttons = form.querySelectorAll("button");
+  buttons.forEach(b => b.disabled = true); sourceStatus(kind, "Checking…");
+  try { await done(await call(`api/source/${kind}${path}`, method, { address: form.querySelector("input").value })); }
+  catch (e) { sourceStatus(kind, (e instanceof TypeError ? "Can’t reach this server" : e.message) + ". Nothing changed.", true); }
   buttons.forEach(b => b.disabled = false);
 }
-$("test").onclick = () => trySource("POST", "api/source/test", r => sourceStatus(`It works. ${r.channels} channels. Select Save to use it.`));
-$("source").onsubmit = e => { e.preventDefault(); trySource("PUT", "api/source", async r => { drawSource(r); note("Saved"); channels = (await call("api/channels")).channels; drawChannels(); }); };
+Object.keys(SOURCES).forEach(kind => {
+  $(kind).querySelector("button[type=button]").onclick = () => trySource(kind, "POST", "/test", r => sourceStatus(kind, `It works. ${r.channels} channels. Select Save to use it.`));
+  $(kind).onsubmit = e => { e.preventDefault(); trySource(kind, "PUT", "", async r => { drawSource(kind, r); note("Saved"); await SOURCES[kind].reload(); }); };
+});
+// One line for a channel. "all" is the list it belongs to.
+function channelRow(c, all, antenna, redraw, reload, ...extra) {
+  const key = c.key ?? c.number;
+  const put = change => save(async () => { await call("api/channels/" + encodeURIComponent(key), "PUT", change); await reload(); }, redraw);
+  const shown = make("input", { type: "checkbox", checked: c.shown, ariaLabel: "Show " + c.name });
+  shown.onchange = () => put({ shown: shown.checked });
+  const mode = modes(c.preset, "Normal"); mode.ariaLabel = "Picture mode for " + c.name;
+  mode.onchange = () => put({ preset: mode.value || null });
+  const pinned = c.position !== null;
+  const top = make("button", { textContent: pinned ? "Unpin" : "Pin to top", ariaLabel: (pinned ? "Unpin " : "Pin to top ") + c.name });
+  top.onclick = () => save(async () => {
+    const pins = all.filter(x => x.position !== null && x !== c).map(x => x.key ?? x.number);
+    await call("api/channels/order", "PUT", { numbers: pinned ? pins : [key, ...pins], antenna });
+    await reload();
+  }, redraw);
+  return make("div", { className: "row" + (c.shown ? "" : " off") }, shown, make("span", { className: "name" }, c.name + " ", make("small", { textContent: c.number })), ...extra.map(f => f(put)), mode, top);
+}
 function drawChannels() {
   const want = $("find").value.trim().toLowerCase();
   const rows = channels.filter(c => !want || c.name.toLowerCase().includes(want) || c.number.startsWith(want));
-  $("channels").replaceChildren(...rows.map(c => {
-    const put = change => save(async () => { await call("api/channels/" + encodeURIComponent(c.number), "PUT", change); Object.assign(c, change); }, drawChannels);
-    const shown = make("input", { type: "checkbox", checked: c.shown, ariaLabel: "Show " + c.name });
-    shown.onchange = () => put({ shown: shown.checked });
-    const mode = modes(c.preset, "Normal"); mode.ariaLabel = "Picture mode for " + c.name;
-    mode.onchange = () => put({ preset: mode.value || null });
-    const pinned = c.position !== null;
-    const top = make("button", { textContent: pinned ? "Unpin" : "Pin to top", ariaLabel: (pinned ? "Unpin " : "Pin to top ") + c.name });
-    top.onclick = () => save(async () => {
-      const pins = channels.filter(x => x.position !== null && x !== c).map(x => x.number);
-      await call("api/channels/order", "PUT", { numbers: pinned ? pins : [c.number, ...pins] });
-      channels = (await call("api/channels")).channels;
-    }, drawChannels);
-    return make("div", { className: "row" + (c.shown ? "" : " off") }, shown, make("span", { className: "name" }, c.name + " ", make("small", { textContent: c.number })), mode, top);
-  }));
+  $("channels").replaceChildren(...rows.map(c => channelRow(c, channels, false, drawChannels, SOURCES.manager.reload)));
   if (!rows.length) $("channels").textContent = "No channels found.";
+}
+function drawAntenna() {
+  $("antennaSection").hidden = !stations.length;
+  $("antennaChannels").replaceChildren(...stations.map(c => channelRow(c, stations, true, drawAntenna, SOURCES.antenna.reload, put => {
+    const s = make("select", { ariaLabel: "Network for " + c.name });
+    s.append(new Option(c.guess ? c.guess + " (found)" : "No network", ""), ...["Fox", "CBS", "NBC", "ABC"].filter(n => n !== c.guess).map(n => new Option(n, n)));
+    if (c.guess) s.append(new Option("No network", "none"));
+    s.value = c.choice === c.guess || (c.choice === "none" && !c.guess) ? "" : c.choice ?? "";
+    s.onchange = () => put({ network: s.value || null });
+    return s;
+  })));
 }
 function drawHistory(rows) {
   if (!rows.length) { $("history").textContent = "Nothing yet. This fills in as you watch."; return; }
-  $("history").replaceChildren(...rows.map(r => make("div", { className: "row" }, make("span", { className: "name", textContent: r.name }),
+  $("history").replaceChildren(...rows.map(r => make("div", { className: "row" }, make("span", { className: "name", textContent: r.number.startsWith("ant:") ? `${r.name} (antenna ${r.number.slice(4)})` : r.name }),
     make("span", { textContent: `${r.stops} ${r.stops === 1 ? "stop" : "stops"} in ${r.watched < 3600 ? Math.round(r.watched / 60) + " min" : (r.watched / 3600).toFixed(1) + " hours"}` }))));
 }
 $("find").oninput = drawChannels;
@@ -182,9 +219,9 @@ $("reset").onclick = e => {
 };
 (async () => {
   try {
-    const [s, sports, c, h, source] = await Promise.all([call("api/settings"), call("api/sports"), call("api/channels"), call("api/history"), call("api/source")]);
-    settings = s; nfl = sports.nfl.teams; channels = c.channels;
-    drawSource(source); drawSettings(); drawChannels(); drawHistory(h);
+    const [s, sports, c, h, a, manager, antenna] = await Promise.all([call("api/settings"), call("api/sports"), call("api/channels"), call("api/history"), call("api/antenna"), call("api/source/manager"), call("api/source/antenna")]);
+    settings = s; nfl = sports.nfl.teams; channels = c.channels; stations = a.channels;
+    drawSource("manager", manager); drawSource("antenna", antenna); drawSettings(); drawChannels(); drawAntenna(); drawHistory(h);
   } catch { note("Can’t load the settings. Reload the page to try again."); }
 })();
 </script>

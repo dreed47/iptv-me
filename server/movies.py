@@ -1,0 +1,136 @@
+"""Movies picked in IPTV Manager, with their details and where each one was left off."""
+
+import json
+import logging
+import re
+import threading
+import time
+import urllib.error
+import urllib.request
+
+logger = logging.getLogger("uvicorn.error")
+LIST_FRESH_SECONDS = 60
+DETAILS_FRESH_SECONDS = 30 * 86400
+DETAILS_RETRY_SECONDS = 3600
+DETAILS_PAUSE_SECONDS = 0.5     # one movie at a time, so the provider isn't hammered on the first run
+MAX_BYTES = 2_000_000
+STARTED_SECONDS = 60            # opened by mistake: don't offer to resume
+FINISHED_PART = 0.95            # the credits
+DETAILS = ("plot", "genres", "seconds", "rating", "poster", "backdrop")
+SAME_GENRE = {
+    "sci-fi": "Science Fiction", "sci fi": "Science Fiction", "science-fiction": "Science Fiction",
+    "sport": "Sports", "musical": "Music", "biography": "History", "kids": "Family",
+    "tv movie": "TV Movie",
+}
+
+
+def _read(url):
+    with urllib.request.urlopen(url, timeout=25) as response:
+        return json.loads(response.read(MAX_BYTES))
+
+
+def fetch_movies(base):
+    return _read(f"{base}/api/tv/movies")["movies"]
+
+
+def fetch_movie(base, number):
+    return _read(f"{base}/api/tv/movies/{number}")
+
+
+def tidy_genres(genres):
+    names = [SAME_GENRE.get(g.strip().lower(), g.strip().title()) for g in genres if g.strip()]
+    return list(dict.fromkeys(names))
+
+
+def tidy_title(title, year):
+    """Clean names such as "100.The.Apartment.1960" and "21. It's a Wonderful Life" from ranked lists."""
+    name = re.sub(r"^\d{1,3}\.\s*(?=[^\W\d])", "", title)
+    if " " not in name and name.count(".") >= 2:
+        name = name.replace(".", " ").strip()
+        found = re.fullmatch(r"(.+) ((?:19|20)\d\d)", name)
+        if found and (not year or str(year) == found[2]):
+            name, year = found[1], found[2]
+    return name or title, year
+
+
+def tidy_seconds(seconds):
+    """Some movies come with their length in minutes. No movie is under 5 minutes long."""
+    return seconds * 60 if 0 < seconds < 300 else seconds
+
+
+def one_copy_each(rows):
+    """Leave out a 4K copy when a regular copy of the same film is picked too.
+
+    The 4K files are several times bigger, and some arrive slower than they play.
+    """
+    regular = {(row["title"].lower(), str(row["year"])) for row in rows if row["year"] and not row["is_4k"]}
+    return [row for row in rows if not (row["is_4k"] and (row["title"].lower(), str(row["year"])) in regular)]
+
+
+def in_progress(place):
+    return bool(place) and place["position"] >= STARTED_SECONDS and place["position"] < place["length"] * FINISHED_PART
+
+
+class Movies:
+    def __init__(self, store, fetch, fetch_one, pause=DETAILS_PAUSE_SECONDS):
+        self.store, self.fetch, self.fetch_one, self.pause = store, fetch, fetch_one, pause
+        self.lock = threading.Lock()
+        self.at, self.base, self.ok = None, None, False
+        self.worker = None
+
+    def list(self, base):
+        """The picked movies with whatever details are saved so far. Missing details load in the background."""
+        with self.lock:
+            if base and (base != self.base or self.at is None or time.monotonic() - self.at > LIST_FRESH_SECONDS):
+                self.at, self.base = time.monotonic(), base
+                try:
+                    self.store.cache_put("movies", self.fetch(base))
+                    self.ok = True
+                except Exception as exc:
+                    self.ok = False
+                    logger.warning("Movie list failed: %s", type(exc).__name__)
+            picked = self.store.cache_get("movies") or []
+            details = self.store.movie_details()
+            due = [m["id"] for m in picked if self._due(details.get(m["id"]))]
+            if base and self.ok and due and not (self.worker and self.worker.is_alive()):
+                self.worker = threading.Thread(target=self._load, args=(base, due), daemon=True)
+                self.worker.start()
+            loading = bool(self.worker and self.worker.is_alive())
+        places = self.store.movie_places()
+        rows = []
+        for movie in picked:
+            saved = (details.get(movie["id"]) or {}).get("details") or {}
+            place = places.get(movie["id"])
+            title, year = tidy_title(movie["title"], movie.get("year"))
+            rows.append({
+                **movie, "title": title, "year": year,
+                "plot": "", "genres": [], "seconds": 0, "rating": "", "poster": "", "backdrop": "",
+                **saved,
+                "seconds": tidy_seconds(saved.get("seconds") or 0),
+                "position": round(place["position"]) if in_progress(place) else 0,
+                "watched": place["updated"] if in_progress(place) else 0,
+            })
+        rows = one_copy_each(rows)
+        rows.sort(key=lambda row: row["title"].lower())     # tidying can change the order
+        return {"movies": rows, "ok": self.ok, "loading": loading}
+
+    @staticmethod
+    def _due(saved):
+        if not saved:
+            return True
+        return time.time() - saved["at"] > (DETAILS_FRESH_SECONDS if saved["ok"] else DETAILS_RETRY_SECONDS)
+
+    def _load(self, base, numbers):
+        for number in numbers:
+            try:
+                reply = self.fetch_one(base, number)
+                details = {k: reply[k] for k in DETAILS if k in reply}
+                details["genres"] = tidy_genres(details.get("genres") or [])
+                self.store.save_movie_details(number, details)
+            except urllib.error.HTTPError as exc:
+                logger.warning("Details for movie %s failed: HTTP %s", number, exc.code)
+                self.store.save_movie_details(number, None)
+            except Exception as exc:
+                logger.warning("Movie details stopped: %s", type(exc).__name__)     # IPTV Manager is away: try later
+                return
+            time.sleep(self.pause)

@@ -1,0 +1,165 @@
+package io.github.dreed47.iptvme
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+/** How much video to hold ready. More rides out longer provider drops. */
+enum class Preset(val label: String, val hint: String) {
+    FAST("Fast", "Starts quickly. May stop more."),
+    BALANCED("Balanced", "Starts quickly, then fills up while playing."),
+    SMOOTH("Smooth", "Longest wait. Fewest stops. Best for big games."),
+}
+
+/** Something to play. [path] is relative to IPTV Manager, or a whole address for an antenna channel. */
+data class Channel(
+    val number: String, val name: String, val path: String, val preset: Preset? = null,
+    val key: String = number,          // what the settings server calls it: "171", or "ant:8.1" for the antenna
+    val antenna: Boolean = false,
+    val image: String? = null,
+    val network: String? = null,
+) {
+    /** What to show when there is no picture: "NBC", or the first letter of the name. */
+    val badge get() = network ?: name.take(1).uppercase()
+
+    /** The antenna arrives without provider drops, so it needs no big cushion and starts fast. */
+    fun preset(settings: Settings): Preset = preset ?: if (antenna) Preset.FAST else settings.defaultPreset
+
+    fun url(managerUrl: String, cushion: Int): String = if (antenna) path else "$managerUrl$path?cushion=$cushion"
+}
+
+data class Settings(
+    val defaultPreset: Preset = Preset.BALANCED,
+    val seconds: Map<Preset, Int> = mapOf(Preset.FAST to 3, Preset.BALANCED to 15, Preset.SMOOTH to 30),
+    val quickStart: Boolean = true,
+    val quickStartSeconds: Int = 3,
+    val catchUpSpeed: Float = 0.95f,
+    val retrySeconds: Int = 1,
+) {
+    /** Seconds to have ready before the first picture. Smooth always waits for its full cushion. */
+    fun startSeconds(preset: Preset): Int {
+        val full = seconds.getValue(preset)
+        return if (quickStart && preset != Preset.SMOOTH) minOf(quickStartSeconds, full) else full
+    }
+}
+
+/** What the settings server says. The TV keeps the last copy, so it works when that server is down. */
+data class Config(
+    val managerUrl: String, val settings: Settings, val channels: List<Channel>,
+    val antenna: List<Channel> = emptyList(),
+) {
+    val all get() = antenna + channels
+
+    /** The list a channel belongs to, for channel up and down. */
+    fun listOf(c: Channel) = if (c.antenna) antenna else channels
+
+    fun withPreset(key: String, p: Preset): Config {
+        fun List<Channel>.set() = map { if (it.key == key) it.copy(preset = p) else it }
+        return copy(channels = channels.set(), antenna = antenna.set())
+    }
+}
+
+data class GameOption(val label: String, val path: String, val otherGame: Boolean)
+
+data class Game(
+    val id: String, val title: String, val start: Instant, val live: Boolean, val mine: Boolean,
+    val networks: String, val options: List<GameOption>, val antenna: List<Channel> = emptyList(),
+    val antennaOther: Boolean = false,
+) {
+    val playable get() = options.isNotEmpty() || antenna.isNotEmpty()
+}
+
+data class Games(val games: List<Game>, val problem: String?)
+
+private fun preset(name: String?) = Preset.entries.find { it.name == name }
+
+internal fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+
+/** Android's optString turns a JSON null into the word "null". */
+private fun JSONObject.text(key: String) = if (isNull(key)) null else getString(key)
+
+fun parseConfig(json: String): Config {
+    val o = JSONObject(json)
+    val s = o.getJSONObject("settings")
+    val d = Settings()
+    return Config(
+        managerUrl = o.getString("manager_url").trimEnd('/'),
+        settings = Settings(
+            defaultPreset = preset(s.optString("default_preset")) ?: d.defaultPreset,
+            seconds = d.seconds.mapValues { (p, old) -> s.optInt("${p.name.lowercase()}_seconds", old) },
+            quickStart = s.optBoolean("quick_start", d.quickStart),
+            quickStartSeconds = s.optInt("quick_start_seconds", d.quickStartSeconds),
+            catchUpSpeed = s.optDouble("catch_up_speed", d.catchUpSpeed.toDouble()).toFloat(),
+            retrySeconds = s.optInt("retry_seconds", d.retrySeconds),
+        ),
+        channels = o.getJSONArray("channels").objects().map {
+            val number = it.getString("number")
+            Channel(number, cleanName(it.getString("name")), "/auto/v$number", preset(it.optString("preset")), image = it.text("image"))
+        },
+        antenna = antennaChannels(o),
+    )
+}
+
+/** A settings server from before antennas leaves the list out. */
+private fun antennaChannels(o: JSONObject): List<Channel> = (o.optJSONArray("antenna") ?: JSONArray()).objects().map {
+    Channel(it.getString("number"), it.getString("name"), it.getString("url"), preset(it.optString("preset")), it.getString("key"), true,
+        it.text("image"), it.text("network"))
+}
+
+fun parseGames(json: String): Games {
+    val o = JSONObject(json)
+    return Games(
+        o.getJSONArray("games").objects().map { g ->
+            val networks = g.getJSONArray("networks")
+            Game(
+                id = g.getString("id"),
+                title = g.getString("title"),
+                start = parseTime(g.getString("start")),
+                live = g.getBoolean("live"),
+                mine = g.getBoolean("mine"),
+                networks = (0 until networks.length()).joinToString(", ") { networks.getString(it) },
+                options = g.getJSONArray("options").objects()
+                    .map { GameOption(cleanName(it.getString("label")), it.getString("path"), it.getBoolean("other_game")) },
+                antenna = antennaChannels(g),
+                antennaOther = (g.optJSONArray("antenna") ?: JSONArray()).objects().any { it.optBoolean("other_game") },
+            )
+        },
+        if (o.isNull("problem")) null else o.getString("problem"),
+    )
+}
+
+/** The schedule leaves out seconds ("2026-12-27T18:00Z"), which Instant.parse refuses on older Android. */
+private fun parseTime(s: String): Instant =
+    java.time.OffsetDateTime.parse(s, DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant()
+
+/** "Today 1:00 PM", "Tomorrow 8:15 PM", "Mon 8:15 PM" or "Jan 9 1:00 PM", in the TV's time zone. */
+fun gameTime(start: Instant, now: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
+    val at = start.atZone(zone)
+    val days = ChronoUnit.DAYS.between(now.atZone(zone).toLocalDate(), at.toLocalDate())
+    val day = when (days) {
+        0L -> "Today"
+        1L -> "Tomorrow"
+        in 2L..6L -> at.format(DateTimeFormatter.ofPattern("EEE", Locale.US))
+        else -> at.format(DateTimeFormatter.ofPattern("MMM d", Locale.US))
+    }
+    return "$day ${at.format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))}"
+}
+
+/** "192.168.1.5" -> "http://192.168.1.5:5110". Typing on a TV is slow, so fill in what is missing. */
+fun fullAddress(typed: String): String {
+    val t = typed.trim().trimEnd('/')
+    if (t.isEmpty()) return ""
+    val withScheme = if ("://" in t) t else "http://$t"
+    val hasPort = Regex(":\\d+$").containsMatchIn(withScheme)
+    return if (hasPort || withScheme.startsWith("https://")) withScheme else "$withScheme:5110"
+}
+
+/** "US: MOTORTREND HD" -> "MOTORTREND HD". Provider prefixes and small-letter tags are noise on a TV. */
+fun cleanName(raw: String): String =
+    raw.replace(Regex("^(24/7|[A-Z&]{2,5}): *(: *)?"), "")
+        .replace(Regex("[\\u1D2C-\\u1D6A]+"), "")
+        .trim().ifEmpty { raw }

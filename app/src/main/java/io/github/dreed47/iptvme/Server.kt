@@ -1,47 +1,81 @@
 package io.github.dreed47.iptvme
 
-import org.json.JSONArray
+import android.util.Log
+import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
 
-data class Channel(val number: String, val name: String)
+/** Talks to the IPTV Me settings server. Video never passes through it. */
+class Server(val address: String) {
+    /** Blocking, like [games] and [guide]: call off the main thread. Returns the text so the TV can keep a copy. */
+    fun config(): String = request("GET", "/api/config", null, 15_000)
 
-/** How far behind live to play. More cushion rides out longer provider drops. */
-enum class Preset(val label: String, val seconds: Int, val hint: String) {
-    FAST("Fast", 3, "Starts quickly. May stop more."),
-    BALANCED("Balanced", 15, "Short wait. Fewer stops."),
-    SMOOTH("Smooth", 30, "Longest wait. Fewest stops."),
-}
+    /** The first search after IPTV Manager restarts can take 10 seconds or more. */
+    fun games(): Games = parseGames(request("GET", "/api/games/nfl", null, 45_000))
 
-object Server {
-    private val base = BuildConfig.SERVER.trimEnd('/')
+    /** With nothing saved yet, the server first waits for both sources. */
+    fun guide(): Guide = parseGuide(request("GET", "/api/guide", null, 75_000))
 
-    /** Blocking: call off the main thread. */
-    fun channels(): List<Channel> {
-        val c = URL("$base/lineup.json").openConnection() as HttpURLConnection
+    /** Waits for places still being saved, so the list never shows an old one. */
+    fun movies(): Library = try {
+        background.submit(Callable { parseMovies(request("GET", "/api/movies", null, 30_000)) }).get()
+    } catch (e: ExecutionException) {
+        throw e.cause ?: e
+    }
+
+    fun saveMoviePlace(id: String, position: Int, length: Int) = later {
+        request("PUT", "/api/movies/$id/place", JSONObject().put("position", position).put("length", length), 8_000)
+    }
+
+    fun savePreset(key: String, preset: Preset) = later {
+        request("PUT", "/api/channels/${URLEncoder.encode(key, "UTF-8")}", JSONObject().put("preset", preset.name), 8_000)
+    }
+
+    /** Sends the stop counts for one viewing. Losing one only leaves a gap in the history page. */
+    fun saveSession(id: String, channel: Channel, preset: Preset, s: Status) = later {
+        val body = JSONObject().put("id", id).put("number", channel.key).put("name", channel.name)
+            .put("preset", preset.name).put("watched", s.watchedSeconds).put("stops", s.stops).put("stopped", s.stoppedSeconds)
+        request("POST", "/api/sessions", body, 8_000)
+    }
+
+    private fun later(work: () -> Unit) {
+        background.execute {
+            try {
+                work()
+            } catch (e: IOException) {
+                Log.w(LivePlayer.TAG, "settings server: ${e.message}")
+            }
+        }
+    }
+
+    private fun request(method: String, path: String, body: JSONObject?, readTimeout: Int): String {
+        val c = try {
+            URL(address + path).openConnection() as? HttpURLConnection
+        } catch (e: IllegalArgumentException) {
+            null
+        } ?: throw IOException("Not a web address")
+        c.requestMethod = method
         c.connectTimeout = 8_000
-        c.readTimeout = 15_000
+        c.readTimeout = readTimeout
         try {
-            check(c.responseCode == 200) { "IPTV Manager answered ${c.responseCode}" }
-            return parseLineup(c.inputStream.bufferedReader().readText())
+            if (body != null) {
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json")
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
+            }
+            if (c.responseCode != 200) throw IOException("The settings server answered ${c.responseCode}")
+            return c.inputStream.bufferedReader().use { it.readText() }
         } finally {
             c.disconnect()
         }
     }
 
-    fun streamUrl(channel: Channel, preset: Preset) =
-        "$base/auto/v${channel.number}?cushion=${preset.seconds}"
+    private companion object {
+        val background = Executors.newSingleThreadExecutor()
+    }
 }
-
-fun parseLineup(json: String): List<Channel> {
-    val a = JSONArray(json)
-    return (0 until a.length()).map { a.getJSONObject(it) }
-        .map { Channel(it.getString("GuideNumber"), cleanName(it.getString("GuideName"))) }
-        .sortedBy { it.number.toDoubleOrNull() ?: Double.MAX_VALUE }
-}
-
-/** "US: MOTORTREND HD" -> "MOTORTREND HD". Provider prefixes and small-letter tags are noise on a TV. */
-fun cleanName(raw: String): String =
-    raw.replace(Regex("^(24/7|[A-Z&]{2,5}): *(: *)?"), "")
-        .replace(Regex("[\\u1D2C-\\u1D6A]+"), "")
-        .trim().ifEmpty { raw }

@@ -1,0 +1,102 @@
+package io.github.dreed47.iptvme
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.time.Instant
+import java.time.ZoneId
+
+class ConfigTest {
+    private val config = parseConfig(
+        """{"manager_url":"http://tv.example:5102/","settings":{"default_preset":"BALANCED","fast_seconds":4,
+        "balanced_seconds":15,"smooth_seconds":30,"quick_start":true,"quick_start_seconds":3,"catch_up_speed":0.95,
+        "retry_seconds":2,"teams":{"nfl":["PIT"]}},
+        "channels":[{"number":"9","name":"US: FOX HD","preset":"SMOOTH"},{"number":"3","name":"CBS","preset":null}]}"""
+    )
+
+    @Test fun readsConfig() {
+        assertEquals("http://tv.example:5102", config.managerUrl)
+        assertEquals(Channel("9", "FOX HD", "/auto/v9", Preset.SMOOTH), config.channels[0])
+        assertNull(config.channels[1].preset)
+        assertEquals(4, config.settings.seconds[Preset.FAST])
+        assertEquals(2, config.settings.retrySeconds)
+    }
+
+    @Test fun onlySmoothWaitsForTheFullCushion() {
+        val s = config.settings
+        assertEquals(3, s.startSeconds(Preset.BALANCED))
+        assertEquals(30, s.startSeconds(Preset.SMOOTH))
+        assertEquals(15, s.copy(quickStart = false).startSeconds(Preset.BALANCED))
+        assertEquals(2, s.copy(seconds = s.seconds + (Preset.FAST to 2)).startSeconds(Preset.FAST))
+    }
+
+    @Test fun readsGames() {
+        val g = parseGames(
+            """{"problem":null,"games":[{"id":"1","title":"Panthers at Steelers","start":"2026-12-27T18:00Z","live":false,
+            "mine":true,"teams":["CAR","PIT"],"networks":["Fox"],"options":[
+            {"label":"Game channel","path":"/api/tv/channels/7/stream","other_game":false},
+            {"label":"FOX","path":"/auto/v9","other_game":true}]}]}"""
+        )
+        assertNull(g.problem)
+        assertEquals(Instant.parse("2026-12-27T18:00:00Z"), g.games[0].start)
+        assertEquals("Fox", g.games[0].networks)
+        assertEquals(GameOption("FOX", "/auto/v9", true), g.games[0].options[1])
+    }
+
+    @Test fun antennaAndIptvStaySeparate() {
+        val c = parseConfig(
+            """{"manager_url":"http://tv.example:5102","settings":{"default_preset":"BALANCED"},
+            "channels":[{"number":"8.1","name":"IPTV FOX","preset":null}],
+            "antenna":[{"key":"ant:8.1","number":"8.1","name":"FOX","url":"http://box.example:5004/auto/v8.1","preset":null}]}"""
+        )
+        assertEquals(emptyList<Channel>(), config.antenna)       // an older settings server has no antenna list
+        val (antenna, iptv) = c.all
+        assertEquals("http://box.example:5004/auto/v8.1", antenna.url(c.managerUrl, 30))
+        assertEquals("http://tv.example:5102/auto/v8.1?cushion=30", iptv.url(c.managerUrl, 30))
+        assertEquals(Preset.FAST, antenna.preset(c.settings))
+        assertEquals(Preset.BALANCED, iptv.preset(c.settings))
+        assertEquals(listOf(antenna), c.listOf(antenna))
+        val changed = c.withPreset("ant:8.1", Preset.SMOOTH)
+        assertEquals(listOf(Preset.SMOOTH, null), changed.all.map { it.preset })
+    }
+
+    @Test fun readsPictures() {
+        val c = parseConfig(
+            """{"manager_url":"http://tv.example:5102","settings":{"default_preset":"BALANCED"},
+            "channels":[{"number":"9","name":"FOX","preset":null,"image":"http://tv.example/9.webp"},{"number":"3","name":"grit","preset":null,"image":null}],
+            "antenna":[{"key":"ant:8.1","number":"8.1","name":"WAAA","url":"http://box.example/v8.1","preset":null,"network":"Fox","image":null}]}"""
+        )
+        assertEquals(listOf(null, "http://tv.example/9.webp", null), c.all.map { it.image })
+        assertEquals(listOf("Fox", "F", "G"), c.all.map { it.badge })
+    }
+
+    @Test fun gamesTryTheAntennaFirst() {
+        val g = parseGames(
+            """{"problem":null,"games":[{"id":"1","title":"Panthers at Steelers","start":"2026-12-27T18:00Z","live":true,
+            "mine":true,"networks":["Fox"],"options":[{"label":"Game channel","path":"/s/7","other_game":false}],
+            "antenna":[{"key":"ant:8.1","number":"8.1","name":"FOX","url":"http://box.example/v8.1","preset":null,"other_game":true}]}]}"""
+        ).games[0]
+        val p = Playing.game(g)
+        assertEquals(listOf("Antenna 8.1 FOX (may show a different game)", "IPTV: Game channel"), p.options.map { it.note })
+        assertEquals("ant:8.1", p.option.channel.key)
+        assertEquals("Panthers at Steelers", p.heading)
+        assertEquals(true, p.isGame && g.playable)
+    }
+
+    @Test fun gameTimesReadLikeSpeech() {
+        val zone = ZoneId.of("America/New_York")
+        val now = Instant.parse("2026-12-27T02:00:00Z")          // Saturday evening in New York
+        fun at(s: String) = gameTime(Instant.parse(s), now, zone)
+        assertEquals("Today 11:00 PM", at("2026-12-27T04:00:00Z"))
+        assertEquals("Tomorrow 1:00 PM", at("2026-12-27T18:00:00Z"))
+        assertEquals("Mon 8:15 PM", at("2026-12-29T01:15:00Z"))
+        assertEquals("Jan 9 1:00 PM", at("2027-01-09T18:00:00Z"))
+    }
+
+    @Test fun shortAddressesAreFilledIn() {
+        assertEquals("http://10.0.0.5:5110", fullAddress(" 10.0.0.5 "))
+        assertEquals("http://10.0.0.5:8080", fullAddress("10.0.0.5:8080/"))
+        assertEquals("https://tv.example", fullAddress("https://tv.example"))
+        assertEquals("", fullAddress(" "))
+    }
+}

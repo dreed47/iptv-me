@@ -1,0 +1,60 @@
+package io.github.dreed47.iptvme
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class MoviesTest {
+    private fun movie(id: String, title: String, added: String = "", genres: List<String> = emptyList(), position: Int = 0, watched: Long = 0, year: String? = null) =
+        Movie(id, title, year, added = added, genres = genres, position = position, watched = watched)
+
+    @Test fun readsMovies() {
+        val l = parseMovies("""{"ok":false,"loading":true,"movies":[
+            {"id":"7","title":"Swim","year":null,"is_4k":true,"added":"2026-12-01T00:00:00Z","plot":"P","genres":["Drama","Sports"],
+             "seconds":7680,"rating":"7.25","poster":"http://p","backdrop":"","position":90,"watched":5}]}""")
+        assertEquals(Library(listOf(Movie("7", "Swim", null, true, "2026-12-01T00:00:00Z", "P", listOf("Drama", "Sports"), 7680, "7.25",
+            "http://p", null, 90, 5)), ok = false, loading = true), l)
+        assertEquals("2 h 8 min  ·  Drama, Sports  ·  Rated 7.3  ·  4K", l.movies[0].facts)
+    }
+
+    @Test fun buildsRows() {
+        val list = listOf(
+            movie("1", "A", "2026-01", listOf("Drama"), 100, 5), movie("2", "B", "2026-03", listOf("Drama", "Comedy")),
+            movie("3", "C", "2026-02", listOf("Drama"), 100, 9),
+        )
+        assertEquals(
+            listOf("Continue watching" to "31", "Recently added" to "231", "Drama" to "123", "All movies" to "123"),
+            movieRows(list).map { r -> r.title to r.movies.joinToString("") { it.id } },
+        )
+        assertEquals(emptyList<MovieRow>(), movieRows(emptyList()))
+    }
+
+    @Test fun findsMoviesByAnyWord() {
+        val list = listOf(movie("1", "The Swimmer's Son", year = "1989"), movie("2", "Swimming"), movie("3", "Amélie"))
+        fun ids(typed: String) = searchMovies(list, typed).joinToString("") { it.id }
+        assertEquals(listOf("21", "1", "1", "3", "", ""), listOf("swim", "swimmers son", "SON 1989", "amél", "wim", "  ").map(::ids))
+    }
+
+    @Test fun remembersOnlyPlacesWorthResuming() {
+        val l = Library(listOf(movie("1", "A"), movie("2", "B")))
+        fun after(position: Int) = l.withPlace("1", position, 6000, 42).movies.map { it.position to it.watched }
+        assertEquals(listOf(3000 to 42L, 0 to 0L), after(3000))
+        assertEquals(listOf(0 to 0L, 0 to 0L), after(59))
+        assertEquals(listOf(0 to 0L, 0 to 0L), after(5700))
+    }
+
+    @Test fun choosesFullEnglishSubtitles() {
+        fun t(language: String?, label: String? = null, forced: Boolean = false, deaf: Boolean = false, playable: Boolean = true) =
+            SubtitleTrack(language, label, forced, deaf, playable)
+        assertNull(englishSubtitles(listOf(t("fr"), t("es", "English"), t(null), t("en", playable = false))))
+        assertEquals(3, englishSubtitles(listOf(t("en", forced = true), t("en", "SDH"), t("fr"), t("en"), t("en"))))
+        assertEquals(1, englishSubtitles(listOf(t("en", "Forced"), t("en-US", deaf = true))))
+        assertEquals(1, englishSubtitles(listOf(t("und"), t("und", "English"))))
+        assertEquals(0, englishSubtitles(listOf(t("en", forced = true))))
+    }
+
+    @Test fun writesTimes() {
+        assertEquals(listOf("0:05", "12:07", "2:08:00"), listOf(5L, 727L, 7680L).map(::clockTime))
+        assertEquals(listOf("2 h", "45 min", "1 h 1 min"), listOf(7200, 2700, 3660).map(::spokenLength))
+    }
+}

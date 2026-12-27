@@ -1,7 +1,7 @@
 # IPTV Me
 
-Watch your own IPTV Manager channels on an Android TV, with control over how
-much video is held ready before playback.
+Watch your own IPTV Manager and HDHomeRun antenna channels on an Android TV, with
+control over how much video is held ready before playback.
 
 | Folder | What it is |
 |---|---|
@@ -21,7 +21,8 @@ See [server/README.md](server/README.md).
 
    ```properties
    sdk.dir=/path/to/android-sdk
-   iptv.server=http://YOUR-IPTV-MANAGER:5102
+   # Optional: fills in the address on first start
+   iptv.server=http://YOUR-SETTINGS-SERVER:5110
    ```
 
 2. Build with Java 21:
@@ -29,6 +30,23 @@ See [server/README.md](server/README.md).
    ```bash
    ./gradlew testDebugUnitTest assembleDebug
    ```
+
+3. Install the APK and open the app. If you left out `iptv.server`, type the
+   address of the settings server once. The app gets everything else from it and
+   keeps a copy for when that server is down.
+
+In a channel, press OK for Fast, Balanced, Smooth, Restart stream and (in games)
+Try another channel. Change everything else on the settings server's web page.
+
+Each channel shows what is on now and what follows. **Guide** on the home screen shows
+the next 24 hours: use the arrow keys to move, and press OK on a show that is on now to
+watch it. Listings come from IPTV Manager's EPG and HDHomeRun's online guide. Channels
+without listings are at the end of the guide.
+
+Channel pictures come from IPTV Manager, including any you choose on its Logos page.
+Antenna pictures come from HDHomeRun's online guide, which the server asks once a day. A
+channel without one borrows the picture of the IPTV channel with the same name, or shows its
+network or first letter.
 
 ## License
 

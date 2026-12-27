@@ -9,6 +9,9 @@ from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 PRESETS = ("FAST", "BALANCED", "SMOOTH")
+ANTENNA = "ant:"            # antenna channels are saved as "ant:8.1", so they never mix with IPTV numbers
+NO_NETWORK = "none"
+STATION_NETWORKS = ("Fox", "CBS", "NBC", "ABC")
 HISTORY_DAYS = 90
 
 NFL_TEAMS = {
@@ -27,11 +30,11 @@ NFL_TEAMS = {
 SPORTS = {"nfl": {"name": "NFL", "teams": NFL_TEAMS}}
 
 DEFAULTS = {
-    "default_preset": "SMOOTH",
+    "default_preset": "BALANCED",
     "fast_seconds": 3,
     "balanced_seconds": 15,
     "smooth_seconds": 30,
-    "quick_start": True,        # start early, then play slightly slow until the cushion fills
+    "quick_start": True,        # Fast and Balanced start early, then play slightly slow until the cushion fills
     "quick_start_seconds": 3,
     "catch_up_speed": 0.95,
     "retry_seconds": 1,         # first wait before reconnecting; the app backs off from here
@@ -116,7 +119,8 @@ class Store:
                     number TEXT PRIMARY KEY,
                     shown INTEGER NOT NULL DEFAULT 1,
                     preset TEXT,
-                    position INTEGER
+                    position INTEGER,
+                    network TEXT
                 );
                 CREATE TABLE IF NOT EXISTS sessions (
                     id TEXT PRIMARY KEY,
@@ -129,8 +133,17 @@ class Store:
                     stopped REAL NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS movie_details (id TEXT PRIMARY KEY, at REAL NOT NULL, ok INTEGER NOT NULL, value TEXT);
+                CREATE TABLE IF NOT EXISTS movie_places (
+                    id TEXT PRIMARY KEY,
+                    position REAL NOT NULL,
+                    length REAL NOT NULL,
+                    updated REAL NOT NULL
+                );
                 """
             )
+            if "network" not in [r["name"] for r in con.execute("PRAGMA table_info(channels)")]:
+                con.execute("ALTER TABLE channels ADD COLUMN network TEXT")   # made before 0.3
 
     @contextmanager
     def _db(self):
@@ -164,40 +177,47 @@ class Store:
     def reset_settings(self):
         """Back to normal playback. The source, teams, channels and history stay."""
         with self._db() as con:
-            con.execute("DELETE FROM settings WHERE key NOT IN ('teams', 'manager_url')")
+            con.execute("DELETE FROM settings WHERE key NOT IN ('teams', 'manager_url', 'antenna_url')")
         return self.settings()
 
-    def manager_url(self):
-        """The address saved on the page, or None. Kept out of settings() because saving it needs a test."""
+    def address(self, kind):
+        """The "manager" or "antenna" address saved on the page, or None.
+
+        Kept out of settings() because saving one needs a test.
+        """
         with self._db() as con:
-            row = con.execute("SELECT value FROM settings WHERE key = 'manager_url'").fetchone()
+            row = con.execute("SELECT value FROM settings WHERE key = ?", (kind + "_url",)).fetchone()
         return json.loads(row["value"]) if row else None
 
-    def save_manager_url(self, address):
+    def save_address(self, kind, address):
         with self._db() as con:
-            con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('manager_url', ?)", (json.dumps(address),))
+            con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (kind + "_url", json.dumps(address)))
 
     def channel_choices(self):
         with self._db() as con:
             return {
-                r["number"]: {"shown": bool(r["shown"]), "preset": r["preset"], "position": r["position"]}
+                r["number"]: {"shown": bool(r["shown"]), "preset": r["preset"], "position": r["position"], "network": r["network"]}
                 for r in con.execute("SELECT * FROM channels")
             }
 
     def save_channel(self, number, changes):
         if "preset" in changes and changes["preset"] is not None and changes["preset"] not in PRESETS:
             raise ValueError("preset must be FAST, BALANCED, SMOOTH or empty")
+        if changes.get("network") not in (None, NO_NETWORK, *STATION_NETWORKS):
+            raise ValueError("network must be Fox, CBS, NBC, ABC, none or empty")
         with self._db() as con:
             con.execute("INSERT OR IGNORE INTO channels (number) VALUES (?)", (number,))
             if "shown" in changes:
                 con.execute("UPDATE channels SET shown = ? WHERE number = ?", (int(changes["shown"]), number))
             if "preset" in changes:
                 con.execute("UPDATE channels SET preset = ? WHERE number = ?", (changes["preset"], number))
+            if "network" in changes:
+                con.execute("UPDATE channels SET network = ? WHERE number = ?", (changes["network"], number))
 
-    def save_order(self, numbers):
+    def save_order(self, numbers, antenna=False):
         """Listed channels come first, in this order. The rest follow by number."""
         with self._db() as con:
-            con.execute("UPDATE channels SET position = NULL")
+            con.execute("UPDATE channels SET position = NULL WHERE (number LIKE ?) = ?", (ANTENNA + "%", int(antenna)))
             for position, number in enumerate(dict.fromkeys(numbers)):
                 con.execute("INSERT OR IGNORE INTO channels (number) VALUES (?)", (number,))
                 con.execute("UPDATE channels SET position = ? WHERE number = ?", (position, number))
@@ -205,8 +225,8 @@ class Store:
     def merge(self, lineup):
         """Lineup rows with the saved choices applied, in display order."""
         choices = self.channel_choices()
-        blank = {"shown": True, "preset": None, "position": None}
-        rows = [{**c, **choices.get(c["number"], blank)} for c in lineup]
+        blank = {"shown": True, "preset": None, "position": None, "network": None}
+        rows = [{**c, **choices.get(c.get("key", c["number"]), blank)} for c in lineup]
 
         def order(row):
             try:
@@ -251,3 +271,27 @@ class Store:
     def cache_put(self, key, value):
         with self._db() as con:
             con.execute("INSERT OR REPLACE INTO cache (key, value) VALUES (?, ?)", (key, json.dumps(value)))
+
+    def movie_details(self):
+        with self._db() as con:
+            return {
+                r["id"]: {"at": r["at"], "ok": bool(r["ok"]), "details": json.loads(r["value"]) if r["value"] else None}
+                for r in con.execute("SELECT * FROM movie_details")
+            }
+
+    def save_movie_details(self, number, details):
+        """None means the provider had none. Any details saved earlier stay."""
+        with self._db() as con:
+            con.execute(
+                """INSERT INTO movie_details (id, at, ok, value) VALUES (?, ?, ?, ?)
+                   ON CONFLICT(id) DO UPDATE SET at = excluded.at, ok = excluded.ok, value = COALESCE(excluded.value, value)""",
+                (number, time.time(), int(details is not None), None if details is None else json.dumps(details)),
+            )
+
+    def movie_places(self):
+        with self._db() as con:
+            return {r["id"]: dict(r) for r in con.execute("SELECT * FROM movie_places")}
+
+    def save_movie_place(self, number, position, length):
+        with self._db() as con:
+            con.execute("INSERT OR REPLACE INTO movie_places VALUES (?, ?, ?, ?)", (number, position, length, time.time()))
