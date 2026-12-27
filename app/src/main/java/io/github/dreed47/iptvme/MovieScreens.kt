@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,14 +88,26 @@ fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, proble
         MenuScreen(name, emptyList(), note)
         return
     }
+    // A new key opens the page again at the top, with every row at its start.
+    var visit by remember { mutableIntStateOf(0) }
+    key(visit) { TitleRows(name, rows, problem, if (visit == 0) last else null, { visit++ }, onSearch, onList, onPick) }
+}
+
+@Composable
+private fun <T : Title> TitleRows(
+    name: String, rows: List<TitleRow<T>>, problem: String, last: Spotted?, onTop: () -> Unit, onSearch: (() -> Unit)?,
+    onList: (T) -> Unit, onPick: (Spotted) -> Unit,
+) {
     // Decided once: a background refresh must not move the viewer.
     val first = remember {
         rows.withIndex().firstOrNull { (_, r) -> r.name == last?.row && r.titles.any { it.id == last.id } }?.let { (i, _) -> i to last!!.id }
             ?: (0 to rows[0].titles[0].id)
     }
     val focus = remember { FocusRequester() }
+    val state = rememberLazyListState(if (first.first == 0) 0 else first.first + 1)
+    BackToTop(state.canScrollBackward) { onTop() }
     LazyColumn(
-        Modifier.fillMaxSize(), rememberLazyListState(if (first.first == 0) 0 else first.first + 1),
+        Modifier.fillMaxSize(), state,
         PaddingValues(vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item(key = "top") {
@@ -163,6 +177,12 @@ fun <T : Title> TitleSearchScreen(
     val result = remember { FocusRequester() }
     val back = remember { found.indexOfFirst { it.id == last } }      // set when returning from a title
     var listed by remember { mutableIntStateOf(back.coerceAtLeast(0)) }
+    val state = rememberLazyGridState()
+    BackToTop(state.canScrollBackward) {
+        listed = 0
+        state.scrollToItem(0)
+        result.requestSoon()
+    }
     Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 28.dp)) {
         Text("Search ${name.lowercase()}", color = white, fontSize = 32.sp)
         BasicTextField(
@@ -177,7 +197,7 @@ fun <T : Title> TitleSearchScreen(
             Modifier.padding(top = 14.dp), quiet, 20.sp,
         )
         LazyVerticalGrid(
-            GridCells.Adaptive(140.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 20.dp),
+            GridCells.Adaptive(140.dp), Modifier.fillMaxSize(), state, contentPadding = PaddingValues(vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             itemsIndexed(found, key = { _, m -> m.id }) { i, m ->

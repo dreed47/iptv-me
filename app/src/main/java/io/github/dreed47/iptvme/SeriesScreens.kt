@@ -59,10 +59,16 @@ fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: ((
     var ready by remember { mutableStateOf(false) }         // see MovieScreen
     val button = Modifier.focusProperties { canFocus = ready }
 
+    val state = rememberLazyListState(if (back >= 0) back + 1 else 0)
+    BackToTop(state.canScrollBackward) {
+        state.scrollToItem(0)
+        top.requestSoon()
+    }
+
     Box(Modifier.fillMaxSize()) {
         Backdrop(show.backdrop)
         LazyColumn(
-            Modifier.fillMaxSize(), rememberLazyListState(if (back >= 0) back + 1 else 0),
+            Modifier.fillMaxSize(), state,
             PaddingValues(horizontal = 48.dp, vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "top") {

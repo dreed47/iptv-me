@@ -1,5 +1,6 @@
 package io.github.dreed47.iptvme
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -66,6 +68,7 @@ import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONException
 
@@ -84,15 +87,34 @@ fun marked(text: String) = buildAnnotatedString {
     text.forEach { if (it == '★' || it == '✓') withStyle(SpanStyle(gold, fontWeight = FontWeight.Bold)) { append(it) } else append(it) }
 }
 
+/** While the viewer is [away] from the top of a long page, Back runs [toTop]. At the top, Back leaves the page as usual. */
+@Composable
+fun BackToTop(away: Boolean, toTop: suspend () -> Unit) {
+    val scope = rememberCoroutineScope()
+    BackHandler(away) { scope.launch { toTop() } }
+}
+
+/** Waits until a list that just moved has drawn the item for this requester, then gives it the focus. */
+suspend fun FocusRequester.requestSoon() {
+    repeat(2) { withFrameNanos { } }
+    runCatching { requestFocus() }
+}
+
 /** One screen of big buttons in a column. [note] tells the viewer about a problem. */
 @Composable
 fun MenuScreen(title: String, items: List<Pair<String, () -> Unit>>, note: String = "", start: Int = 0) {
     val focus = remember { FocusRequester() }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 48.dp, vertical = 28.dp), Arrangement.spacedBy(12.dp)) {
+    val top = remember { FocusRequester() }
+    val state = rememberScrollState()
+    BackToTop(state.canScrollBackward) {
+        state.scrollTo(0)
+        top.requestSoon()
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(state).padding(horizontal = 48.dp, vertical = 28.dp), Arrangement.spacedBy(12.dp)) {
         Text(title, color = white, fontSize = 32.sp)
         if (note.isNotEmpty()) Text(note, color = quiet, fontSize = 22.sp)
         items.forEachIndexed { i, (label, action) ->
-            Button(onClick = action, Modifier.width(520.dp).then(if (i == start) Modifier.focusRequester(focus) else Modifier)) {
+            Button(onClick = action, Modifier.width(520.dp).then(if (i == start) Modifier.focusRequester(focus) else Modifier).then(if (i == 0) Modifier.focusRequester(top) else Modifier)) {
                 Text(label, Modifier.padding(vertical = 6.dp), fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -115,6 +137,11 @@ fun ChannelGrid(
     val leaving = remember { Leaving(focusManager) }
     val now = rememberNow()
     val focus = remember { FocusRequester() }
+    BackToTop(state.canScrollBackward) {
+        aim = channels[0].key
+        state.scrollToItem(0)
+        focus.requestSoon()
+    }
     Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 28.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = white, fontSize = 32.sp)
@@ -154,7 +181,7 @@ fun ChannelGrid(
             } else part(channels)
         }
     }
-    LaunchedEffect(aim) { withFrameNanos { }; withFrameNanos { }; runCatching { focus.requestFocus() } }
+    LaunchedEffect(aim) { focus.requestSoon() }
 }
 
 /** Headings help only when there are both favorites and other channels. */
@@ -275,12 +302,18 @@ fun GamesScreen(server: Server, sport: Sport, last: String?, onPick: (Game) -> U
             list.isEmpty() -> Text("No games in the next few days", Modifier.padding(top = 12.dp), quiet, 22.sp)
         }
         if (rows.isNotEmpty()) {
+            val top = remember { FocusRequester() }
+            val state = rememberLazyListState((start - 2).coerceAtLeast(0))
+            BackToTop(state.canScrollBackward) {
+                state.scrollToItem(0)
+                top.requestSoon()
+            }
             LazyColumn(
-                Modifier.fillMaxSize(), rememberLazyListState((start - 2).coerceAtLeast(0)),
+                Modifier.fillMaxSize(), state,
                 PaddingValues(vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 itemsIndexed(rows, key = { _, r -> if (r is Game) r.id else "idle $r" }) { i, g ->
-                    val modifier = Modifier.fillMaxWidth().then(if (i == start) Modifier.focusRequester(focus) else Modifier)
+                    val modifier = Modifier.fillMaxWidth().then(if (i == start) Modifier.focusRequester(focus) else Modifier).then(if (i == 0) Modifier.focusRequester(top) else Modifier)
                     if (g !is Game) Button({}, modifier) {
                         Box(Modifier.width(36.dp)) { Star() }
                         Text("$g", Modifier.weight(1f), fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

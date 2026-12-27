@@ -88,6 +88,11 @@ fun GuideScreen(title: String, all: List<Channel>, guide: Guide, last: String?, 
     }
     fun rows(count: Int) = move(spot.copy(row = (spot.row + count).coerceIn(channels.indices)))
 
+    BackToTop(first > 0) {
+        picked = spot.copy(row = 0)
+        top = 0
+    }
+
     val focus = remember { FocusRequester() }
     Column(
         Modifier.fillMaxSize().focusRequester(focus).onKeyEvent { e ->

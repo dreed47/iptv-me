@@ -78,8 +78,8 @@ Netflix, Prime Video, Apple TV+, Disney+, Hulu, HBO Max, Paramount+, Peacock, PB
 To make a channel a favorite, hold OK on it. Hold OK again to remove it. Favorites are also at the
 top of the guide and of the **Antenna** and **IPTV** lists. The button at the top of a list switches between small and large blocks.
 
-Back takes you one step out, and always to the top of Home in the end. At the top of Home, press it twice
-to close the app.
+When you are down a long page, Back takes you to its top first. At the top, Back takes you one step out,
+and always to Home in the end. At the top of Home, press it twice to close the app.
 
 **Games** lists games from the NFL, college football, the NBA, the NHL and MLB for the next
 week, with the channels that show each one. Choose your teams on the settings page, under
