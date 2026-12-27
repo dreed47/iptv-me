@@ -91,15 +91,16 @@ page offers 4K when there is a 4K version. To hide the rows of a
 service, use the settings page, under **Playback**.
 
 **Your watchlist** is a row on Home. Hold OK on a movie or series to add it, and hold OK again to
-remove it. Each person has their own watchlist, and it stays in this app.
+remove it. Each profile has its own watchlist, and it stays in this app.
 
 **Movies** and **Series** list the shared library: what you picked in IPTV Manager. The page of a
 title has a button that adds it to the library or removes it, for everyone and for each media server
 that uses the library. The app keeps your place in each title, and shows subtitles when the file has
 them.
 
-**People** each have their own favorites, watchlist and Continue watching. Add them on the settings page,
-under **People**. With two or more, the app asks who's watching when it opens. A kids person sees
+**Profiles** each have their own favorites, watchlist and Continue watching. Add them on the settings page,
+under **Profiles**. Tap the picture of a profile to upload your own or choose a character. With two or
+more profiles, the app asks who's watching when it opens. A kids profile sees
 only the channels, movies and series you allow, plus streaming rows rated up to PG and TV-PG. Set
 a PIN there too, so children can't switch to someone else. It locks only this app, not the TV.
 

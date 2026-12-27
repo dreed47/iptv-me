@@ -62,6 +62,12 @@ section > details { background: none; border: 0; border-top: 1px solid var(--lin
 section > details summary { font-size: 19px; }
 #newPerson { margin-top: 14px; }
 .person input { flex: 1; min-width: 0; } .row.person > button { width: auto; }
+.row.person > .face { width: 60px; height: 60px; }
+.face { padding: 0; border: 0; border-radius: 50%; overflow: hidden; flex: none; color: #fff; font-size: 28px; font-weight: 700; }
+.face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 12px; padding: 4px 0 14px; }
+.faces .face { width: 100%; aspect-ratio: 1; } .faces .face[aria-pressed=true] { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--go); }
+.faces .wide { grid-column: 1 / -1; }
 #managerStatus, #antennaStatus { min-height: 1.5em; margin-bottom: 6px; }
 a { color: var(--go); }
 #note { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 8px; }
@@ -73,7 +79,7 @@ a { color: var(--go); }
   <h1>IPTV Me</h1>
   <nav id="tabs" role="tablist" aria-label="Settings">
     <button role="tab" id="tab-channels" aria-controls="channels-page">Channels</button>
-    <button role="tab" id="tab-people" aria-controls="people-page">People</button>
+    <button role="tab" id="tab-profiles" aria-controls="profiles-page">Profiles</button>
     <button role="tab" id="tab-sports" aria-controls="sports-page">Sports</button>
     <button role="tab" id="tab-playback" aria-controls="playback-page">Playback</button>
     <button role="tab" id="tab-sources" aria-controls="sources-page">Sources</button>
@@ -93,13 +99,13 @@ a { color: var(--go); }
   </section>
 </div>
 
-<div id="people-page" role="tabpanel" aria-labelledby="tab-people" hidden>
+<div id="profiles-page" role="tabpanel" aria-labelledby="tab-profiles" hidden>
   <section>
-    <h2>Who’s watching</h2>
-    <p>Each person has their own Home channels and Continue watching.</p>
+    <h2>Profiles</h2>
+    <p>Each profile has its own favorites, watchlist and Continue watching. Tap a picture to change it.</p>
     <div id="everyone"></div>
     <form class="source" id="newPerson">
-      <input type="text" maxlength="20" autocomplete="off" placeholder="Add a name" aria-label="Name to add">
+      <input type="text" maxlength="20" autocomplete="off" placeholder="Add a profile" aria-label="Name of the profile to add">
       <label class="wide">This is a kids profile <input type="checkbox"></label>
       <button type="submit">Add</button>
     </form>
@@ -215,7 +221,7 @@ const ADVANCED = [
   ["catch_up_speed", "Speed while filling up (1 is full speed)", 0.9, 0.99, 0.01],
   ["retry_seconds", "Seconds before the first reconnect", 1, 30, 1]];
 const FIRST = 40;
-let people = [], hasPin = false, kids = null, settings, sports, services, channels = [], stations = [], noteTimer, kind = "iptv", showAll = false;
+let people = [], characters = [], picking = null, hasPin = false, kids = null, settings, sports, services, channels = [], stations = [], noteTimer, kind = "iptv", showAll = false;
 const opened = new Set();  // channels whose options are open
 
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -342,8 +348,44 @@ async function loadPeople() {
   kids = people.some(x => x.kids) ? await call("api/kids") : null;
 }
 const savePeople = work => save(async () => { await work(); await loadPeople(); }, drawPeople);
+const FACES = ["#2f6fb0", "#9a4f9e", "#b5572b", "#3c7f4c", "#7a6a1e", "#8c3a4b"];  // as in People.kt
+function face(p, i, props) {
+  const b = make("button", { type: "button", className: "face", ...props });
+  if (p.picture) b.append(make("img", { src: p.picture, alt: "" }));
+  else { b.style.background = FACES[i % FACES.length]; b.textContent = [...p.name][0].toUpperCase(); }
+  return b;
+}
+// Cuts a photo to a small square here. This also drops what a phone hides in it, such as the place.
+async function square(file) {
+  const img = new Image(), url = URL.createObjectURL(file);
+  try {
+    img.src = url;
+    await img.decode().catch(() => { throw new Error("This browser can’t open that picture"); });
+    const side = Math.min(img.naturalWidth, img.naturalHeight), canvas = make("canvas", { width: 320, height: 320 }), pen = canvas.getContext("2d");
+    pen.fillStyle = "#fff"; pen.fillRect(0, 0, 320, 320);
+    // In a tall photo the face is more often above the middle.
+    pen.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 3, side, side, 0, 0, 320, 320);
+    return await new Promise((done, failed) => canvas.toBlob(b => b ? done(b) : failed(new Error("This browser can’t use that picture")), "image/jpeg", 0.88));
+  } finally { URL.revokeObjectURL(url); }
+}
+function pictures(p, i) {
+  const use = character => { picking = null; savePeople(() => call(`api/people/${p.id}/character`, "PUT", { character })); };
+  const file = make("input", { type: "file", accept: "image/*", hidden: true });
+  file.onchange = () => file.files[0] && savePeople(async () => {
+    const image = await square(file.files[0]);
+    const r = await fetch(`api/people/${p.id}/photo`, { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body: image });
+    if (!r.ok) throw new Error("That picture didn’t save");
+    picking = null;
+  });
+  return make("div", { className: "faces" },
+    make("button", { type: "button", className: "wide", textContent: "Upload a picture", onclick: () => file.click() }), file,
+    ...characters.map(c => face(c, 0, { ariaLabel: c.id, ariaPressed: String(c.picture === p.picture), onclick: () => use(c.id) })),
+    face({ name: p.name }, i, { ariaLabel: "First letter of the name", ariaPressed: String(!p.picture), onclick: () => use(null) }));
+}
 function drawPeople() {
-  $("everyone").replaceChildren(...people.map(p => {
+  $("everyone").replaceChildren(...people.flatMap((p, i) => {
+    const picture = face(p, i, { ariaLabel: `Picture for ${p.name}`, ariaExpanded: String(picking === p.id) });
+    picture.onclick = () => { picking = picking === p.id ? null : p.id; drawPeople(); };
     const name = make("input", { type: "text", value: p.name, maxLength: 20, autocomplete: "off", ariaLabel: "Name" });
     name.onchange = () => savePeople(() => call("api/people/" + p.id, "PUT", { name: name.value }));
     const remove = make("button", { textContent: "Remove", ariaLabel: "Remove " + p.name });
@@ -351,10 +393,11 @@ function drawPeople() {
       if (remove.dataset.sure) return savePeople(() => call("api/people/" + p.id, "DELETE"));
       remove.dataset.sure = "1"; remove.textContent = "Select again"; note(`This also removes ${p.name}’s Continue watching.`);
     };
-    return make("div", { className: "row person" }, name, ...(p.kids ? [make("small", { textContent: "Kids" })] : []), ...(people.length > 1 ? [remove] : []));
+    return [make("div", { className: "row person" }, picture, name, ...(p.kids ? [make("small", { textContent: "Kids" })] : []), ...(people.length > 1 ? [remove] : [])),
+      ...(picking === p.id ? [pictures(p, i)] : [])];
   }));
   $("pinBox").hidden = $("kidsBox").hidden = !kids;
-  $("pinState").textContent = hasPin ? "A PIN is set. The TV asks for it when someone leaves Kids." : "No PIN yet, so kids can switch to another person. Set one here.";
+  $("pinState").textContent = hasPin ? "A PIN is set. The TV asks for it when someone leaves Kids." : "No PIN yet, so kids can switch to another profile. Set one here.";
   $("pinState").className = hasPin ? "" : "warn"; $("pinOff").hidden = !hasPin;
   if (kids) drawKids();
   drawChannels();
@@ -408,7 +451,7 @@ $("find").oninput = drawChannels;
 $("all").onclick = () => { showAll = true; drawChannels(); };
 $("kind").onclick = e => { if (e.target.dataset.kind) { kind = e.target.dataset.kind; showAll = false; drawChannels(); } };
 // The tab is in the address, so Back and reload keep your place.
-const TABS = ["channels", "people", "sports", "playback", "sources"];
+const TABS = ["channels", "profiles", "sports", "playback", "sources"];
 function showTab() {
   const now = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "channels";
   TABS.forEach(t => { $(t + "-page").hidden = t !== now; $("tab-" + t).ariaSelected = String(t === now); $("tab-" + t).tabIndex = t === now ? 0 : -1; });
@@ -429,7 +472,7 @@ $("reset").onclick = e => {
 };
 (async () => {
   try {
-    const [s, sp, sv, c, h, a, manager, antenna] = await Promise.all([call("api/settings"), call("api/sports"), call("api/services"), call("api/channels"), call("api/history"), call("api/antenna"), call("api/source/manager"), call("api/source/antenna"), loadPeople()]);
+    const [s, sp, sv, c, h, a, manager, antenna] = await Promise.all([call("api/settings"), call("api/sports"), call("api/services"), call("api/channels"), call("api/history"), call("api/antenna"), call("api/source/manager"), call("api/source/antenna"), loadPeople(), call("api/characters").then(x => characters = x.characters)]);
     settings = s; sports = sp; services = sv; channels = c.channels; stations = a.channels;
     drawSource("manager", manager); drawSource("antenna", antenna); drawSettings(); drawPeople(); drawHistory(h);
     if (!manager.address && !location.hash) location.hash = "sources";

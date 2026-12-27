@@ -7,11 +7,13 @@ import org.junit.Test
 
 class PeopleTest {
     private val people = parsePeople(
-        """{"people":[{"id":1,"name":"Ann","kids":false},{"id":2,"name":"Bo","kids":false},{"id":3,"name":"Kids","kids":true}],"pin":true}""",
+        """{"people":[{"id":1,"name":"Ann","kids":false},{"id":2,"name":"Bo","kids":false,"picture":null},{"id":3,"name":"Kids","kids":true,"picture":"/static/characters/owl.png?v=1"}],"pin":true}""",
     )
 
     @Test fun readsPeople() {
-        assertEquals(Person("3", "Kids", true), people.find("3"))
+        assertEquals(Person("3", "Kids", true, "/static/characters/owl.png?v=1"), people.find("3"))
+        assertEquals(null, people.find("1")?.picture)     // from an older settings server
+        assertEquals(null, people.find("2")?.picture)
         assertEquals(null, people.find("9"))
         assertEquals(null, people.find(null))
     }

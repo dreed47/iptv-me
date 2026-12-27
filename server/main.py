@@ -11,9 +11,9 @@ import urllib.parse
 import urllib.request
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -22,7 +22,7 @@ from games import Games, fetch_schedule, fetch_search, station_network
 from guide import Guide
 from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, pick_title, fetch_movie, fetch_movies
 from series import Series, fetch_series, fetch_series_list
-from store import ANTENNA, FEED, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, check_address
+from store import ANTENNA, CHARACTERS, FEED, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, character_address, check_address
 from streaming import KidsStreaming, Streaming, fetch_tmdb, find_titles, with_library
 
 logger = logging.getLogger("uvicorn.error")
@@ -35,6 +35,7 @@ GUIDE_MAX_BYTES = 40_000_000
 MANAGER_GUIDE_FRESH_SECONDS = 1800
 ANTENNA_GUIDE_FRESH_SECONDS = 6 * 3600
 GUIDE_HOURS = 24
+PHOTO_MAX_BYTES = 500_000         # the page makes a photo much smaller than this before it sends it
 PIN_TRIES = 5
 PIN_WAIT_SECONDS = 60
 NOT_FOR_KIDS = re.compile(r"XXX|ADULT", re.IGNORECASE)      # never offered in the search for kids' channels
@@ -221,6 +222,10 @@ class Place(BaseModel):
 class Person(BaseModel):
     name: str = Field(max_length=100)
     kids: bool = False
+
+
+class Character(BaseModel):
+    character: str | None
 
 
 class NewName(BaseModel):
@@ -430,6 +435,39 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         viewer(person)
         checked(store.remove_person, person)
         return {"ok": True}
+
+    @app.get("/api/characters")
+    def characters():
+        """The drawings to choose from for a profile."""
+        return {"characters": [{"id": name, "picture": character_address(name)} for name in CHARACTERS]}
+
+    @app.put("/api/people/{person}/character")
+    def save_character(person: int, body: Character):
+        viewer(person)
+        checked(store.save_character, person, body.character)
+        return {"ok": True}
+
+    async def photo_sent(request: Request):
+        image = bytearray()
+        async for part in request.stream():
+            image += part
+            if len(image) > PHOTO_MAX_BYTES:
+                raise HTTPException(413, "That picture is too large")
+        return bytes(image)
+
+    @app.put("/api/people/{person}/photo")
+    def save_photo(person: int, image: Annotated[bytes, Depends(photo_sent)]):
+        viewer(person)
+        checked(store.save_photo, person, image)
+        return {"ok": True}
+
+    @app.get("/api/people/{person}/photo")
+    def photo(person: int):
+        image = store.photo(person)
+        if not image:
+            raise HTTPException(404, "No photo")
+        return Response(image, media_type="image/jpeg", headers={
+            "Cache-Control": "private, max-age=31536000", "X-Content-Type-Options": "nosniff"})   # a new photo has a new address
 
     @app.put("/api/pin")
     def save_pin(body: Pin):

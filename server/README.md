@@ -19,8 +19,11 @@ straight from those to the TV, so playback continues if this container is down.
   the titles)
 - TV app adds a title to the library, or removes it: `PUT` or `DELETE` on
   `/api/movies/ID/picked` or `/api/series/ID/picked`, passed on to IPTV Manager
-- TV app changes a person's watchlist: `PUT` or `DELETE` on
+- TV app changes a profile's watchlist: `PUT` or `DELETE` on
   `/api/movies/ID/watchlist` or `/api/series/ID/watchlist`, stored here
+- Page changes a profile's picture: `PUT /api/people/ID/character` with
+  `{"character":"owl"}`, or `PUT /api/people/ID/photo` with a JPEG of up to
+  500 KB. `GET /api/characters` lists the characters
 
 ## Run
 

@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -33,6 +34,7 @@ import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,14 +42,15 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
 
-/** Someone who watches. For [kids], the settings server sends only what a grown-up allowed. */
-data class Person(val id: String, val name: String, val kids: Boolean)
+/** A profile. For [kids], the settings server sends only what a grown-up allowed. [picture] is a path on that server. */
+data class Person(val id: String, val name: String, val kids: Boolean, val picture: String? = null)
 
 /** Everyone who watches, and whether leaving the kids needs a PIN. */
 data class People(val all: List<Person>, val pin: Boolean) {
@@ -60,7 +63,7 @@ data class People(val all: List<Person>, val pin: Boolean) {
 fun parsePeople(json: String): People {
     val o = JSONObject(json)
     return People(
-        o.getJSONArray("people").objects().map { Person(it.get("id").toString(), it.getString("name"), it.getBoolean("kids")) },
+        o.getJSONArray("people").objects().map { Person(it.get("id").toString(), it.getString("name"), it.getBoolean("kids"), it.optString("picture").takeIf { path -> path.startsWith("/") }) },
         o.getBoolean("pin"),
     )
 }
@@ -69,7 +72,7 @@ private val faces = listOf(Color(0xFF2F6FB0), Color(0xFF9A4F9E), Color(0xFFB5572
 
 /** Asks who is watching. The person with the id [last] has the focus, so the usual choice is one press. */
 @Composable
-fun WhoScreen(people: List<Person>, last: String?, problem: String, onAddress: () -> Unit, onPick: (Person) -> Unit) {
+fun WhoScreen(address: String, people: List<Person>, last: String?, problem: String, onAddress: () -> Unit, onPick: (Person) -> Unit) {
     val focus = remember { FocusRequester() }
     val start = remember { people.indexOfFirst { it.id == last }.coerceAtLeast(0) }
     Column(Modifier.fillMaxSize().padding(top = 90.dp), Arrangement.spacedBy(36.dp), Alignment.CenterHorizontally) {
@@ -84,8 +87,10 @@ fun WhoScreen(people: List<Person>, last: String?, problem: String, onAddress: (
                     shape = ButtonDefaults.shape(RoundedCornerShape(16.dp)), contentPadding = PaddingValues(12.dp),
                 ) {
                     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-                        Box(Modifier.size(100.dp).background(faces[i % faces.size], CircleShape), Alignment.Center) {
+                        Box(Modifier.size(100.dp).background(faces[i % faces.size], CircleShape).clip(CircleShape), Alignment.Center) {
+                            // Under the picture, for while it loads and for when it can't.
                             Text(p.name.take(1).uppercase(), color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Bold)
+                            p.picture?.let { AsyncImage(rememberPicture(address + it), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                         }
                         Text(p.name, fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

@@ -190,7 +190,7 @@ private fun Household(request: String?, visit: Int, visible: Boolean, untouched:
             everyone == null || (everyone.size == 1 && !tried) -> key(problem.isEmpty()) {
                 MenuScreen("IPTV Me", if (problem.isEmpty()) emptyList() else listOf("Change address" to { changing = true }), problem.ifEmpty { "Connecting" })
             }
-            else -> key(everyone.map { it.id }) { WhoScreen(everyone, last, problem, onAddress = { changing = true }) { pick(it) } }
+            else -> key(everyone.map { it.id }) { WhoScreen(address, everyone, last, problem, onAddress = { changing = true }) { pick(it) } }
         }
     }
 }
@@ -603,7 +603,7 @@ private fun App(
                     if (c != null && (!kids || c.all.isNotEmpty())) "Guide" to { screen = if (c.antenna.isNotEmpty()) Screen.GUIDE else Screen.IPTV_GUIDE } else null,
                     if (c != null && !kids) "Games" to { screen = Screen.SPORTS } else null,
                     if (c != null && kids && c.settings.kidsYouTube) "YouTube" to { if (!context.openApp(YOUTUBE)) note = "This TV has no YouTube app" } else null,
-                    if (!alone) "Switch person" to onSwitch else null,
+                    if (!alone) "Switch profile" to onSwitch else null,
                     if (problem.isNotEmpty() && !kids) "Change address" to onAddress else null,
                 )
                 // A new key puts the focus on the first button when the list goes from empty to full.

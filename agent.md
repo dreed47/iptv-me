@@ -136,8 +136,9 @@ Everything is also on the web page `$ME`. All calls take and return JSON. Read f
 
 | What | Call |
 |---|---|
-| People | `POST /api/people` with `{"name":"Sam","kids":false}`. Read the list first: there is already one person, whom you can rename with `PUT /api/people/ID`. |
-| Favorites | `PUT /api/channels/NUMBER?person=ID` with `{"favorite":true}`. Give each person 5 to 10. |
+| Profiles | `POST /api/people` with `{"name":"Sam","kids":false}`. Read the list first: there is already one profile, which you can rename with `PUT /api/people/ID`. |
+| Profile pictures | `PUT /api/people/ID/character` with `{"character":"owl"}`. `GET /api/characters` lists them. For a photo, the user taps the picture on the web page, under **Profiles**. |
+| Favorites | `PUT /api/channels/NUMBER?person=ID` with `{"favorite":true}`. Give each profile 5 to 10. |
 | Hide a channel | `PUT /api/channels/NUMBER` with `{"shown":false}` |
 | Antenna networks | `PUT /api/channels/ant:8.1` with `{"network":"NBC"}` (`Fox`, `CBS`, `NBC` or `ABC`). Games then offers the free antenna channel first. |
 | Teams | `PUT /api/settings` with `{"changes":{"teams":{"nfl":["CHI"],"nba":["CHI"]}}}`. This replaces the teams of every sport. Get the codes from `GET /api/sports`. |
@@ -148,12 +149,12 @@ Everything is also on the web page `$ME`. All calls take and return JSON. Read f
 
 For kids, suggest the children's channels in the lineup, and let the parent say yes to the list.
 Nothing is allowed until it's on that list. The parent sets the PIN on the web page, under
-**People**; don't choose one or ask for it in chat.
+**Profiles**; don't choose one or ask for it in chat.
 
 Leave the buffer settings alone. If a channel stops often, set that channel to `SMOOTH`:
 `PUT /api/channels/NUMBER` with `{"preset":"SMOOTH"}`.
 
-**Check:** `GET /api/config?person=ID` shows the right favorites for each person.
+**Check:** `GET /api/config?person=ID` shows the right favorites for each profile.
 
 ## Step 5: Build the app
 
@@ -201,14 +202,14 @@ then `adb connect` with the address on the main page of that setting.
 
 Afterward, suggest that the user turns debugging off again. They need it only for updates.
 
-**Check:** ask the user to open **IPTV Me**, and play one channel. With two or more people, it
+**Check:** ask the user to open **IPTV Me**, and play one channel. With two or more profiles, it
 asks who's watching first.
 
 ## Finish
 
 Tell the user, in a few lines:
 
-- the two web pages: IPTV Manager for channels, movies and series; IPTV Me for favorites, people,
+- the two web pages: IPTV Manager for channels, movies and series; IPTV Me for favorites, profiles,
   teams and playback
 - on the TV: hold OK on a channel to make it a favorite; press OK while watching for options
 - how many people can watch at once

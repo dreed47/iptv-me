@@ -96,12 +96,14 @@ class PeopleTest(unittest.TestCase):
                 CREATE TABLE episode_places (id TEXT PRIMARY KEY, series TEXT NOT NULL, position REAL NOT NULL, length REAL NOT NULL,
                                              updated REAL NOT NULL, watched INTEGER NOT NULL);
                 INSERT INTO episode_places VALUES ('501', '81', 0, 3000, 4, 1);
+                CREATE TABLE people (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kids INTEGER NOT NULL DEFAULT 0);
             """)
             con.close()
             for _ in range(2):          # opening it again changes nothing more
                 store = Store(path)
                 (first,) = store.people()
                 self.assertFalse(first["kids"])
+                self.assertIsNone(first["picture"])
                 self.assertEqual(store.favorites(first["id"]), {"5"})
                 self.assertEqual(store.channel_choices()["5"], {"shown": True, "preset": "FAST", "network": None})
                 self.assertEqual(store.movie_places(first["id"])["71"]["position"], 500)
@@ -132,7 +134,47 @@ class PeopleTest(unittest.TestCase):
         self.assertEqual(self.put(f"/api/people/{self.me}", name="  First   One "), 200)
         self.assertEqual(self.put("/api/people/99", name="Nobody"), 404)
         self.assertEqual(self.get("/api/people"), {"people": [
-            {"id": self.me, "name": "First One", "kids": False}, {"id": kids, "name": "Kids", "kids": True}], "pin": False})
+            {"id": self.me, "name": "First One", "kids": False, "picture": None}, {"id": kids, "name": "Kids", "kids": True, "picture": None}], "pin": False})
+
+    def picture(self, person):
+        return next(p["picture"] for p in self.get("/api/people")["people"] if p["id"] == person)
+
+    def test_a_character_for_a_profile(self):
+        offered = self.get("/api/characters")["characters"]
+        self.assertGreaterEqual(len(offered), 12)
+        for c in offered:
+            reply = self.http.get(c["picture"])
+            self.assertEqual((reply.status_code, reply.headers["content-type"]), (200, "image/png"), c["id"])
+        where = f"/api/people/{self.me}/character"
+        self.assertEqual(self.put(where, character="owl"), 200)
+        self.assertIn("/owl.png", self.picture(self.me))
+        for bad in ("", "photo", "../icon-192"):
+            self.assertEqual(self.put(where, character=bad), 422, bad)
+        self.assertEqual(self.put("/api/people/99/character", character="owl"), 404)
+        self.assertEqual(self.put(where, character=None), 200)
+        self.assertIsNone(self.picture(self.me))
+
+    def test_a_photo_for_a_profile(self):
+        one, two = (b"\xff\xd8\xff" + bytes([n]) * 50 + b"\xff\xd9" for n in (1, 2))
+        where = f"/api/people/{self.me}/photo"
+        send = lambda image, to=where: self.http.put(to, content=image, headers={"Content-Type": "image/jpeg"}).status_code
+        self.assertEqual(self.http.get(where).status_code, 404)
+        self.assertEqual(send(one), 200)
+        first = self.picture(self.me)
+        reply = self.http.get(first)
+        self.assertEqual((reply.content, reply.headers["content-type"]), (one, "image/jpeg"))
+        self.assertEqual(send(two), 200)
+        self.assertNotEqual(self.picture(self.me), first)   # a new address, so no TV keeps the old photo
+        for bad, code in ((b"", 422), (b"<script>", 422), (one[:-2], 422), (one[:-2] + b"x" * main.PHOTO_MAX_BYTES, 413)):
+            self.assertEqual(send(bad), code)
+        self.assertEqual(self.http.get(self.picture(self.me)).content, two)
+        self.assertEqual(send(one, "/api/people/99/photo"), 404)
+        self.put(f"/api/people/{self.me}/character", character="fox")
+        self.assertIsNone(self.store.photo(self.me))        # not kept once it isn't shown
+        other = self.add("Other")
+        send(one, f"/api/people/{other}/photo")
+        self.assertEqual(self.http.delete(f"/api/people/{other}").status_code, 200)
+        self.assertIsNone(self.store.photo(other))
 
     def test_the_pin(self):
         check = lambda pin: self.http.post("/api/pin/check", json={"pin": pin})

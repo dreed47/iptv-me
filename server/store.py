@@ -16,6 +16,10 @@ FEED = "feed:"              # a kids' channel straight from the provider's feed,
 NO_NETWORK = "none"
 MOST_PEOPLE = 12
 LONGEST_NAME = 20
+CHARACTERS_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "characters")
+CHARACTERS = tuple(sorted(f[:-4] for f in os.listdir(CHARACTERS_FOLDER) if f.endswith(".png")))
+CHARACTERS_VERSION = 1      # raise it when a drawing changes, so nobody keeps the old one
+PHOTO = "photo"             # in people.picture. Anything else there is the name of a character
 KIDS_KINDS = ("channel", "movie", "series")
 STATION_NETWORKS = ("Fox", "CBS", "NBC", "ABC")
 HISTORY_DAYS = 90
@@ -132,6 +136,10 @@ def check(key, value):
     return int(value)
 
 
+def character_address(character):
+    return f"/static/characters/{character}.png?v={CHARACTERS_VERSION}"
+
+
 class Store:
     def __init__(self, path):
         self.path = path
@@ -149,8 +157,10 @@ class Store:
                 CREATE TABLE IF NOT EXISTS people (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT NOT NULL,
-                    kids INTEGER NOT NULL DEFAULT 0
+                    kids INTEGER NOT NULL DEFAULT 0,
+                    picture TEXT
                 );
+                CREATE TABLE IF NOT EXISTS photos (person INTEGER PRIMARY KEY, image BLOB NOT NULL, version TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS favorites (person INTEGER NOT NULL, number TEXT NOT NULL, PRIMARY KEY (person, number));
                 CREATE TABLE IF NOT EXISTS watchlist (
                     person INTEGER NOT NULL,
@@ -191,6 +201,8 @@ class Store:
         def columns(table):
             return [r["name"] for r in con.execute(f"PRAGMA table_info({table})")]
 
+        if "picture" not in columns("people"):
+            con.execute("ALTER TABLE people ADD COLUMN picture TEXT")     # made before 0.16
         if not con.execute("SELECT 1 FROM people").fetchone():
             con.execute("INSERT INTO people (name) VALUES ('Me')")
         first = con.execute("SELECT MIN(id) FROM people WHERE NOT kids").fetchone()[0]
@@ -271,7 +283,17 @@ class Store:
 
     def people(self):
         with self._db() as con:
-            return [{**dict(r), "kids": bool(r["kids"])} for r in con.execute("SELECT id, name, kids FROM people ORDER BY kids, id")]
+            rows = con.execute(
+                """SELECT id, name, kids, picture, version FROM people LEFT JOIN photos ON photos.person = people.id AND picture = ?
+                   ORDER BY kids, id""", (PHOTO,)).fetchall()
+        return [{"id": r["id"], "name": r["name"], "kids": bool(r["kids"]), "picture": self._picture(r)} for r in rows]
+
+    @staticmethod
+    def _picture(row):
+        """The address of the picture on this server, or None for the first letter of the name."""
+        if row["version"]:
+            return f"/api/people/{row['id']}/photo?v={row['version']}"
+        return character_address(row["picture"]) if row["picture"] in CHARACTERS else None
 
     @staticmethod
     def _name(con, name, person=None):
@@ -286,12 +308,35 @@ class Store:
         with self._db() as con:
             name = self._name(con, name)
             if con.execute("SELECT COUNT(*) FROM people").fetchone()[0] >= MOST_PEOPLE:
-                raise ValueError(f"{MOST_PEOPLE} people is the most")
+                raise ValueError(f"{MOST_PEOPLE} profiles is the most")
             return con.execute("INSERT INTO people (name, kids) VALUES (?, ?)", (name, int(kids))).lastrowid
 
     def rename_person(self, person, name):
         with self._db() as con:
             con.execute("UPDATE people SET name = ? WHERE id = ?", (self._name(con, name, person), person))
+
+    def save_character(self, person, character):
+        """Show a character for this person, or with None the first letter of the name. A photo is deleted."""
+        if character is not None and character not in CHARACTERS:
+            raise ValueError("Choose one of the characters")
+        with self._db() as con:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute("UPDATE people SET picture = ? WHERE id = ?", (character, person))
+            con.execute("DELETE FROM photos WHERE person = ?", (person,))
+
+    def save_photo(self, person, image):
+        if not (image.startswith(b"\xff\xd8\xff") and image.rstrip(b"\0").endswith(b"\xff\xd9")):
+            raise ValueError("That isn\u2019t a JPEG picture")
+        with self._db() as con:
+            con.execute("BEGIN IMMEDIATE")
+            if con.execute("UPDATE people SET picture = ? WHERE id = ?", (PHOTO, person)).rowcount:
+                version = hashlib.sha256(image).hexdigest()[:16]
+                con.execute("INSERT OR REPLACE INTO photos (person, image, version) VALUES (?, ?, ?)", (person, image, version))
+
+    def photo(self, person):
+        with self._db() as con:
+            row = con.execute("SELECT image FROM photos WHERE person = ?", (person,)).fetchone()
+        return row and row["image"]
 
     def remove_person(self, person):
         """Also forgets their favorites and places. One grown-up always stays."""
@@ -300,7 +345,7 @@ class Store:
             if not con.execute("SELECT 1 FROM people WHERE NOT kids AND id != ?", (person,)).fetchone():
                 raise ValueError("Someone who isn\u2019t a kid has to stay")
             con.execute("DELETE FROM people WHERE id = ?", (person,))
-            for table in ("favorites", "watchlist", "movie_places", "episode_places"):
+            for table in ("favorites", "watchlist", "movie_places", "episode_places", "photos"):
                 con.execute(f"DELETE FROM {table} WHERE person = ?", (person,))
 
     def _pin(self):
