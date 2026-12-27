@@ -28,6 +28,9 @@ straight from those to the TV, so playback continues if this container is down.
   `{"character":"owl"}`, or `PUT /api/people/ID/photo` with a JPEG of up to
   500 KB. `GET /api/characters` lists the characters
 
+- Page shows updates: `GET /api/update` (this version, the newest one on GitHub, and what
+  changed). `GET /health` also has the version
+
 ## Run
 
 ```bash
@@ -41,6 +44,19 @@ docker compose up -d --build
    channels.
 4. Under **Antenna channels**, set the network for each local NBC, ABC, CBS and
    Fox station. Games then offers the antenna first.
+
+### Update
+
+The page says when GitHub has a newer version. It never updates by itself. When nobody is
+watching, run:
+
+```bash
+./update.sh
+```
+
+It gets the newest version, builds it, and restarts the server. Your settings stay. If the build
+fails, the running copy stays up. To never ask GitHub, set `UPDATE_CHECK=off` in `.env` and run
+`docker compose up -d`.
 
 ### Streaming rows
 

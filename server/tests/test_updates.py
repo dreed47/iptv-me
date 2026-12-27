@@ -1,0 +1,92 @@
+"""The check for a newer release. It never reaches the internet here."""
+import os
+import re
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import main
+import updates
+from fastapi.testclient import TestClient
+
+
+class UpdatesTest(unittest.TestCase):
+    def setUp(self):
+        self.now, self.asked = 0, 0
+        self.answer = {"tag_name": "v0.19", "body": "- One\r\n- Two\r\n"}
+
+    def fetch(self):
+        self.asked += 1
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+    def make(self, version="0.18", **more):
+        return updates.Updates(self.fetch, version=version, clock=lambda: self.now, **more)
+
+    def test_numbers_are_compared_as_numbers(self):
+        self.assertGreater(updates.numbers("v0.18"), updates.numbers("0.9"))
+        self.assertGreater(updates.numbers("0.18.1"), updates.numbers("0.18"))
+        self.assertEqual(updates.numbers("1.0"), updates.numbers("1"))
+        for bad in ("", None, "beta 1", "0.18-rc1", "0.18\n0.19", "v", "1.2.3.4.5", 18, "٣.٤"):
+            self.assertIsNone(updates.numbers(bad), bad)
+
+    def test_a_newer_release_is_offered_with_its_notes(self):
+        self.assertEqual(self.make().state(), {"version": "0.18", "latest": "0.19", "available": True, "notes": "- One\n- Two"})
+
+    def test_the_same_release_shows_whats_new_and_an_older_one_nothing(self):
+        same, ahead = self.make("0.19").state(), self.make("0.20").state()
+        self.assertEqual((same["available"], same["notes"]), (False, "- One\n- Two"))
+        self.assertEqual((ahead["available"], ahead["notes"]), (False, ""))
+
+    def test_asks_only_every_few_hours_and_sooner_after_a_failure(self):
+        check = self.make()
+        check.state(), check.state()
+        self.assertEqual(self.asked, 1)
+        self.now += updates.FRESH_SECONDS
+        self.answer = OSError("no internet")
+        self.assertTrue(check.state()["available"])      # keeps what it knew
+        check.state()
+        self.assertEqual(self.asked, 2)
+        self.now += updates.RETRY_SECONDS
+        check.state()
+        self.assertEqual(self.asked, 3)
+
+    def test_odd_answers_offer_nothing(self):
+        for odd in (OSError(), {}, [], {"tag_name": None}, {"tag_name": "beta 1"}):
+            self.answer = odd
+            self.assertEqual(self.make().state(), {"version": "0.18", "latest": None, "available": False, "notes": ""})
+        self.answer = {"tag_name": "0.19", "body": None}
+        self.assertEqual(self.make().state()["notes"], "")
+
+    def test_off_never_asks(self):
+        self.assertFalse(self.make(on=False).state()["available"])
+        self.assertEqual(self.asked, 0)
+
+    def test_the_request_names_nobody_and_large_answers_are_refused(self):
+        reply = mock.MagicMock()
+        reply.__enter__.return_value.read.return_value = b"x" * (updates.MAX_BYTES + 1)
+        with mock.patch.object(updates.urllib.request, "urlopen", return_value=reply) as opened:
+            self.assertRaises(ValueError, updates.fetch_release)
+        request = opened.call_args.args[0]
+        self.assertTrue(request.full_url.startswith("https://api.github.com/"))
+        self.assertEqual(request.headers, {"User-agent": "update-check", "Accept": "application/vnd.github+json"})
+
+    def test_the_app_tells_its_version(self):
+        with tempfile.TemporaryDirectory() as folder:
+            http = TestClient(main.create_app(folder, "", updates=self.make()))
+            self.assertTrue(http.get("/api/update").json()["available"])
+            self.assertEqual(http.get("/health").json(), {"ok": True, "version": "0.18"})
+
+    def test_version_changelog_and_app_go_together(self):
+        root = os.path.dirname(updates.HERE)
+        version = updates.installed()
+        self.assertIsNotNone(updates.numbers(version))
+        with open(os.path.join(root, "CHANGELOG.md"), encoding="utf-8") as f:
+            self.assertEqual(re.search(r"^## (\S+)", f.read(), re.M)[1], version)
+
+
+if __name__ == "__main__":
+    unittest.main()

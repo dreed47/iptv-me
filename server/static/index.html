@@ -35,6 +35,8 @@ summary small { font-size: 16px; font-weight: 400; color: var(--soft); }
 .tip { font-size: 16px; }
 .wide { width: 100%; }
 details > p { margin-top: 10px; }
+#updateNotes { white-space: pre-line; overflow-wrap: anywhere; }
+#updateHow p { margin-top: 10px; }
 label { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0; }
 input, select, button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 6px 12px; }
 input[type=number] { width: 96px; }
@@ -92,6 +94,7 @@ a { color: var(--go); }
   </nav>
 </header>
 <main>
+<div id="updateTop"></div>
 <div id="channels-page" role="tabpanel" aria-labelledby="tab-channels" hidden>
   <section>
     <div class="pick" id="kind" hidden>
@@ -220,6 +223,18 @@ a { color: var(--go); }
     <p id="antennaStatus" role="status"></p>
   </section>
 </div>
+<div id="updateEnd">
+  <details id="update" hidden>
+    <summary><span id="updateTitle"></span> <small id="updateState"></small></summary>
+    <p id="updateNotes"></p>
+    <div id="updateHow" hidden>
+      <p>To update this server, run this on the computer that hosts it, when nobody is watching:</p>
+      <p><code>iptv-me/server/update.sh</code></p>
+      <p>Your settings stay. To update the TV app, open IPTV Me on the TV and select <b>Update</b>.</p>
+    </div>
+  </details>
+</div>
+<p id="version"></p>
 <p>The streaming rows on the TV use the TMDB API but are not endorsed or certified by TMDB. Streaming data from JustWatch.</p>
 </main>
 <div id="note" role="status" hidden></div>
@@ -576,6 +591,21 @@ TABS.forEach((t, i) => {
     if (step) { const next = TABS[(i + step + TABS.length) % TABS.length]; location.hash = next; $("tab-" + next).focus(); }
   };
 });
+// Quiet when GitHub can't be reached: an update can wait.
+async function loadUpdate() {
+  try {
+    const u = await call("api/update");
+    $("version").textContent = `IPTV Me ${u.version}`;
+    if (!u.available && !u.notes) return;
+    $("updateTitle").textContent = u.available ? "Update available" : "What’s new";
+    $("updateState").textContent = u.available ? `${u.latest}, you have ${u.version}` : u.version;
+    $("updateNotes").textContent = u.notes || "No notes for this version.";
+    $("updateHow").hidden = !u.available;
+    $(u.available ? "updateTop" : "updateEnd").append($("update"));
+    $("update").hidden = false;
+  } catch { }
+}
+loadUpdate();
 addEventListener("hashchange", showTab);
 showTab();
 $("reset").onclick = e => {

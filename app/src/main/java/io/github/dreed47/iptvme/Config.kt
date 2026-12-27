@@ -58,6 +58,8 @@ data class Config(
     val managerUrl: String, val settings: Settings, val channels: List<Channel>,
     val antenna: List<Channel> = emptyList(),
     val sports: List<Sport> = listOf(NFL),
+    /** The version of the settings server. */
+    val version: String = NEEDS_SERVER,
 ) {
     val all get() = antenna + channels
 
@@ -116,7 +118,7 @@ private fun preset(name: String?) = Preset.entries.find { it.name == name }
 internal fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 
 /** Android's optString turns a JSON null into the word "null". */
-private fun JSONObject.text(key: String) = if (isNull(key)) null else getString(key)
+internal fun JSONObject.text(key: String) = if (isNull(key)) null else getString(key)
 
 fun parseConfig(json: String): Config {
     val o = JSONObject(json)
@@ -124,6 +126,7 @@ fun parseConfig(json: String): Config {
     val d = Settings()
     val config = Config(
         managerUrl = o.getString("manager_url").trimEnd('/'),
+        version = o.optString("version", "0.17"),       // the last one that didn't tell
         settings = Settings(
             defaultPreset = preset(s.optString("default_preset")) ?: d.defaultPreset,
             seconds = d.seconds.mapValues { (p, old) -> s.optInt("${p.name.lowercase()}_seconds", old) },

@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, ANTENNA, IPTV, GUIDE, ANTENNA_GUIDE, IPTV_GUIDE, SPORTS, GAMES, MOVIES, MOVIE, MOVIE_SEARCH, SERIES, SHOW, EPISODE, SERIES_SEARCH }
+private enum class Screen { HOME, ANTENNA, IPTV, GUIDE, ANTENNA_GUIDE, IPTV_GUIDE, SPORTS, GAMES, MOVIES, MOVIE, MOVIE_SEARCH, SERIES, SHOW, EPISODE, SERIES_SEARCH, UPDATE, NEWS }
 
 /** A movie or an episode that is on, and where it started. Only an episode has a [show]. */
 private data class Film(val feature: Feature, val startSeconds: Int, val show: Series? = null, val episode: Episode? = null)
@@ -273,6 +273,18 @@ private fun App(
                 problem = "The settings server sent something this app can't read. Still trying."
             }
             delay(5_000)
+        }
+    }
+
+    // A newer version of the app. Only a button on the home screen tells about it.
+    var offer by remember { mutableStateOf(Updates.offer()) }
+    var news by remember { mutableStateOf(Updates.news(context)) }
+    LaunchedEffect(visible, busy) {
+        while (visible && !busy && !kids) {
+            val wait = withContext(Dispatchers.IO) { Updates.look(context) }
+            offer = Updates.offer()
+            news = Updates.news(context)
+            delay(wait)
         }
     }
 
@@ -607,9 +619,12 @@ private fun App(
                     if (c != null && (!kids || c.all.isNotEmpty())) "Guide" to { screen = if (c.antenna.isNotEmpty()) Screen.GUIDE else Screen.IPTV_GUIDE } else null,
                     if (c != null && !kids) "Games" to { screen = Screen.SPORTS } else null,
                     if (c != null && kids && c.settings.kidsYouTube) "YouTube" to { if (!context.openApp(YOUTUBE)) note = "This TV has no YouTube app" } else null,
+                    if (!kids) offer?.let { "Update to ${it.version}" to { screen = Screen.UPDATE } } else null,
+                    if (!kids) news?.let { "What's new" to { screen = Screen.NEWS } } else null,
                     if (!alone) "Switch profile" to onSwitch else null,
                     if (problem.isNotEmpty() && !kids) "Change address" to onAddress else null,
                 )
+                val problem = problem.ifEmpty { if (c != null && !kids && newer(NEEDS_SERVER, c.version)) "The settings server is older than this app. Update it: see the settings page." else "" }
                 // A new key puts the focus on the first button when the list goes from empty to full.
                 if (c == null) key(items.isEmpty()) { MenuScreen(if (alone) "IPTV Me" else person.name, items, problem.ifEmpty { "Connecting" }) }
                 else key(homeVisit) { HomeScreen(
@@ -636,6 +651,14 @@ private fun App(
                     },
                     onFavorite = if (kids) null else { { favorite(it) } }, onOrder = ::order,
                 ) { watch(it) }
+            }
+            Screen.UPDATE -> offer?.let { UpdateScreen(it) { screen = Screen.HOME } }
+            Screen.NEWS -> news?.let {
+                MenuScreen("What's new in ${it.version}", listOf("OK" to {
+                    Updates.newsSeen(context)
+                    news = null
+                    screen = Screen.HOME
+                }), it.notes)
             }
             Screen.GUIDE -> MenuScreen(
                 "Guide", listOf("Antenna" to { screen = Screen.ANTENNA_GUIDE }, "IPTV" to { screen = Screen.IPTV_GUIDE }),

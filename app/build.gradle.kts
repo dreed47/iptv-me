@@ -9,6 +9,15 @@ val local = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
+// One number for the app and the settings server. 0.18 is code 19, 0.19 is code 20, 1.0 is code 101.
+val version = rootProject.file("server/VERSION").readText().trim()
+val code = version.split(".").map { it.toInt() }.let { (major, minor) -> major * 100 + minor + 1 }
+
+// The key that signs releases stays outside the project. release.sh makes this file's path known.
+val signing = Properties().apply {
+    System.getenv("IPTV_ME_SIGNING")?.let { path -> file(path).inputStream().use { load(it) } }
+}
+
 android {
     namespace = "io.github.dreed47.iptvme"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -16,9 +25,32 @@ android {
         applicationId = "io.github.dreed47.iptvme"
         minSdk = 28
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.17"
-        buildConfigField("String", "SERVER", "\"${local.getProperty("iptv.server", "")}\"")
+        versionCode = code
+        versionName = version
+    }
+    signingConfigs {
+        if (signing.isNotEmpty()) create("release") {
+            storeFile = file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("storePassword")
+        }
+    }
+    buildTypes {
+        // A release holds nothing from local.properties. Everyone types their own server address.
+        release {
+            signingConfig = signingConfigs.findByName("release")
+            buildConfigField("String", "SERVER", "\"\"")
+            buildConfigField("String", "UPDATE_FEED", "\"https://api.github.com/repos/dreed47/iptv-me/releases/latest\"")
+            buildConfigField("String", "UPDATE_FILES", "\"https://github.com/dreed47/iptv-me/releases/download/\"")
+        }
+        // For testing an update without publishing one, iptv.updates names a server with /latest and /files/.
+        debug {
+            val updates = local.getProperty("iptv.updates")
+            buildConfigField("String", "SERVER", "\"${local.getProperty("iptv.server", "")}\"")
+            buildConfigField("String", "UPDATE_FEED", "\"${updates?.plus("/latest") ?: "https://api.github.com/repos/dreed47/iptv-me/releases/latest"}\"")
+            buildConfigField("String", "UPDATE_FILES", "\"${updates?.plus("/files/") ?: "https://github.com/dreed47/iptv-me/releases/download/"}\"")
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
 }

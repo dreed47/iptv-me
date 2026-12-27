@@ -1,0 +1,17 @@
+# Changelog
+
+The newest version comes first. The app and the settings server share one version number.
+The notes of each version appear on the TV and on the settings page, so they are written for viewers.
+
+## 0.18
+
+- The TV app tells you when a new version is ready, shows what changed, and installs it when you say so.
+- The settings page tells you when the server has a new version.
+- One command updates the server: `server/update.sh`.
+
+## 0.17
+
+- Put your favorite channels in your own order, on the TV or on your phone.
+- Games finds the station that has your game more often.
+
+Versions before 0.18 were not published as releases.

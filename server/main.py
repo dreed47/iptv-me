@@ -24,6 +24,7 @@ from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_
 from series import Series, fetch_series, fetch_series_list
 from store import ANTENNA, CHARACTERS, FEED, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, character_address, check_address
 from streaming import KidsStreaming, Streaming, fetch_tmdb, find_titles, with_library
+from updates import Updates
 
 logger = logging.getLogger("uvicorn.error")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -279,7 +280,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
                movies=fetch_movies, movie=fetch_movie, movie_pause=DETAILS_PAUSE_SECONDS,
                series_list=fetch_series_list, series=fetch_series, watch=0,
                tmdb_key="", tmdb=fetch_tmdb, find=find_titles, pick=pick_title,
-               found=fetch_found):
+               found=fetch_found, updates=None):
     app = FastAPI(title="IPTV Me", docs_url=None, redoc_url=None)
     app.add_middleware(GZipMiddleware, minimum_size=10_000)     # a day of listings is large, and mostly repeats
     store = Store(os.path.join(data_dir, "iptv-me.db"))
@@ -289,6 +290,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     kids_rows = KidsStreaming(store, tmdb_key, tmdb, find)
     finder = Finder(store, found)
     pin_check = PinCheck(store)
+    updates = updates or Updates(on=False)      # only the real app looks for releases
 
     def not_picked(kind):
         return lambda number: streaming.title(kind, number) or kids_rows.title(kind, number) or finder.title(kind, number)
@@ -415,7 +417,11 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     @app.get("/health")
     def health():
         store.settings()
-        return {"ok": True}
+        return {"ok": True, "version": updates.version}
+
+    @app.get("/api/update")
+    def update():
+        return updates.state()
 
     @app.get("/api/people")
     def people():
@@ -557,6 +563,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             antenna_rows = [r for r in antenna_rows if r["shown"]]
             favorites = store.favorites(person["id"])
         return {
+            "version": updates.version,         # the TV app says so when it needs a newer server
             "manager_url": sources["manager"].address(),
             "settings": store.settings(),
             "channels": [
@@ -831,4 +838,5 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
 def from_env():
     """The real app, started by uvicorn --factory. Tests build their own on a temp folder."""
     return create_app(os.path.join(HERE, "data"), os.environ.get("IPTV_MANAGER_URL", ""), watch=WATCH_SECONDS,
-                      tmdb_key=os.environ.get("TMDB_KEY", "").strip())
+                      tmdb_key=os.environ.get("TMDB_KEY", "").strip(),
+                      updates=Updates(on=os.environ.get("UPDATE_CHECK", "on").strip().lower() != "off"))

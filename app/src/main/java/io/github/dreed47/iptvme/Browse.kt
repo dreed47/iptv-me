@@ -119,7 +119,13 @@ fun MenuScreen(title: String, items: List<Pair<String, () -> Unit>>, note: Strin
             }
         }
     }
-    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }
+    // A lone button can get the focus before it can show it. Letting go first makes it light up.
+    val manager = LocalFocusManager.current
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        if (items.size == 1) manager.clearFocus(true)
+        focus.requestSoon()
+    }
 }
 
 @Composable

@@ -294,7 +294,7 @@ class ServerTest(unittest.TestCase):
 
     def test_page_and_health(self):
         self.assertIn("IPTV Me", self.http.get("/").text)
-        self.assertEqual(self.http.get("/health").json(), {"ok": True})
+        self.assertEqual(self.http.get("/health").json()["ok"], True)
 
 
     def test_guide_joins_both_sources_and_outlives_an_outage(self):

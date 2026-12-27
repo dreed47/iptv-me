@@ -157,30 +157,19 @@ Leave the buffer settings alone. If a channel stops often, set that channel to `
 
 **Check:** `GET /api/config?person=ID` shows the right favorites for each profile.
 
-## Step 5: Build the app
+## Step 5: Get the app
 
-There is no ready-made APK, so build it once. This can be done on any computer, not only the
-server. It needs Java 21, and the Android SDK with command-line tools, `platform-tools`,
-`platforms;android-37.2` and `build-tools;36.0.0`. If they're missing, ask before you install
-them (a few gigabytes), and let the user accept Google's licenses.
-
-Create `local.properties` in the main folder:
-
-```properties
-sdk.dir=/path/to/android-sdk
-iptv.server=http://192.168.1.50:5110
-```
-
-`iptv.server` is `$ME`. With it, nobody has to type an address on the TV. Then build:
+Download the published app. Don't build your own: a copy with another signing key can't install the
+updates that the app offers on the TV.
 
 ```sh
-./gradlew testDebugUnitTest assembleDebug
+curl -fL -o iptv-me.apk https://github.com/dreed47/iptv-me/releases/latest/download/iptv-me.apk
 ```
 
-**Check:** `app/build/outputs/apk/debug/app-debug.apk` exists.
+**Check:** the output of `sha256sum iptv-me.apk` matches the `digest` of `iptv-me.apk` in
+`https://api.github.com/repos/dreed47/iptv-me/releases/latest`.
 
-Keep `~/.android/debug.keystore` from this computer. Updates must be signed with the same key, or
-the TV refuses them.
+You need `adb` for the next step (Android's `platform-tools`). If it's missing, ask before you install it.
 
 ## Step 6: Install it on the TV
 
@@ -194,14 +183,24 @@ Guide the user one small step at a time. Names differ a little between TVs.
 
    ```sh
    adb connect TV-ADDRESS:5555
-   adb -s TV-ADDRESS:5555 install -r app/build/outputs/apk/debug/app-debug.apk
+   adb -s TV-ADDRESS:5555 install -r iptv-me.apk
    adb disconnect TV-ADDRESS:5555
    ```
 
 If the TV offers only **Wireless debugging**, use `adb pair` with the address and code it shows,
 then `adb connect` with the address on the main page of that setting.
 
-Afterward, suggest that the user turns debugging off again. They need it only for updates.
+Afterward, suggest that the user turns debugging off again. Updates don't need it.
+
+On first start, the app asks for the address of the settings server: `$ME`. Before you disconnect,
+you can open the app and type it for the user. The box already contains `http://`, so leave that out:
+
+```sh
+adb -s TV-ADDRESS:5555 shell am start -n io.github.dreed47.iptvme/.MainActivity
+sleep 10
+adb -s TV-ADDRESS:5555 shell input text "${ME#http://}"
+adb -s TV-ADDRESS:5555 shell input keyevent 66
+```
 
 **Check:** ask the user to open **IPTV Me**, and play one channel. With two or more profiles, it
 asks who's watching first.
@@ -214,8 +213,10 @@ Tell the user, in a few lines:
   teams and playback
 - on the TV: hold OK on a channel to make it a favorite, and hold OK on a favorite to move or remove it; press OK while watching for options
 - how many people can watch at once
-- how to update: `git pull`, then `docker compose up -d --build` in `server/`, and build and
-  install the app again with `install -r`, which keeps its data
+- how to update the app: Home on the TV shows a button when a new version is ready. The first time, the TV
+  asks if IPTV Me may install apps
+- how to update the servers: each web page says when a new version is ready. When nobody is watching, run
+  `iptv-me/server/update.sh` or IPTV Manager's `update.sh`. Give the full paths on their computer
 
 ## When something is wrong
 
@@ -227,8 +228,9 @@ Tell the user, in a few lines:
 | A channel stops often | Set it to `SMOOTH`, or choose another copy of it in IPTV Manager. |
 | A channel is missing | Add it to the lineup in IPTV Manager. |
 | No guide for a channel | Choose its guide in IPTV Manager, at `/epg/channel-map`. |
+| The app says that it needs a newer server | Run `iptv-me/server/update.sh` when nobody is watching. |
 | No streaming rows | Check `TMDB_KEY`. The first build of the rows takes a while. |
 | No movies or series | Pick some on IPTV Manager's `/library` page. |
-| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The APK has another signing key. Build with the first computer's key. Removing the app also works, but ask first. |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The app on the TV was built by hand, so it has another signing key. Remove it and install the published one. Ask first: this erases what is stored on the TV, such as the server address and captions choice. |
 
 More: [README.md](README.md), [server/README.md](server/README.md).

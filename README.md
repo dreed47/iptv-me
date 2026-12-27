@@ -63,23 +63,11 @@ See [server/README.md](server/README.md).
 
 ## TV app
 
-1. Create `local.properties` (Git ignores it):
-
-   ```properties
-   sdk.dir=/path/to/android-sdk
-   # Optional: fills in the address on first start
-   iptv.server=http://YOUR-SETTINGS-SERVER:5110
-   ```
-
-2. Build with Java 21:
-
-   ```bash
-   ./gradlew testDebugUnitTest assembleDebug
-   ```
-
-3. Install the APK and open the app. If you left out `iptv.server`, type the
-   address of the settings server once. The app gets everything else from it and
-   keeps a copy for when that server is down.
+1. Download `iptv-me.apk` from the [newest release](https://github.com/dreed47/iptv-me/releases/latest).
+2. Install it on the TV with `adb install iptv-me.apk`. [agent.md](agent.md) has the steps, under
+   **Install it on the TV**.
+3. Open the app and type the address of the settings server once, such as `192.168.1.50`.
+   The app gets everything else from it and keeps a copy for when that server is down.
 
 In a channel, press OK for Fast, Balanced, Smooth, Restart stream, Captions on, Add favorite and (in
 games) Try another channel. Captions show only when the channel carries them, and stay on or off
@@ -147,6 +135,49 @@ looks for new episodes every night at 5 AM, every 12 hours, and within 5 minutes
 - When an episode ends, the next one starts after 10 seconds. Press Back to stop it.
 - After three episodes with no button press, the app asks if you're still watching.
 - To mark an episode watched or not watched, open it from the list.
+
+## Updates
+
+**On the TV:** when a new version is ready, Home has the button **Update to** with its number. It shows
+what changed, and installs only when you choose **Install**. The first time, the TV asks if IPTV Me may
+install apps. The app closes to update; open it again, and **What's new** is on Home. Kids profiles
+don't see these buttons.
+
+**The settings server:** the settings page says when a new version is ready. Nothing updates by itself.
+When nobody is watching, run this on the computer that hosts it:
+
+```bash
+iptv-me/server/update.sh
+```
+
+You can update the server first and the app later. If you update the app first and it needs a newer
+server, it tells you on Home. IPTV Manager has its own updates: see its Dashboard.
+
+The TV and the server ask GitHub for the newest version a few times a day. They send nothing about you
+or your home. See [CHANGELOG.md](CHANGELOG.md) for all versions.
+
+## Build it yourself
+
+For developers. An app that you build has your own signing key, so it can't install the published updates,
+and the published app can't replace it until you remove yours.
+
+1. Create `local.properties` (Git ignores it):
+
+   ```properties
+   sdk.dir=/path/to/android-sdk
+   # Optional: fills in the address on first start
+   iptv.server=http://YOUR-SETTINGS-SERVER:5110
+   # Optional: test updates from your own server, with /latest and /files/TAG/iptv-me.apk
+   # iptv.updates=http://YOUR-TEST-SERVER:5112
+   ```
+
+2. Build with Java 21:
+
+   ```bash
+   ./gradlew testDebugUnitTest assembleDebug
+   ```
+
+`release.sh` makes the published app. It needs the project's signing key, which isn't in this repository.
 
 ## Credits
 
