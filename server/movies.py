@@ -38,6 +38,13 @@ def fetch_movie(base, number):
     return _read(f"{base}/api/tv/movies/{number}")
 
 
+def add_title(base, kind, number):
+    """Pick a title in IPTV Manager. kind is "movies" or "series"."""
+    request = urllib.request.Request(f"{base}/api/tv/{kind}/{number}/picked", method="PUT")
+    with urllib.request.urlopen(request, timeout=60) as response:
+        response.read(MAX_BYTES)
+
+
 def tidy_genres(genres):
     names = [SAME_GENRE.get(g.strip().lower(), g.strip().title()) for g in genres if g.strip()]
     return list(dict.fromkeys(names))
@@ -66,7 +73,10 @@ def one_copy_each(rows):
 
     The 4K files are several times bigger, and some arrive slower than they play.
     """
-    regular = {(row["title"].lower(), str(row["year"])) for row in rows if row["year"] and not row["is_4k"]}
+    regular = {
+        (row["title"].lower(), str(row["year"]))
+        for row in rows if row["year"] and not row["is_4k"] and row.get("picked", True)
+    }
     return [row for row in rows if not (row["is_4k"] and (row["title"].lower(), str(row["year"])) in regular)]
 
 
@@ -75,14 +85,19 @@ def in_progress(place):
 
 
 class Library:
-    """What is picked in IPTV Manager, with the details saved so far. Movies and Series build on this."""
+    """What is picked in IPTV Manager, with the details saved so far. Movies and Series build on this.
+
+    Titles that were started without being picked are extras. They come along with "picked" set to False, so
+    they show up in Continue watching.
+    """
 
     kind = ""           # names the saved list and details
     keep = ()           # the details worth saving
     fresh = DETAILS_FRESH_SECONDS
 
-    def __init__(self, store, fetch, fetch_one, pause=DETAILS_PAUSE_SECONDS):
+    def __init__(self, store, fetch, fetch_one, pause=DETAILS_PAUSE_SECONDS, elsewhere=lambda number: None):
         self.store, self.fetch, self.fetch_one, self.pause = store, fetch, fetch_one, pause
+        self.elsewhere = elsewhere      # finds a title that isn't picked by its number
         self.lock = threading.Lock()
         self.at, self.base, self.ok = None, None, False
         self.worker = None
@@ -102,6 +117,8 @@ class Library:
                     self.ok = False
                     logger.warning("The %s list failed: %s", self.kind, type(exc).__name__)
             picked = self.store.cache_get(self.kind) or []
+            numbers = {row["id"] for row in picked}
+            picked += [row for number, row in self._extras().items() if number not in numbers]
             details = self.store.details(self.kind)
             due = [row["id"] for row in picked if self._due(details.get(row["id"]))]
             if base and self.ok and due and not (self.worker and self.worker.is_alive()):
@@ -109,6 +126,24 @@ class Library:
                 self.worker.start()
             loading = bool(self.worker and self.worker.is_alive())
         return picked, {number: saved["details"] or {} for number, saved in details.items()}, loading
+
+    def _extras(self):
+        return self.store.cache_get(f"extras.{self.kind}") or {}
+
+    def started(self, number):
+        """Remember a title that isn't picked, because the rows it came from change every day."""
+        with self.lock:
+            extras = self._extras()
+            if number in extras or any(row["id"] == number for row in self.store.cache_get(self.kind) or []):
+                return
+            title = self.elsewhere(number)
+            if title:
+                self.store.cache_put(f"extras.{self.kind}", {**extras, number: {**title, "picked": False}})
+
+    def look_again(self):
+        """Read the list again the next time someone asks, because it just changed."""
+        with self.lock:
+            self.at = None
 
     def _due(self, saved):
         if not saved:
@@ -161,9 +196,9 @@ class Movies(Library):
             place = places.get(movie["id"])
             title, year = tidy_title(movie["title"], movie.get("year"))
             rows.append({
+                "plot": "", "genres": [], "rating": "", "poster": "", "backdrop": "", "picked": True,
                 **movie, "title": title, "year": year,
-                "plot": "", "genres": [], "seconds": 0, "rating": "", "poster": "", "backdrop": "",
-                **saved,
+                **{k: v for k, v in saved.items() if v},
                 "seconds": tidy_seconds(saved.get("seconds") or 0),
                 "position": round(place["position"]) if in_progress(place) else 0,
                 "watched": place["updated"] if in_progress(place) else 0,

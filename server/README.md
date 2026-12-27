@@ -1,8 +1,8 @@
 # IPTV Me server
 
 Settings for the IPTV Me TV app, and the web page that edits them. It reads the
-channel lists from IPTV Manager and an optional HDHomeRun, and never writes to
-them. Video goes straight from those to the TV, so playback continues if this
+channel lists from IPTV Manager and an optional HDHomeRun. The only thing it
+changes there is the library, when you add a title from the TV. Video goes straight from those to the TV, so playback continues if this
 container is down.
 
 - Web page: `http://HOST:5110/`
@@ -12,6 +12,11 @@ container is down.
   names to channels in IPTV Manager, and by network to antenna channels)
 - TV app lists shows: `GET /api/guide` (the next 24 hours, from IPTV Manager's
   `/epg.xml` and HDHomeRun's online guide)
+- TV app lists streaming rows: `GET /api/streaming` (popular and new on Netflix,
+  Prime Video, Apple TV, Disney+, Hulu and HBO Max, as far as your provider has
+  the titles)
+- TV app adds a title to the library: `PUT /api/movies/ID/picked` or
+  `PUT /api/series/ID/picked`, passed on to IPTV Manager
 
 ## Run
 
@@ -26,6 +31,16 @@ docker compose up -d --build
    channels.
 4. Under **Antenna channels**, set the network for each local NBC, ABC, CBS and
    Fox station. Games then offers the antenna first.
+
+### Streaming rows
+
+Optional. They need a free API key from [themoviedb.org](https://www.themoviedb.org/settings/api).
+Put it in `.env` as `TMDB_KEY` and run `docker compose up -d` again. The rows are
+made once a day, and after a refresh in IPTV Manager. They hold titles made in
+English, for viewers in the United States.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+Streaming data from JustWatch.
 
 Provider addresses and logins stay in IPTV Manager; this server never stores
 them. Copy-protected (DRM) antenna channels can't play, so the list leaves them out.

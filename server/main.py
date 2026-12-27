@@ -17,9 +17,10 @@ from pydantic import BaseModel, Field
 
 from games import Games, fetch_schedule, fetch_search, station_network
 from guide import Guide
-from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, fetch_movie, fetch_movies
+from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, add_title, fetch_movie, fetch_movies
 from series import Series, fetch_series, fetch_series_list
 from store import ANTENNA, NO_NETWORK, PRESETS, SPORTS, Store, check_address
+from streaming import Streaming, fetch_tmdb, find_titles
 
 logger = logging.getLogger("uvicorn.error")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -228,14 +229,16 @@ def known_shape(number, digits, what):
 def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna, schedule=fetch_schedule, search=fetch_search,
                pictures=fetch_pictures, manager_guide=fetch_manager_guide, antenna_guide=fetch_antenna_guide,
                movies=fetch_movies, movie=fetch_movie, movie_pause=DETAILS_PAUSE_SECONDS,
-               series_list=fetch_series_list, series=fetch_series, watch=0):
+               series_list=fetch_series_list, series=fetch_series, watch=0,
+               tmdb_key="", tmdb=fetch_tmdb, find=find_titles, add=add_title):
     app = FastAPI(title="IPTV Me", docs_url=None, redoc_url=None)
     app.add_middleware(GZipMiddleware, minimum_size=10_000)     # a day of listings is large, and mostly repeats
     store = Store(os.path.join(data_dir, "iptv-me.db"))
     games = Games(store, schedule, search)
     pictures = Pictures(store, pictures)
-    library = Movies(store, movies, movie, movie_pause)
-    shows = Series(store, series_list, series, movie_pause)
+    streaming = Streaming(store, tmdb_key, tmdb, find)
+    library = Movies(store, movies, movie, movie_pause, lambda number: streaming.title("movie", number))
+    shows = Series(store, series_list, series, movie_pause, lambda number: streaming.title("series", number))
     guides = {
         "manager": Guide(store, "manager", manager_guide, MANAGER_GUIDE_FRESH_SECONDS),
         "antenna": Guide(store, "antenna", antenna_guide, ANTENNA_GUIDE_FRESH_SECONDS),
@@ -253,6 +256,10 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
                     kind.picked(sources["manager"].address())
                 except Exception as exc:
                     logger.warning("The check for new %s failed: %s", kind.kind, type(exc).__name__)
+            try:
+                streaming.refresh(sources["manager"].address(), library.refreshed)
+            except Exception as exc:
+                logger.warning("The check of the streaming rows failed: %s", type(exc).__name__)
             time.sleep(watch)
 
     if watch:
@@ -369,8 +376,34 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     def movie_place(number: str, body: Place):
         """Where a movie was left. Past the end credits it counts as watched, so it leaves Continue watching."""
         known_shape(number, 12, "movie")
+        library.started(number)
         store.save_movie_place(number, body.position, body.length)
         return {"ok": True}
+
+    def add_to_library(kind, number, what):
+        known_shape(number, 12, what)
+        try:
+            add(sources["manager"].address(), kind.kind, number)
+        except urllib.error.HTTPError as exc:
+            raise HTTPException(404 if exc.code == 404 else 502, f"IPTV Manager could not add the {what}")
+        except Exception as exc:
+            logger.warning("Adding to %s failed: %s", kind.kind, type(exc).__name__)
+            raise HTTPException(502, "IPTV Manager did not answer")
+        kind.look_again()
+        return {"ok": True}
+
+    @app.put("/api/movies/{number}/picked")
+    def add_movie(number: str):
+        return add_to_library(library, number, "movie")
+
+    @app.put("/api/series/{number}/picked")
+    def add_series(number: str):
+        return add_to_library(shows, number, "series")
+
+    @app.get("/api/streaming")
+    def streaming_rows():
+        """What is popular and new on each streaming service. No rows without a TMDB key."""
+        return streaming.list(library, shows, sources["manager"].address())
 
     @app.get("/api/series")
     def series_rows():
@@ -387,6 +420,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     def episode_place(number: str, episode: str, body: Place):
         known_shape(number, 12, "series")
         known_shape(episode, 15, "episode")
+        shows.started(number)
         store.save_episode_place(number, episode, body.position, body.length, STARTED_SECONDS, FINISHED_PART)
         return {"ok": True}
 
@@ -394,6 +428,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     def episode_watched(number: str, episode: str, body: Watched):
         known_shape(number, 12, "series")
         known_shape(episode, 15, "episode")
+        shows.started(number)
         store.mark_episode(number, episode, body.watched)
         return {"ok": True}
 
@@ -452,4 +487,5 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
 
 def from_env():
     """The real app, started by uvicorn --factory. Tests build their own on a temp folder."""
-    return create_app(os.path.join(HERE, "data"), os.environ.get("IPTV_MANAGER_URL", ""), watch=WATCH_SECONDS)
+    return create_app(os.path.join(HERE, "data"), os.environ.get("IPTV_MANAGER_URL", ""), watch=WATCH_SECONDS,
+                      tmdb_key=os.environ.get("TMDB_KEY", "").strip())

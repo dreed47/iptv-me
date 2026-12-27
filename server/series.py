@@ -74,8 +74,8 @@ class Series(Library):
         coming = up_next(episodes, places)
         updated = max((places[ep["id"]]["updated"] for ep in episodes if ep["id"] in places), default=0)
         return {
-            **show, "title": title, "year": year, **BLANK,
-            **{k: v for k, v in saved.items() if k != "episodes"},
+            **BLANK, "picked": True, **show, "title": title, "year": year,
+            **{k: v for k, v in saved.items() if v and k != "episodes"},
             "seasons": len({ep["season"] for ep in episodes if ep["season"]}),
             "episode_count": len(episodes),
             "next": with_place(coming, places.get(coming["id"])) if coming else None,
@@ -92,11 +92,14 @@ class Series(Library):
         return {"series": rows, "ok": self.ok, "loading": loading}
 
     def one(self, base, number):
-        """One picked series with all its episodes, or None. Asks for them now if they aren't saved yet."""
+        """One series with all its episodes, or None. Asks for them now if they aren't saved yet."""
         picked, details, _ = self.picked(base)
         show = next((row for row in picked if row["id"] == number), None)
         if not show:
-            return None
+            show = self.elsewhere(number)
+            if not show:
+                return None
+            show = {**show, "picked": False}
         saved = details.get(number) or {}
         if base and not saved.get("episodes") and self.load_one(base, number):
             saved = self.store.details(self.kind)[number]["details"] or {}
