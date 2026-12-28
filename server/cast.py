@@ -1,0 +1,225 @@
+"""Who plays in a movie or series, and what else each person was in. From TMDB, as far as it knows."""
+
+import logging
+import re
+import threading
+import time
+import unicodedata
+import urllib.error
+from datetime import date
+
+from streaming import KINDS, fetch_tmdb, find_titles, picture, title_of
+
+logger = logging.getLogger("uvicorn.error")
+FRESH_SECONDS = 6 * 3600
+KEEP = 300                      # answers to remember
+REGULARS = 7                    # one line on the TV, above an episode's guest stars
+CAST = 70
+BEST = 14
+ROLES = 200
+NOT_ACTING = {10763, 10767}     # news and talk shows
+AS_THEMSELVES = re.compile(r"\b(self|himself|herself|themselves|archive footage)\b", re.IGNORECASE)
+
+
+def plain(title):
+    """The title without accents, signs and capitals, so two ways to write it are the same."""
+    text = unicodedata.normalize("NFKD", (title or "").replace("&", " and ").replace("'", "").replace("’", ""))
+    return " ".join(re.sub(r"[\W_]+", " ", "".join(c for c in text if not unicodedata.combining(c)).lower()).split())
+
+
+def file_name(address):
+    return (address or "").rsplit("/", 1)[-1]
+
+
+def pick_match(results, title, year, poster=""):
+    """The TMDB title that is this one, or None. A wrong cast is worse than no cast."""
+    if poster:
+        same = next((r for r in results if r.get("poster_path") and file_name(r["poster_path"]) == file_name(poster)), None)
+        if same:
+            return same
+    names = ("title", "name", "original_title", "original_name")
+    fits = []
+    for place, item in enumerate(results):
+        if plain(title) not in {plain(item.get(name)) for name in names if item.get(name)}:
+            continue
+        released = (item.get("release_date") or item.get("first_air_date") or "")[:4]
+        off = abs(int(released) - int(year)) if released and year else 0
+        if off <= 1:
+            fits.append((off, place, item))
+    return min(fits, key=lambda fit: fit[:2])[2] if fits else None
+
+
+def people_of(rows):
+    """Each person once, with all the characters they play."""
+    people = {}
+    for row in rows:
+        roles = [role.get("character") for role in row.get("roles") or []] or [row.get("character")]
+        person = people.setdefault(row["id"], {
+            "id": str(row["id"]), "name": row.get("name") or "", "photo": picture(row.get("profile_path"), "w185"), "characters": [],
+        })
+        person["characters"] += [r for r in roles if r and r not in person["characters"]]
+    return [
+        {"id": p["id"], "name": p["name"], "photo": p["photo"], "character": " / ".join(p["characters"][:2])}
+        for p in people.values() if p["name"]
+    ]
+
+
+def sections(regulars, guests):
+    """The faces in groups. With an episode, its guest stars come right after the main cast."""
+    if not guests:
+        groups = [("Cast", regulars[:CAST])]
+    else:
+        known = {p["id"] for p in guests}
+        regulars = [p for p in regulars if p["id"] not in known]
+        groups = [("Cast", regulars[:REGULARS]), ("Guest stars in this episode", guests[:CAST]), ("More cast", regulars[REGULARS:CAST])]
+    return [{"name": name, "people": people} for name, people in groups if people]
+
+
+def age_of(born, died, today):
+    """Age in years, or age at death. None when the birthday isn't known."""
+    try:
+        start, end = date.fromisoformat(born or ""), date.fromisoformat(died) if died else today
+    except ValueError:
+        return None
+    return end.year - start.year - ((end.month, end.day) < (start.month, start.day))
+
+
+def fame(role):
+    """How likely people know someone from this: many votes for the title, and a real part in it."""
+    votes = role.get("vote_count") or 0
+    if role["media_type"] == "tv":
+        return votes * 3 * min(role.get("episode_count") or 1, 20) / 20     # series get fewer votes than movies
+    order = role.get("order")
+    return votes / (1 + (20 if order is None else order) / 4)
+
+
+def roles_of(credits):
+    """Acting roles, best known first. The same title comes once, with all the characters."""
+    kinds = {path: kind for kind, (path, _) in KINDS.items()}
+    roles = {}
+    for item in credits:
+        kind = kinds.get(item.get("media_type"))
+        if not kind or item.get("adult") or NOT_ACTING & set(item.get("genre_ids") or []):
+            continue
+        character = item.get("character") or ""
+        if AS_THEMSELVES.search(character):
+            continue
+        role = {**title_of(kind, item, {}), "characters": [character] if character else [], "fame": fame(item)}
+        if not role["title"]:
+            continue
+        same = roles.setdefault((kind, item["id"]), role)
+        if same is not role:
+            same["characters"] += [c for c in role["characters"] if c not in same["characters"]]
+            same["fame"] = max(same["fame"], role["fame"])
+    ranked = sorted(roles.values(), key=lambda role: role["fame"], reverse=True)[:ROLES]
+    return [
+        {**{k: v for k, v in role.items() if k not in ("characters", "fame")}, "character": " / ".join(role["characters"][:2])}
+        for role in ranked
+    ]
+
+
+class Cast:
+    def __init__(self, store, key, tmdb=fetch_tmdb, find=find_titles):
+        self.store, self.key, self.tmdb, self.find = store, key, tmdb, find
+        self.lock = threading.Lock()
+        self.answers = {}
+
+    def _once(self, key, work):
+        """Remember an answer for some hours. A failure isn't remembered."""
+        with self.lock:
+            at, answer = self.answers.get(key, (None, None))
+        if at is not None and time.monotonic() - at < FRESH_SECONDS:
+            return answer
+        answer = work()
+        with self.lock:
+            self.answers.pop(key, None)
+            self.answers[key] = (time.monotonic(), answer)
+            for old in list(self.answers)[:-KEEP]:
+                del self.answers[old]
+        return answer
+
+    def _ask(self, path, **query):
+        """One answer from TMDB, or {} for something it doesn't have."""
+        query["language"] = self.store.settings()["language"]
+
+        def work():
+            try:
+                return self.tmdb(self.key, path, query)
+            except urllib.error.HTTPError as exc:
+                if exc.code == 404:
+                    return {}
+                raise
+
+        return self._once((path, *sorted(query.items())), work)
+
+    def _number(self, kind, title):
+        """TMDB's number for a title of ours, or None."""
+        path, _ = KINDS[kind]
+        name, year = title["title"], str(title.get("year") or "")
+        year = year if re.fullmatch(r"\d{4}", year) else ""
+        years = {"primary_release_year" if kind == "movie" else "first_air_date_year": year}
+        for query in ([years] if year else []) + [{}]:
+            results = self._ask(f"search/{path}", query=name, include_adult="false", **query).get("results") or []
+            found = pick_match(results, name, year, title.get("poster"))
+            if found:
+                return found["id"]
+        return None
+
+    def of(self, kind, title, season=None, episode=None):
+        """The faces for a title, in groups. Empty when TMDB doesn't have the title."""
+        number = self._number(kind, title)
+        if not number:
+            return []
+        if kind == "movie":
+            return sections(people_of(self._ask(f"movie/{number}/credits").get("cast") or []), [])
+        regulars = people_of(self._ask(f"tv/{number}/aggregate_credits").get("cast") or [])
+        guests = []
+        if season is not None and episode is not None:
+            credits = self._ask(f"tv/{number}/season/{season}/episode/{episode}/credits")
+            guests = people_of(credits.get("guest_stars") or [])
+            here = people_of(credits.get("cast") or [])
+            there = {p["id"] for p in here}
+            regulars = here + [p for p in regulars if p["id"] not in there]
+        return sections(regulars, guests)
+
+    def person(self, base, number):
+        """One person with their roles. A role the provider has comes with its number there. None when there is no such person."""
+        found = self._ask(f"person/{number}", append_to_response="combined_credits")
+        if not found.get("name") or found.get("adult"):
+            return None
+        roles = roles_of((found.get("combined_credits") or {}).get("cast") or [])
+        copies = self._copies(base, roles)
+        return {
+            "id": number, "name": found["name"], "photo": picture(found.get("profile_path"), "h632"),
+            "age": age_of(found.get("birthday"), found.get("deathday"), date.today()),
+            "born": (found.get("birthday") or "")[:4], "died": (found.get("deathday") or "")[:4],
+            "roles": [
+                {**role, "id": copy["id"] if copy else "", "is_4k": bool(copy and copy["is_4k"]),
+                 "id_4k": (copy["id_4k"] or "") if copy else "", "added": ""}
+                for role, copy in zip(roles, copies)
+            ],
+        }
+
+    def _copies(self, base, roles):
+        """The provider's copy of each title, or None. Without IPTV Manager the roles still show, only without copies."""
+        nothing = [None] * len(roles)
+        if not base or not roles:
+            return nothing
+        language = self.store.settings()["language"]
+        wanted = [
+            {"kind": role["kind"], "title": role["title"][:300], "year": int(role["year"]) if role["year"] else None,
+             "service": "", "countries": role["countries"][:20]}
+            for role in roles
+        ]
+        key = ("copies", base, language, *((want["kind"], want["title"], want["year"]) for want in wanted))
+        try:
+            return self._once(key, lambda: self.find(base, wanted, language))
+        except Exception as exc:
+            logger.warning("Finding the titles of a person failed: %s", type(exc).__name__)
+            return nothing
+
+
+def grouped(roles):
+    """The best known roles, then the rest with the newest first."""
+    best, rest = roles[:BEST], sorted(roles[BEST:], key=lambda role: role["released"], reverse=True)
+    return [{"name": name, "titles": titles} for name, titles in (("Best known for", best), ("More roles", rest)) if titles]

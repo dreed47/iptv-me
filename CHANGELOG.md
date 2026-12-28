@@ -3,6 +3,13 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.22
+
+- "What else was she in?" While you watch a movie or series, press OK and choose **Cast**. Your show pauses, and you see the faces, the names and who they play. An episode shows its guest stars too.
+- Choose a person to see what else they were in, best known first. A title with a play sign is one you can open, watch or put on your watchlist right there. Press Back to return to your show where you left it.
+- Movies, series and episodes have a **Cast** button on their own page too.
+- Search is more forgiving. "And" finds "&", small words such as "the" don't matter, and one wrong or missing word in a longer name is fine.
+
 ## 0.21
 
 - Home, Movies and Series tell you about the title or channel you stop on: a picture, the rating and a short plot, or what's on now, how much is left and what's next.

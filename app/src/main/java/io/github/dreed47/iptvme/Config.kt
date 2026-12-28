@@ -58,6 +58,8 @@ data class Config(
     val managerUrl: String, val settings: Settings, val channels: List<Channel>,
     val antenna: List<Channel> = emptyList(),
     val sports: List<Sport> = listOf(NFL),
+    /** True when the settings server can look up who is in a movie or series. */
+    val cast: Boolean = false,
     /** The version of the settings server. */
     val version: String = NEEDS_SERVER,
 ) {
@@ -146,6 +148,7 @@ fun parseConfig(json: String): Config {
         antenna = antennaChannels(o),
         // A settings server from before other sports leaves the list out.
         sports = o.optJSONArray("sports")?.objects()?.map { Sport(it.getString("key"), it.getString("name")) } ?: listOf(NFL),
+        cast = o.optBoolean("cast"),
     )
     // A settings server from before favorites had an order leaves the list out.
     val order = o.optJSONArray("favorites") ?: return config

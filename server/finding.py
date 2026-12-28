@@ -37,13 +37,17 @@ class Finder:
                 "plot": "", "genres": [], "rating": "", "poster": copy["poster"], "backdrop": "",
                 "is_4k": copy["is_4k"], "id_4k": copy["id_4k"] or "", "added": "",
             })
+        self.keep(titles)
+        return titles
+
+    def keep(self, titles):
+        """Remember titles from the provider, so each one can be opened, played and put on a watchlist."""
         with self.lock:
             for title in titles:
-                self.found.pop((kind, title["id"]), None)       # the newest go last
-                self.found[kind, title["id"]] = title
+                self.found.pop((title["kind"], title["id"]), None)      # the newest go last
+                self.found[title["kind"], title["id"]] = title
             for old in list(self.found)[:-KEEP]:
                 del self.found[old]
-        return titles
 
     def title(self, kind, number):
         """A title that was found lately, or None."""

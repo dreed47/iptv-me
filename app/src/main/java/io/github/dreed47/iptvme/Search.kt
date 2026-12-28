@@ -1,5 +1,6 @@
 package io.github.dreed47.iptvme
 
+import java.text.Normalizer
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.abs
@@ -14,7 +15,18 @@ data class Airing(val channel: Channel, val show: Show) {
 
 private val gaps = Regex("[^\\p{L}\\p{N}]+")
 
-private fun wordsOf(s: String) = s.lowercase().replace("'", "").replace("’", "").split(gaps).filter { it.isNotEmpty() }
+private val accents = Regex("\\p{M}+")
+
+/** Words people leave out or add without noticing. The "s" is from "Mary s", typed without the apostrophe. */
+private val smallWords = setOf("a", "an", "and", "of", "s", "the")
+private const val TOGETHER = 5              // letters, before words typed as one count as the same
+
+/** The words without capitals, accents and signs. An "&" is the word "and". */
+private fun wordsOf(s: String): List<String> {
+    val text = s.lowercase().replace("'", "").replace("’", "").replace("&", " and ")
+    val flat = if (text.all { it.code < 128 }) text else Normalizer.normalize(text, Normalizer.Form.NFKD).replace(accents, "")
+    return flat.split(gaps).filter { it.isNotEmpty() }
+}
 
 /** Whether [typed] is [word] with a wrong letter or two. Short words and numbers must be right. */
 fun misspelled(typed: String, word: String): Boolean {
@@ -42,10 +54,13 @@ private class Split<T>(all: List<T>, texts: (T) -> List<String>) {
     private val all = all.map { it to texts(it).map(::wordsOf) }
 
     /** Those where every typed word fits a word in one of the texts. The ones whose first text starts with what was typed come first. */
-    fun matching(typed: List<String>, fits: (typed: String, word: String) -> Boolean): List<T> {
+    fun matching(typed: List<String>, together: Boolean = false, fits: (typed: String, word: String) -> Boolean): List<T> {
         if (typed.isEmpty()) return emptyList()
         val start = typed.joinToString(" ")
-        return all.filter { (_, have) -> typed.all { w -> have.any { words -> words.any { fits(w, it) } } } }
+        val joined = typed.joinToString("").takeIf { together && it.length >= TOGETHER }       // "spiderman" is "Spider-Man"
+        return all.filter { (_, have) ->
+            typed.all { w -> have.any { words -> words.any { fits(w, it) } } } || joined != null && have.first().joinToString("").startsWith(joined)
+        }
             .sortedByDescending { (_, have) -> have.first().joinToString(" ").startsWith(start) }
             .map { it.first }
     }
@@ -57,7 +72,7 @@ private val starts = { typed: String, word: String -> word.startsWith(typed) }
 private val nearly = { typed: String, word: String -> word.startsWith(typed) || misspelled(typed, word) }
 
 /** Every typed word must start a word in the title, or in the year. Titles that start with the text come first. */
-fun <T : Title> searchTitles(titles: List<T>, typed: String): List<T> = split(titles).matching(wordsOf(typed), starts)
+fun <T : Title> searchTitles(titles: List<T>, typed: String): List<T> = split(titles).matching(wordsOf(typed), fits = starts)
 
 /** What a search for [words] found. */
 data class SearchResults(
@@ -74,16 +89,15 @@ class SearchIndex(channels: List<Channel>, guide: Guide, movies: List<Movie>, se
     private val movies = split(movies)
     private val series = split(series)
 
-    /** When nothing starts with the words typed, finds what is spelled nearly like them. */
-    fun search(typed: String, now: Long, end: Long = endOfDay(now)): SearchResults =
-        search(typed, now, end, starts).let { if (it.empty) search(typed, now, end, nearly) else it }
-
-    private fun search(typed: String, now: Long, end: Long, fits: (String, String) -> Boolean): SearchResults {
-        val wanted = wordsOf(typed)
-        return SearchResults(
-            typed, channels.matching(wanted, fits), soonest(airings.matching(wanted, fits), now, end),
-            movies.matching(wanted, fits), series.matching(wanted, fits),
+    /** Each try is more forgiving, and only follows when the last found nothing: small words don't count, then a few letters may be wrong. */
+    fun search(typed: String, now: Long, end: Long = endOfDay(now)): SearchResults {
+        val words = wordsOf(typed)
+        val telling = words.filter { it !in smallWords }.ifEmpty { words }
+        fun look(wanted: List<String>, together: Boolean, fits: (String, String) -> Boolean) = SearchResults(
+            typed, channels.matching(wanted, together, fits), soonest(airings.matching(wanted, together, fits), now, end),
+            movies.matching(wanted, together, fits), series.matching(wanted, together, fits),
         )
+        return look(words, false, starts).takeUnless { it.empty } ?: look(telling, true, starts).takeUnless { it.empty } ?: look(telling, true, nearly)
     }
 }
 

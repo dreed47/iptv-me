@@ -173,7 +173,7 @@ fun TimeBar(part: Float, modifier: Modifier, height: Int) {
 
 /** One movie: what it is about, and where to start it. */
 @Composable
-fun MovieScreen(m: Movie, onList: () -> Unit, onLibrary: (() -> Unit)?, onPlay: (Feature, startSeconds: Int) -> Unit) {
+fun MovieScreen(m: Movie, onList: () -> Unit, onLibrary: (() -> Unit)?, onCast: (() -> Unit)?, onPlay: (Feature, startSeconds: Int) -> Unit) {
     val focus = remember { FocusRequester() }
     // A button that takes focus while the page is still appearing keeps its unfocused look, so hold focus back.
     var ready by remember(m.id) { mutableStateOf(false) }
@@ -202,7 +202,7 @@ fun MovieScreen(m: Movie, onList: () -> Unit, onLibrary: (() -> Unit)?, onPlay: 
                         Button({ onPlay(f, m.position) }, button) { Text(if (m.position > 0) "Resume in 4K" else "Play in 4K", fontSize = 20.sp) }
                     }
                 }
-                ListButtons(m, button, onList, onLibrary)
+                ListButtons(m, button, onList, onLibrary, onCast)
             }
         }
     }
@@ -214,16 +214,23 @@ fun MovieScreen(m: Movie, onList: () -> Unit, onLibrary: (() -> Unit)?, onPlay: 
     }
 }
 
-/** The viewer's own watchlist, then the library that everyone shares. Both buttons stay after a press, so the focus does too. */
+/** Who is in it, the viewer's own watchlist, then the library that everyone shares. The buttons stay after a press, so the focus does too. */
 @Composable
-fun ListButtons(t: Title, modifier: Modifier, onList: () -> Unit, onLibrary: (() -> Unit)?) = Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+fun ListButtons(t: Title, modifier: Modifier, onList: () -> Unit, onLibrary: (() -> Unit)?, onCast: (() -> Unit)?) = Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    if (onCast != null) Button(onCast, modifier) { Text("Cast", fontSize = 18.sp) }
     Button(onList, modifier) { Text(if (t.listed > 0) "Remove from watchlist" else "Add to watchlist", fontSize = 18.sp) }
     if (onLibrary != null) Button(onLibrary, modifier) { Text(if (t.picked) "Remove from shared library" else "Add to shared library", fontSize = 18.sp) }
 }
 
-/** OK pauses and opens the menu. Left goes back 10 seconds and right goes forward 30. */
+/**
+ * OK pauses and opens the menu. Left goes back 10 seconds and right goes forward 30. While [covered] by the Cast pages it
+ * waits, and it plays on afterwards.
+ */
 @Composable
-fun MoviePlayerScreen(feature: Feature, startSeconds: Int, managerUrl: String, language: String, onPlace: (Int, Int) -> Unit, onEnd: () -> Unit, onClose: () -> Unit) {
+fun MoviePlayerScreen(
+    feature: Feature, startSeconds: Int, managerUrl: String, language: String, covered: Boolean, onCast: (() -> Unit)?,
+    onPlace: (Int, Int) -> Unit, onEnd: () -> Unit, onClose: () -> Unit,
+) {
     val context = LocalContext.current
     val film = remember(feature.id, startSeconds) { MoviePlayer(context, managerUrl, language, feature, startSeconds, onPlace, onEnd) }
     DisposableEffect(film) { onDispose { film.release() } }
@@ -247,7 +254,7 @@ fun MoviePlayerScreen(feature: Feature, startSeconds: Int, managerUrl: String, l
         )
         Box(
             Modifier.fillMaxSize().focusRequester(screen).onKeyEvent { e ->
-                if (menu) return@onKeyEvent false
+                if (menu || covered) return@onKeyEvent false
                 val down = e.type == KeyEventType.KeyDown
                 when (e.key) {
                     // Holding left or right keeps skipping.
@@ -257,9 +264,14 @@ fun MoviePlayerScreen(feature: Feature, startSeconds: Int, managerUrl: String, l
                     Key.DirectionCenter, Key.Enter, Key.Menu, Key.MediaPlayPause, Key.MediaPause -> { if (!down) openMenu(); true }
                     else -> false
                 }
-            }.focusable(!menu)
+            }.focusable(!menu && !covered)
         )
-        LaunchedEffect(menu) { if (!menu) runCatching { screen.requestFocus() } }
+        LaunchedEffect(menu, covered) { if (!menu && !covered) runCatching { screen.requestFocus() } }
+        var waiting by remember { mutableStateOf(false) }
+        LaunchedEffect(film, covered) {
+            if (covered) film.pause() else if (waiting) film.play()
+            waiting = covered
+        }
 
         if (s.message.isNotEmpty()) {
             Text(
@@ -268,7 +280,7 @@ fun MoviePlayerScreen(feature: Feature, startSeconds: Int, managerUrl: String, l
                 white, 24.sp,
             )
         }
-        if (menu || bar || s.skipping) {
+        if (!covered && (menu || bar || s.skipping)) {
             val focus = remember { FocusRequester() }
             PlayerPanel(Modifier.align(Alignment.BottomCenter)) {
                 Text(feature.title, color = white, fontSize = 26.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -284,6 +296,7 @@ fun MoviePlayerScreen(feature: Feature, startSeconds: Int, managerUrl: String, l
                             film.showSubtitles(!s.subtitlesOn)
                             closeMenu()
                         }
+                        if (onCast != null) PlayerButton("Cast") { menu = false; onCast() }
                         PlayerButton("Start over") { menu = false; film.startOver() }
                         PlayerButton("Stop watching", onPick = onClose)
                     }

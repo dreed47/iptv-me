@@ -88,7 +88,13 @@ the end of the bar.
 
 The magnifying glass at the end of the menu is **Search**. Type part of a name to find channels, shows that
 are on now or later today, movies and series. A show that starts later opens its channel. Movies and series
-include everything your IPTV provider has. A wrong letter or two still finds the title. A kids profile finds only what it is allowed to see.
+include everything your IPTV provider has. A wrong letter or two still finds the title, and "and" finds "&".
+A kids profile finds only what it is allowed to see.
+
+**Cast** answers "What else did they play in?" Choose it on the page of a movie, series or episode, or in
+the menu while you watch: the movie or episode pauses. Choose a person to see their age and roles, best
+known first. A title with a play mark is one your provider has: press OK to open it, or hold OK to add it to
+your watchlist. Back returns you to where you were. Cast needs a free TMDB key on the server.
 
 Each channel shows what is on now and what follows. The guide shows
 the next 24 hours: use the arrow keys to move, and press OK on a show that is on now to

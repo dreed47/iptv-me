@@ -17,13 +17,14 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from cast import Cast, grouped
 from finding import Finder, fetch_found
 from games import REGIONAL_SPORTS, Games, fetch_schedule, fetch_search, station_network
 from guide import Guide
 from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, pick_title, fetch_movie, fetch_movies
 from series import Series, fetch_series, fetch_series_list
 from store import ANTENNA, CHARACTERS, FEED, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, character_address, check_address
-from streaming import KidsStreaming, Streaming, fetch_tmdb, find_titles, with_library
+from streaming import CREDIT, KidsStreaming, Streaming, fetch_tmdb, find_titles, with_library
 from updates import Updates
 
 logger = logging.getLogger("uvicorn.error")
@@ -289,6 +290,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     streaming = Streaming(store, tmdb_key, tmdb, find)
     kids_rows = KidsStreaming(store, tmdb_key, tmdb, find)
     finder = Finder(store, found)
+    cast = Cast(store, tmdb_key, tmdb, find)
     pin_check = PinCheck(store)
     updates = updates or Updates(on=False)      # only the real app looks for releases
 
@@ -580,6 +582,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             "favorites": [] if person["kids"] else favorites,
             "sports": [] if person["kids"] else [{"key": key, "name": sport["name"]} for key, sport in SPORTS.items()],
             "manager_ok": fresh,
+            "cast": bool(tmdb_key),             # the TV app shows no Cast button without it
         }
 
     @app.get("/api/guide")
@@ -827,6 +830,43 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             raise HTTPException(422, "preset must be FAST, BALANCED or SMOOTH")
         store.save_session(body.model_dump())
         return {"ok": True}
+
+    def from_tmdb(work, *args):
+        if not tmdb_key:
+            raise HTTPException(404, "No TMDB key")
+        try:
+            return work(*args)
+        except Exception as exc:
+            logger.warning("Asking TMDB about the cast failed: %s", type(exc).__name__)     # the message can hold the key
+            raise HTTPException(502, "TMDB did not answer")
+
+    @app.get("/api/cast/{kind}/{number}")
+    def cast_of(kind: Literal["movie", "series"], number: str, person: Viewer,
+                season: int | None = Query(None, ge=0, le=9999), episode: int | None = Query(None, ge=0, le=99999)):
+        """Who plays in a title. With a season and an episode, its guest stars come along."""
+        known_shape(number, 12, kind)
+        may_watch(person, kind, number)
+        title = (library if kind == "movie" else shows).one(sources["manager"].address(), number, person["id"])
+        if not title:
+            raise HTTPException(404, f"No such {kind}")
+        return {"groups": from_tmdb(cast.of, kind, title, season, episode), "credit": CREDIT}
+
+    @app.get("/api/actors/{number}")
+    def one_actor(number: str, person: Viewer):
+        """One person and their roles. Roles the provider has come with a number, and can be opened."""
+        known_shape(number, 10, "actor")
+        base = sources["manager"].address()
+        found = from_tmdb(cast.person, base, number)
+        if not found:
+            raise HTTPException(404, "No such actor")
+        roles = found.pop("roles")
+        if person["kids"]:
+            suits = for_kids()
+            roles = [role for role in roles if role["id"] and suits(role["kind"], role["id"])]
+        finder.keep([{k: v for k, v in role.items() if k != "character"} for role in roles if role["id"]])
+        owned = iter(with_library([role for role in roles if role["id"]], library, shows, base, person["id"]))
+        roles = [next(owned) if role["id"] else role for role in roles]
+        return {**found, "groups": grouped(roles), "credit": CREDIT}
 
     @app.get("/api/history")
     def history():

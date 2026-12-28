@@ -103,10 +103,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, LIVE, SPORTS, GAMES, MOVIES, MOVIE, SERIES, SHOW, EPISODE, SEARCH, UPDATE, NEWS }
+private enum class Screen { HOME, LIVE, SPORTS, GAMES, MOVIES, MOVIE, SERIES, SHOW, EPISODE, SEARCH, UPDATE, NEWS, CAST }
 
 /** A movie or an episode that is on, and where it started. Only an episode has a [show]. */
 private data class Film(val feature: Feature, val startSeconds: Int, val show: Series? = null, val episode: Episode? = null)
+
+/** Where the viewer was when they opened a title from a person's page, so Back returns there. */
+private data class Crumb(val screen: Screen, val movieId: String?, val movieFrom: Screen, val showId: String?, val showFrom: Screen, val episodeId: String?, val film: Film?, val cast: CastView?)
 
 /** The time between two episodes. With [ask], find out whether anyone is still there. */
 private data class UpNext(val show: Series, val episode: Episode, val ask: Boolean)
@@ -264,6 +267,8 @@ private fun App(
     var searching by remember(server) { mutableStateOf("") }
     val searched = remember(server) { SearchMemory() }
     val kidsTitles = remember(streaming, kids) { if (kids) streaming.rows.flatMap { it.titles } else emptyList() }
+    val book = remember(server) { CastBook() }
+    var trail by remember(server) { mutableStateOf(emptyList<Crumb>()) }
     var place by remember { mutableStateOf<Pair<String, Int>?>(null) }     // the last one saved, for coming back to the app
     val busy = playing != null || film != null || upNext != null
 
@@ -411,13 +416,14 @@ private fun App(
         }
     }
 
-    // A search knows only the name and picture of a movie, so get the rest when it opens.
-    val opened = movieId.takeIf { !busy && screen == Screen.MOVIE && movieFrom == Screen.SEARCH }
+    // A search and a person's page know only the name and picture of a movie, so get the rest when it opens.
+    val opened = movieId.takeIf { !busy && screen == Screen.MOVIE && (movieFrom == Screen.SEARCH || movieFrom == Screen.CAST) }
     LaunchedEffect(server, visible, opened) {
-        if (!visible || opened == null || found.movie(opened) == null) return@LaunchedEffect
+        if (!visible || opened == null || (found.movie(opened) ?: book.titles.movie(opened)) == null) return@LaunchedEffect
         try {
             val details = withContext(Dispatchers.IO) { server.movie(opened) }
             found = found.withDetails(details)
+            book.titles = book.titles.withDetails(details)
             library = library?.withDetails(details)
         } catch (e: IOException) {
             Log.w(LivePlayer.TAG, "movie details: ${e.message}")
@@ -454,6 +460,35 @@ private fun App(
         showProblem = ""
         episodeId = null
         screen = Screen.SHOW
+    }
+    /** Opens a title from a person's page. What waits under it stops, and waits at the same place again on the way back. */
+    fun openFromCast(t: Title) {
+        val waiting = film?.let { f -> f.copy(startSeconds = place?.takeIf { it.first == f.feature.id }?.second ?: f.startSeconds) }
+        trail = trail + Crumb(screen, movieId, movieFrom, showId, showFrom, episodeId, waiting, book.view)
+        book.opened(t)
+        book.view = null
+        film = null
+        if (t is Series) openShow(t.id, Screen.CAST)
+        else {
+            movieId = t.id
+            movieFrom = Screen.CAST
+            screen = Screen.MOVIE
+        }
+    }
+    fun backToCast() {
+        val to = trail.last()
+        trail = trail.dropLast(1)
+        screen = to.screen
+        movieId = to.movieId
+        movieFrom = to.movieFrom
+        if (showId != to.showId) show = null
+        showId = to.showId
+        showFrom = to.showFrom
+        episodeId = to.episodeId
+        showReads++
+        place = null
+        film = to.film
+        book.view = to.cast
     }
     fun start(f: Film) {
         place = null
@@ -494,6 +529,7 @@ private fun App(
     fun setPicked(t: Title, on: Boolean) {
         streaming = streaming.withPicked(t, on)
         found = found.withPicked(t, on)
+        book.withPicked(t, on)
         if (t is Series) {
             seriesLibrary = seriesLibrary?.withPicked(t.id, on)
             show = show?.let { if (it.id == t.id) it.copy(picked = on) else it }
@@ -520,6 +556,7 @@ private fun App(
     fun setListed(t: Title, listed: Long) {
         streaming = streaming.withListed(t, listed)
         found = found.withListed(t, listed)
+        book.withListed(t, listed)
         if (t is Series) {
             seriesLibrary = seriesLibrary?.withListed(t, listed)
             show = show?.let { if (it.id == t.id) it.copy(listed = listed) else it }
@@ -547,7 +584,9 @@ private fun App(
     }
 
     BackHandler(!busy && screen != Screen.HOME) {
-        screen = when (screen) {
+        val from = if (screen == Screen.MOVIE) movieFrom else if (screen == Screen.SHOW) showFrom else null
+        if (from == Screen.CAST && trail.isNotEmpty()) backToCast()
+        else screen = when (screen) {
             Screen.GAMES -> Screen.SPORTS
             Screen.MOVIE -> movieFrom
             Screen.SHOW -> showFrom
@@ -559,6 +598,10 @@ private fun App(
     BackHandler(!busy && screen == Screen.HOME && note != LEAVE) { note = LEAVE }
 
     Box(Modifier.fillMaxSize().background(Color(0xFF0B1620))) {
+        fun castButton(of: CastOf): (() -> Unit)? = if (config?.cast == true) { { book.open(of) } } else null
+        val castPages: @Composable () -> Unit = {
+            CastPages(book, server, onOpen = { openFromCast(it) }, onList = { list(it) }, onMissing = { note = "${it.title} isn't available here" })
+        }
         val now = playing
         val c = config
         val on = film
@@ -568,7 +611,8 @@ private fun App(
                 // After leaving the app and coming back, carry on from the last saved place.
                 val start = remember(on) { place?.takeIf { it.first == on.feature.id }?.second ?: on.startSeconds }
                 MoviePlayerScreen(
-                    on.feature, start, c.managerUrl, c.settings.language,
+                    on.feature, start, c.managerUrl, c.settings.language, covered = book.view != null,
+                    onCast = castButton(if (on.show != null && on.episode != null) castOf(on.show, on.episode) else CastOf(false, on.feature.id, on.feature.title)),
                     onPlace = { position, length ->
                         val id = on.feature.id
                         place = id to position
@@ -578,6 +622,7 @@ private fun App(
                             library = library?.withPlace(id, position, length, seconds)
                             streaming = streaming.withPlace(id, position, length, seconds)
                             found = found.withPlace(id, position, length, seconds)
+                            book.titles = book.titles.withPlace(id, position, length, seconds)
                             server.saveMoviePlace(id, position, length)
                         }
                     },
@@ -590,6 +635,7 @@ private fun App(
                     },
                     onClose = { film = null },
                 )
+                castPages()
             }
         } else if (now != null && c != null) {
             if (visible) {
@@ -710,10 +756,10 @@ private fun App(
                     }
                 }
                 Screen.MOVIE -> {
-                    val fromRow = streaming.movie(movieId) ?: found.movie(movieId)
+                    val fromRow = streaming.movie(movieId) ?: found.movie(movieId) ?: book.titles.movie(movieId)
                     val movie = library?.movies?.find { it.id == movieId }?.let { it.copy(id4k = it.id4k ?: fromRow?.id4k) } ?: fromRow
                     if (movie == null) MenuScreen("Movies", emptyList(), "This movie is no longer in your list")
-                    else MovieScreen(movie, onList = { list(movie) }, onLibrary = if (kids) null else { { share(movie) } }) { feature, seconds -> start(Film(feature, seconds)) }
+                    else MovieScreen(movie, onList = { list(movie) }, onLibrary = if (kids) null else { { share(movie) } }, onCast = castButton(castOf(movie))) { feature, seconds -> start(Film(feature, seconds)) }
                 }
                 Screen.SERIES -> key(seriesLibrary == null) {
                     TitlesScreen(
@@ -724,18 +770,19 @@ private fun App(
                         openShow(it.id, Screen.SERIES)
                     }
                 }
+                Screen.CAST -> {}                    // only a place to come from, see openFromCast
                 Screen.SHOW, Screen.EPISODE -> {
                     val s = show
                     val episode = s?.episodes?.find { it.id == episodeId }
                     if (s == null) {
                         MenuScreen(seriesLibrary?.series?.find { it.id == showId }?.title ?: "Series", emptyList(), showProblem.ifEmpty { "Getting the episodes" })
                     } else if (screen == Screen.EPISODE && episode != null) {
-                        EpisodeScreen(s, episode, onPlay = { start(s, episode, it) }) { watched ->
+                        EpisodeScreen(s, episode, onCast = castButton(castOf(s, episode)), onPlay = { start(s, episode, it) }) { watched ->
                             server.markEpisode(s.id, episode.id, watched)
                             showReads++
                         }
                     } else {
-                        SeriesScreen(s, episode, onList = { list(s) }, onLibrary = if (kids) null else { { share(s) } }, onPlay = { e, seconds -> start(s, e, seconds) }) {
+                        SeriesScreen(s, episode, onList = { list(s) }, onLibrary = if (kids) null else { { share(s) } }, onCast = castButton(castOf(s)), onPlay = { e, seconds -> start(s, e, seconds) }) {
                             episodeId = it.id
                             screen = Screen.EPISODE
                         }
@@ -752,7 +799,8 @@ private fun App(
                 Screen.SEARCH -> SEARCH
                 else -> null
             }
-            if (c == null || current == null) content()
+            if (book.view != null) castPages()
+            else if (c == null || current == null) content()
             else BarPage(
                 listOfNotNull(
                     Tab(HOME) { if (screen == Screen.HOME) homeVisit++ else screen = Screen.HOME },
@@ -773,7 +821,7 @@ private fun App(
                 current, within = screen == Screen.GAMES, if (alone) null else ProfileButton(person.name, person.picture?.let { address + it }, onSwitch),
             ) { content() }
         }
-        if (note.isNotEmpty() && !busy) Text(
+        if (note.isNotEmpty() && (!busy || book.view != null)) Text(
             note, Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp)
                 .background(Color(0xF01C2C3A), RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 12.dp),
             white, 20.sp,

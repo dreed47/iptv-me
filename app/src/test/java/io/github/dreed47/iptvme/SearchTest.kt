@@ -43,6 +43,21 @@ class SearchTest {
         assertFalse(misspelled("12345", "12346"))
     }
 
+    @Test fun smallWordsSignsAndAccentsDoNotMatter() {
+        val index = SearchIndex(
+            listOf(news), emptyMap(), listOf(Movie("1", "Annie & Mary's Big House"), Movie("2", "Super-Girl"), Movie("3", "Amélie"), Movie("4", "The Yard")), emptyList(),
+        )
+        fun found(typed: String) = index.search(typed, 0).movies.map { it.id }
+        for (typed in listOf("Annie and Mary", "annie & marys", "Annie Mary", "Annie Mary s big", "the annie house", "Annei and Mary's big")) {
+            assertEquals(typed, listOf("1"), found(typed))
+        }
+        assertEquals(listOf("2"), found("supergirl"))
+        assertEquals(listOf("3"), found("amelie"))
+        assertEquals(listOf("4"), found("a yard"))
+        assertEquals(listOf("4"), found("the"))
+        assertTrue(found("annie dog").isEmpty())
+    }
+
     @Test fun theTvDayEndsAtFiveInTheMorning() {
         val zone = ZoneId.of("America/New_York")
         fun at(day: Int, hour: Int) = LocalDateTime.of(2026, 1, day, hour, 0).atZone(zone).toEpochSecond()

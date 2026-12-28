@@ -49,7 +49,7 @@ private fun seasonName(season: Int) = if (season == 0) "Specials" else "Season $
 
 /** One series: the button for the next episode, then the seasons and their episodes. [last] is the episode just looked at. */
 @Composable
-fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: (() -> Unit)?, onPlay: (Episode, startSeconds: Int) -> Unit, onOpen: (Episode) -> Unit) {
+fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: (() -> Unit)?, onCast: (() -> Unit)?, onPlay: (Episode, startSeconds: Int) -> Unit, onOpen: (Episode) -> Unit) {
     val seasons = show.seasons
     var season by remember(show.id) { mutableIntStateOf(last?.season ?: show.next?.season ?: seasons.firstOrNull() ?: 1) }
     val episodes = remember(show, season) { show.episodes.filter { it.season == season } }
@@ -92,7 +92,7 @@ fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: ((
                                 Button({ onPlay(first, 0) }, button.focusRequester(top)) { Text("Watch again from ${first.code}", fontSize = 22.sp) }
                             }
                         }
-                        ListButtons(show, button, onList, onLibrary)
+                        ListButtons(show, button, onList, onLibrary, onCast)
                         if (next != null && next.name.isNotEmpty()) Text(next.name, color = quiet, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (first == null) Text("The provider sent no episodes for this series. Try again later.", color = quiet, fontSize = 20.sp)
                     }
@@ -148,7 +148,7 @@ private fun Backdrop(url: String?) {
 
 /** One episode: what it is about, where to start it, and whether it counts as watched. */
 @Composable
-fun EpisodeScreen(show: Series, e: Episode, onPlay: (startSeconds: Int) -> Unit, onMark: (Boolean) -> Unit) {
+fun EpisodeScreen(show: Series, e: Episode, onCast: (() -> Unit)?, onPlay: (startSeconds: Int) -> Unit, onMark: (Boolean) -> Unit) {
     val focus = remember { FocusRequester() }
     var ready by remember { mutableStateOf(false) }         // see MovieScreen
     val button = Modifier.focusProperties { canFocus = ready }
@@ -164,7 +164,10 @@ fun EpisodeScreen(show: Series, e: Episode, onPlay: (startSeconds: Int) -> Unit,
                 }
                 if (e.position > 0) Button({ onPlay(0) }, button) { Text("Start over", fontSize = 22.sp) }
             }
-            Button({ onMark(!e.watched) }, button) { Text(if (e.watched) "Mark as not watched" else "Mark as watched", fontSize = 22.sp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (onCast != null) Button(onCast, button) { Text("Cast", fontSize = 22.sp) }
+                Button({ onMark(!e.watched) }, button) { Text(if (e.watched) "Mark as not watched" else "Mark as watched", fontSize = 22.sp) }
+            }
         }
         if (e.picture != null) AsyncImage(
             rememberPicture(e.picture), null, Modifier.size(320.dp, 180.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop,

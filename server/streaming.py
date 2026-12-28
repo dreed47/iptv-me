@@ -35,6 +35,7 @@ FOR_KIDS = {                    # up to PG and TV-PG. A title without a rating i
 KIDS_TV_RATINGS = {"TV-Y", "TV-Y7", "TV-Y7-FV", "TV-G", "TV-PG"}
 PROVIDERS = {service: providers for service, _, providers in SERVICES}      # saved with the rows, so a new service shows at once
 RETRY_SECONDS = 3600
+TMDB_MAX_BYTES = 20_000_000     # the cast of a series that ran for decades is several megabytes
 FIND_TIMEOUT_SECONDS = 180      # right after a restart, IPTV Manager first reads the whole catalog
 
 
@@ -42,7 +43,7 @@ def fetch_tmdb(key, path, query):
     """The address holds the key, so never log it."""
     url = f"{TMDB}/{path}?{urllib.parse.urlencode({**query, 'api_key': key})}"
     with urllib.request.urlopen(url, timeout=20) as response:
-        return json.loads(response.read(MAX_BYTES))
+        return json.loads(response.read(TMDB_MAX_BYTES))
 
 
 def find_titles(base, titles, language):
