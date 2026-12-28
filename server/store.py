@@ -523,11 +523,12 @@ class Store:
         with self._db() as con:
             con.execute("INSERT OR REPLACE INTO cache (key, value) VALUES (?, ?)", (key, json.dumps(value)))
 
-    def details(self, kind):
+    def details(self, kind, number=None):
+        """The saved details of every title, or of one, by id."""
         with self._db() as con:
             return {
                 r["id"]: {"at": r["at"], "ok": bool(r["ok"]), "details": json.loads(r["value"]) if r["value"] else None}
-                for r in con.execute(f"SELECT * FROM {DETAILS_TABLES[kind]}")
+                for r in con.execute(f"SELECT * FROM {DETAILS_TABLES[kind]} WHERE ? IS NULL OR id = ?", (number, number))
             }
 
     def save_details(self, kind, number, details):

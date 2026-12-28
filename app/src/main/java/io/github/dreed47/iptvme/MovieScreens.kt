@@ -58,6 +58,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -159,11 +160,17 @@ fun Poster(m: Title, modifier: Modifier = Modifier, badge: String? = m.badge, on
                     rememberPicture(url), null, Modifier.fillMaxSize(), onSuccess = { loaded = true }, contentScale = ContentScale.Crop,
                 ) }
                 badge?.let { Text(marked(it), Modifier.align(Alignment.TopEnd).background(Color(0xCC000000)).padding(horizontal = 6.dp, vertical = 2.dp), white, 15.sp) }
+                if (m.new) NewBadge(Modifier.align(Alignment.TopStart))
                 if (m.part > 0) TimeBar(m.part, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), 6)
             }
             Text(m.title, Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+@Composable
+fun NewBadge(modifier: Modifier) {
+    Text("NEW", modifier.background(gold).padding(horizontal = 6.dp, vertical = 2.dp), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable

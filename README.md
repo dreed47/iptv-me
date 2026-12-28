@@ -159,6 +159,9 @@ title has a button that adds it to the library or removes it, for everyone and f
 that uses the library. The app keeps your place in each title, and shows subtitles when the file has
 them.
 
+A series gets a **NEW** badge when an episode arrives after you started watching it, and moves to the
+front of Continue watching. The badge goes away when you watch the episode or mark it as watched.
+
 **Profiles** each have their own favorites, watchlist and Continue watching. Add them on the settings page,
 under **Profiles**. Tap the picture of a profile to upload and crop your own, or choose a character. With two or
 more profiles, the app asks who's watching when it opens. The same place sets the **Text size on the TV** for

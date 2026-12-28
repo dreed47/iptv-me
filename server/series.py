@@ -49,11 +49,35 @@ def up_next(episodes, places):
     return next((ep for ep in rest if not places.get(ep["id"], {}).get("watched")), rest[0] if rest else None)
 
 
-def with_place(episode, place):
+def code(episode):
+    """What stays the same when the provider swaps the file of an episode, which changes its id."""
+    return f"{episode['season']}.{episode['number']}"
+
+
+def new_episodes(episodes, places, found):
+    """The ids of the episodes that came in after this person got into the series, until they watch them.
+
+    An older episode that fills a gap isn't new, so only the ones after the furthest one watched count.
+    """
+    watched = [ep for ep in episodes if places.get(ep["id"], {}).get("watched")]
+    if not watched:
+        return set()
+    since = min(places[ep["id"]]["updated"] for ep in watched)
+    done = {code(ep) for ep in watched}
+    fresh = set()
+    for specials in (False, True):
+        run = [ep for ep in episodes if (ep["season"] == 0) == specials]
+        furthest = max((i for i, ep in enumerate(run) if code(ep) in done), default=-1)
+        fresh |= {ep["id"] for ep in run[furthest + 1:] if found.get(code(ep), 0) > since}
+    return fresh
+
+
+def with_place(episode, place, new=False):
     return {
         **episode,
         "position": round(place["position"]) if in_progress(place) else 0,
         "watched": bool(place and place["watched"]),
+        "new": new,
     }
 
 
@@ -67,19 +91,32 @@ class Series(Library):
         refreshed = self._refreshed(now)
         return max(refreshed, last_nightly(now)) if ok else refreshed
 
+    def _compare(self, details, before):
+        """Note when each episode was first seen, or 0 for those that came with the series.
+
+        An episode stays noted when the provider drops it for a while, so it isn't new when it comes back.
+        """
+        found = before.get("found") or {code(ep): 0 for ep in before.get("episodes") or []}
+        now = time.time() if found else 0
+        details["found"] = {**{code(ep): now for ep in details.get("episodes") or []}, **found}
+
     @staticmethod
     def _row(show, saved, places, listed):
         title, year = tidy_title(show["title"], show.get("year"))
         episodes = saved.get("episodes") or []
         coming = up_next(episodes, places)
         updated = max((places[ep["id"]]["updated"] for ep in episodes if ep["id"] in places), default=0)
+        found = saved.get("found") or {}
+        new = new_episodes(episodes, places, found)
+        arrived = max((found[code(ep)] for ep in episodes if ep["id"] in new), default=0)
         return {
             **BLANK, "picked": True, **show, "title": title, "year": year,
-            **{k: v for k, v in saved.items() if v and k != "episodes"},
+            **{k: v for k, v in saved.items() if v and k not in ("episodes", "found")},
             "seasons": len({ep["season"] for ep in episodes if ep["season"]}),
             "episode_count": len(episodes),
-            "next": with_place(coming, places.get(coming["id"])) if coming else None,
-            "watched": updated if coming else 0,       # when, for Continue watching
+            "next": with_place(coming, places.get(coming["id"]), coming["id"] in new) if coming else None,
+            "watched": max(updated, arrived) if coming else 0,     # when, for Continue watching. A new episode moves it to the front
+            "new": len(new),
             "listed": listed,                          # when, for the watchlist
         }
 
@@ -102,6 +139,8 @@ class Series(Library):
         if not show:
             return None
         places = self.store.episode_places(person, number)
-        episodes = [with_place(ep, places.get(ep["id"])) for ep in saved.get("episodes") or []]
+        episodes = saved.get("episodes") or []
+        new = new_episodes(episodes, places, saved.get("found") or {})
+        episodes = [with_place(ep, places.get(ep["id"]), ep["id"] in new) for ep in episodes]
         listed = self.store.watchlist(person, self.kind).get(number, 0)
         return {**self._row(show, saved, places, listed), "episodes": episodes}

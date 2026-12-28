@@ -3,6 +3,12 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.26
+
+- A series you watch gets a **NEW** badge when a new episode arrives. The badge stays until you watch the episode or mark it as watched. Each profile has its own.
+- The series also moves to the front of **Continue watching**, even when you had seen every episode.
+- The settings page opens on **Cast**, which is what you want most often on a phone.
+
 ## 0.25
 
 - **Cast** works on live TV too. Press **OK** while you watch a channel and choose **Cast**. The show keeps playing, with sound, while you look.

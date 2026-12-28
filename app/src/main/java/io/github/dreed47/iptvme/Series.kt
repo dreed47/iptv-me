@@ -7,6 +7,7 @@ import org.json.JSONObject
 data class Episode(
     val id: String, val season: Int, val number: Int, val name: String = "", val plot: String = "", val seconds: Int = 0,
     val picture: String? = null, val position: Int = 0, val watched: Boolean = false,
+    val new: Boolean = false,
 ) {
     /** "S2 E4", or "Special 4" */
     val code get() = if (season == 0) "Special $number" else "S$season E$number"
@@ -21,7 +22,7 @@ data class Series(
     override val added: String = "", override val plot: String = "", override val genres: List<String> = emptyList(), val rating: String = "",
     override val poster: String? = null, override val backdrop: String? = null, val seasonCount: Int = 0, val episodeCount: Int = 0,
     val next: Episode? = null, override val watched: Long = 0, val episodes: List<Episode> = emptyList(),
-    override val picked: Boolean = true, override val listed: Long = 0,
+    override val picked: Boolean = true, override val listed: Long = 0, override val new: Boolean = false,
 ) : Title {
     override val part get() = next?.takeIf { it.seconds > 0 }?.let { it.position / it.seconds.toFloat() } ?: 0f
     override val badge get() = if (watched > 0) next?.code else if (is4k) "4K" else null
@@ -91,10 +92,10 @@ fun series(o: JSONObject) = Series(
     o.texts("genres"), o.words("rating"), o.words("poster").ifEmpty { null }, o.words("backdrop").ifEmpty { null },
     o.optInt("seasons"), o.optInt("episode_count"), o.optJSONObject("next")?.let(::episode), o.optLong("watched"),
     (o.optJSONArray("episodes") ?: JSONArray()).objects().map(::episode).distinctBy { it.id },
-    o.optBoolean("picked", true), o.optLong("listed"),
+    o.optBoolean("picked", true), o.optLong("listed"), o.optInt("new") > 0,
 )
 
 private fun episode(o: JSONObject) = Episode(
     o.getString("id"), o.optInt("season"), o.optInt("number"), o.words("name"), o.words("plot"), o.optInt("seconds"),
-    o.words("picture").ifEmpty { null }, o.optInt("position"), o.optBoolean("watched"),
+    o.words("picture").ifEmpty { null }, o.optInt("position"), o.optBoolean("watched"), o.optBoolean("new"),
 )

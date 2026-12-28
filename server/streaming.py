@@ -122,7 +122,7 @@ def with_library(titles, library, shows, base, person):
         known[kind] = {row["id"]: row for row in of.list(base, person)[of.kind]}
     blank = {
         "movie": {"seconds": 0, "position": 0, "watched": 0, "listed": 0},
-        "series": {"seasons": 0, "episode_count": 0, "next": None, "watched": 0, "listed": 0},
+        "series": {"seasons": 0, "episode_count": 0, "next": None, "watched": 0, "listed": 0, "new": 0},
     }
     return [
         {**blank[title["kind"]], **title,

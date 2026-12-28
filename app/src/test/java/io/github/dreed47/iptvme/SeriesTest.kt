@@ -16,12 +16,13 @@ class SeriesTest {
         val l = parseSeriesLibrary("""{"ok":true,"loading":true,"series":[
             {"id":"7","title":"Boats","year":"2005","is_4k":false,"added":"2026-12-01","plot":"P","genres":["Comedy"],"rating":"8.6",
              "poster":"http://p","backdrop":null,"seasons":2,"episode_count":30,"watched":12.75,
-             "next":{"id":"70","season":2,"number":4,"name":"Oars","plot":"","seconds":1200,"aired":"","picture":null,"position":300,"watched":false}},
+             "next":{"id":"70","season":2,"number":4,"name":"Oars","plot":"","seconds":1200,"aired":"","picture":null,"position":300,"watched":false,"new":true},"new":2},
             {"id":"8","title":"New","year":null,"seasons":1,"episode_count":1,"next":null,"watched":0}]}""")
         assertTrue(l.loading)
         val (boats, new) = l.series
         assertEquals("2005  ·  2 seasons  ·  30 episodes  ·  Comedy  ·  Rated 8.6", boats.facts)
-        assertEquals(Episode("70", 2, 4, "Oars", seconds = 1200, position = 300), boats.next)
+        assertEquals(Episode("70", 2, 4, "Oars", seconds = 1200, position = 300, new = true), boats.next)
+        assertEquals(listOf(true, false), listOf(boats.new, new.new))
         assertEquals(listOf("S2 E4", 12L, 0.25f), listOf(boats.badge, boats.watched, boats.part))
         assertEquals("1 season  ·  1 episode", new.facts)
         assertEquals(listOf(null, null, 0f), listOf(new.next, new.badge, new.part))

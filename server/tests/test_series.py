@@ -31,7 +31,7 @@ class SeriesTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)     # details may still be saving
         self.addCleanup(self.tmp.cleanup)
         self.picked, self.asked, self.broken = PICKED, [], {}
-        self.refreshed = None
+        self.refreshed, self.episodes = None, EPISODES
         self.http = self.client()
 
     def client(self):
@@ -48,7 +48,7 @@ class SeriesTest(unittest.TestCase):
         if number in self.broken:
             raise self.broken[number]
         return {"id": number, "plot": "Plot " + number, "genres": ["Sci-Fi & Fantasy", "sci-fi"], "rating": "8",
-                "poster": "", "backdrop": "", "unknown": "dropped", "episodes": EPISODES}
+                "poster": "", "backdrop": "", "unknown": "dropped", "episodes": self.episodes}
 
     def loaded(self):
         for _ in range(200):
@@ -172,6 +172,58 @@ class SeriesTest(unittest.TestCase):
         self.refreshed = time.time()
         self.assertEqual(self.asked_again(), ["11", "12"])
         self.assertEqual(self.asked_again(), [])
+
+    def arrive(self, episodes):
+        """The provider now has these episodes, and the nightly check sees them."""
+        time.sleep(0.002)
+        self.episodes, self.refreshed = episodes, time.time()
+        self.asked_again()
+
+    def new(self):
+        show = self.one()
+        ids = [e["id"] for e in show["episodes"] if e["new"]]
+        self.assertEqual((show["new"], self.loaded()["11"]["new"]), (len(ids), len(ids)))
+        return ids
+
+    def test_a_new_episode_is_new_until_it_is_watched(self):
+        self.loaded()
+        for number in ("101", "102", "201", "202"):
+            self.mark(number, True)
+        self.assertEqual((self.new(), self.one()["watched"]), ([], 0))
+        before = time.time()
+        more = EPISODES[:4] + [episode(2, 3), episode(2, 4)] + EPISODES[4:]
+        self.arrive(more)
+        self.assertEqual((self.new(), self.next()), (["203", "204"], ("203", 0)))
+        self.assertTrue(self.one()["next"]["new"])
+        self.assertGreater(self.loaded()["11"]["watched"], before)
+        self.arrive(more)
+        self.place("203", 1200)
+        self.assertEqual(self.new(), ["204"])
+        self.mark("204", True)
+        self.assertEqual(self.new(), [])
+
+    def test_new_for_someone_who_is_behind_but_not_for_others(self):
+        other = self.http.post("/api/people", json={"name": "Other", "kids": False}).json()
+        self.loaded()
+        self.mark("101", True)
+        self.arrive(EPISODES[:4] + [episode(2, 3)] + EPISODES[4:])
+        self.place("102", 1200)
+        self.assertEqual((self.new(), self.next()), (["203"], ("201", 0)))
+        people = self.http.get("/api/people").json()
+        people = people["people"] if isinstance(people, dict) else people
+        number = max(p["id"] for p in people)
+        self.assertEqual(self.http.get(f"/api/series/11?person={number}").json()["new"], 0, other)
+
+    def test_what_does_not_count_as_new(self):
+        self.episodes = EPISODES[1:]
+        self.loaded()
+        self.mark("201", True)
+        swapped = {**episode(2, 2), "id": "999"}
+        self.arrive([EPISODES[0], EPISODES[1], EPISODES[2], swapped] + EPISODES[4:])     # fills a gap, and another file
+        self.assertEqual(self.new(), [])
+        self.arrive([])
+        self.arrive(EPISODES)                                                            # gone for a night
+        self.assertEqual(self.new(), [])
 
     def test_a_refresh_time_ahead_of_the_clock_is_left_out(self):
         self.loaded()

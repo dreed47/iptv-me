@@ -33,6 +33,9 @@ interface Title {
 
     /** When this viewer put it on their watchlist, in seconds, or 0 when it isn't there. */
     val listed: Long
+
+    /** True when an episode arrived since this viewer got into the series, and they haven't watched it. */
+    val new: Boolean get() = false
 }
 
 /** One movie. [id4k] is the same movie in 4K, when the provider has both. [position] is where it was left, in seconds, or 0 when there is nothing to resume. */

@@ -183,6 +183,7 @@ class Library:
             reply = self.fetch_one(base, number)
             details = {k: reply[k] for k in self.keep if k in reply}
             details["genres"] = tidy_genres(details.get("genres") or [])
+            self._compare(details, (self.store.details(self.kind, number).get(number) or {}).get("details") or {})
             self.store.save_details(self.kind, number, details)
         except urllib.error.HTTPError as exc:
             logger.warning("Details for %s %s failed: HTTP %s", self.kind, number, exc.code)
@@ -191,6 +192,9 @@ class Library:
             logger.warning("Details for %s stopped: %s", self.kind, type(exc).__name__)
             return False
         return True
+
+    def _compare(self, details, before):
+        """A chance to note what changed since the details were saved before."""
 
     def _find(self, base, number, needed=""):
         """A title and its details, picked or not. Asks for the details now if they, or the needed one, aren't saved."""

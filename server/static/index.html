@@ -705,7 +705,7 @@ new ResizeObserver(() => document.body.style.setProperty("--head", document.quer
 // The tab is in the address, so Back and reload keep your place.
 const TABS = ["cast", "channels", "profiles", "sports", "playback", "sources"];
 function showTab() {
-  const asked = location.hash.slice(1).split("/")[0], now = TABS.includes(asked) ? asked : "channels";
+  const asked = location.hash.slice(1).split("/")[0], now = TABS.includes(asked) ? asked : "cast";
   TABS.forEach(t => { $(t + "-page").hidden = t !== now; $("tab-" + t).ariaSelected = String(t === now); $("tab-" + t).tabIndex = t === now ? 0 : -1; });
   scrollTo(0, 0);
   if (now === "profiles" && people.length) drawOrder();

@@ -131,6 +131,7 @@ fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: ((
                         Text(e.line, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (e.plot.isNotEmpty()) Text(e.plot, Modifier.alpha(0.8f), fontSize = 15.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
+                    if (e.new) NewBadge(Modifier.padding(horizontal = 14.dp))
                     if (e.watched) Text("✓ Watched", Modifier.padding(horizontal = 14.dp), fontSize = 16.sp)
                     if (e.seconds >= 60) Text(spokenLength(e.seconds), Modifier.padding(start = 12.dp, end = 12.dp), fontSize = 16.sp)
                 }
