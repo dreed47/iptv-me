@@ -3,6 +3,12 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.25
+
+- **Cast** works on live TV too. Press **OK** while you watch a channel and choose **Cast**. The show keeps playing, with sound, while you look.
+- The settings page on your phone has a **Cast** page. It shows who is in what the TV plays right now. Tap a face to see what else they were in. When two TVs play, you choose one.
+- The **Cast** page also has a search box for any show, movie or actor, even when you watch something outside this app.
+
 ## 0.24
 
 - Hold **Back** on the remote to open an empty search page from anywhere, even while you watch. What plays stops, and keeps its place if it's a movie or an episode.

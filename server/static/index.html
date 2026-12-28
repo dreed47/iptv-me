@@ -76,16 +76,22 @@ section > details summary { font-size: 19px; }
 .crop canvas { display: block; width: min(280px, 100%); aspect-ratio: 1; margin: 0 auto 12px; border-radius: 50%; box-shadow: 0 0 0 3px var(--line); cursor: grab; touch-action: none; }
 .crop p { margin: 0 0 6px; } .crop input { flex: 1; min-width: 0; padding: 0; accent-color: var(--go); }
 .crop div { display: flex; gap: 12px; margin-top: 8px; } .crop div button { flex: 1; } .crop .main { background: var(--go); color: var(--on-go); }
+.cast { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 14px 10px; margin: 8px 0 18px; }
+.cast button { display: flex; flex-direction: column; background: none; border: 0; border-radius: 8px; padding: 0; min-width: 0; text-align: left; line-height: 1.25; font-size: 16px; overflow-wrap: anywhere; }
+.cast img, .cast i { display: grid; place-items: center; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; background: var(--line); border-radius: 8px; margin-bottom: 6px; font: 700 32px system-ui, sans-serif; color: var(--soft); }
+.cast small { color: var(--soft); font-size: 15px; } .cast .have { color: var(--go); font-weight: 600; }
+#castNav { position: sticky; top: var(--head, 0px); z-index: 1; display: flex; gap: 10px; padding: 8px 0; margin-bottom: 6px; background: var(--card); } #tvs { flex-wrap: wrap; }
 #managerStatus, #antennaStatus { min-height: 1.5em; margin-bottom: 6px; }
 a { color: var(--go); }
 #note { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 8px; }
-@media (max-width: 560px) { section, details { padding: 14px; } .source input:not([type=checkbox]) { flex-basis: 100%; } #tabs button { font-size: 16px; padding: 6px 0; } .source button { flex: 1; } .more { padding-left: 0; } }
+@media (max-width: 560px) { section, details { padding: 14px; } .source input:not([type=checkbox]) { flex-basis: 100%; } #tabs button { font-size: clamp(13px, 4vw, 16px); padding: 6px 0; } .source button { flex: 1; } .more { padding-left: 0; } }
 </style>
 </head>
 <body>
 <header>
   <h1>IPTV Me</h1>
   <nav id="tabs" role="tablist" aria-label="Settings">
+    <button role="tab" id="tab-cast" aria-controls="cast-page">Cast</button>
     <button role="tab" id="tab-channels" aria-controls="channels-page">Channels</button>
     <button role="tab" id="tab-profiles" aria-controls="profiles-page">Profiles</button>
     <button role="tab" id="tab-sports" aria-controls="sports-page">Sports</button>
@@ -95,6 +101,26 @@ a { color: var(--go); }
 </header>
 <main>
 <div id="updateTop"></div>
+<div id="cast-page" role="tabpanel" aria-labelledby="tab-cast" hidden>
+  <div id="castHome">
+    <section>
+      <h2>Now playing</h2>
+      <div class="pick" id="tvs" role="group" aria-label="Which TV" hidden></div>
+      <div id="onTv"><p>Looking…</p></div>
+    </section>
+    <section id="lookBox">
+      <h2>Look up anything</h2>
+      <p>For Netflix, Apple TV and everything else. This page only sees what plays in IPTV Me.</p>
+      <input type="search" id="look" maxlength="100" autocomplete="off" placeholder="Show, movie or actor" aria-label="Find a show, movie or actor">
+      <div id="looked" aria-live="polite"></div>
+    </section>
+  </div>
+  <section id="castMore" hidden>
+    <div id="castNav"><button id="castBack" type="button">‹ Back</button><button id="castList" type="button">Cast list</button></div>
+    <div id="castView"></div>
+  </section>
+</div>
+
 <div id="channels-page" role="tabpanel" aria-labelledby="tab-channels" hidden>
   <section>
     <div class="pick" id="kind" hidden>
@@ -235,7 +261,7 @@ a { color: var(--go); }
   </details>
 </div>
 <p id="version"></p>
-<p>The streaming rows on the TV use the TMDB API but are not endorsed or certified by TMDB. Streaming data from JustWatch.</p>
+<p>The streaming rows on the TV and the cast use the TMDB API but are not endorsed or certified by TMDB. Streaming data from JustWatch.</p>
 </main>
 <div id="note" role="status" hidden></div>
 <script>
@@ -579,13 +605,111 @@ function drawHistory(rows) {
 $("find").oninput = drawChannels;
 $("all").onclick = () => { showAll = true; drawChannels(); };
 $("kind").onclick = e => { if (e.target.dataset.kind) { kind = e.target.dataset.kind; showAll = false; drawChannels(); } };
+// Cast: what the TVs play, any title or actor you look up, and what else someone was in.
+// The address holds what is open, as in #cast/person/12/Name, so the phone's own Back button works.
+let castDraw = 0, onTvs = [], tvPicked = null, tvShown = null, lookTimer, lookDraw = 0;
+const scrolled = {};    // how far down each page was when you left it
+const cameFrom = {};    // which page opened each page
+const castGo = (what, number, name) => {
+  const to = `#cast/${what}/${number}/${encodeURIComponent(name)}`;
+  scrolled[location.hash] = scrollY; delete scrolled[to];
+  if (to !== location.hash) cameFrom[to] ??= location.hash;
+  location.hash = to;
+};
+const sorry = e => make("p", {}, e instanceof TypeError ? "Can’t reach the server." : e.message);
+const photo = (src, name) => src ? make("img", { src, alt: "", loading: "lazy" }) : make("i", { ariaHidden: "true" }, ([...name][0] ?? "?").toUpperCase());
+const personCard = p => make("button", { type: "button", onclick: () => castGo("person", p.id, p.name) },
+  photo(p.photo, p.name), make("b", {}, p.name), make("small", {}, p.character));
+const titleCard = t => make("button", { type: "button", onclick: () => castGo(t.kind, t.tmdb, t.title) },
+  photo(t.poster, t.title), make("b", {}, t.title), make("small", {}, [t.year, t.character].filter(Boolean).join(" · ")),
+  ...(t.id ? [make("small", { className: "have" }, "In IPTV Me")] : []));
+const cards = (name, all) => all.length ? [make("h3", {}, name), make("div", { className: "cast" }, ...all)] : [];
+const castGroups = groups => groups.length ? groups.flatMap(g => cards(g.name, g.people.map(personCard))) : [make("p", {}, "No cast found for this one.")];
+
+async function drawPlaying() {
+  if ($("cast-page").hidden || $("castHome").hidden || document.hidden) return;
+  let found;
+  try { found = await call("api/playing"); } catch (e) { tvShown = null; $("onTv").replaceChildren(sorry(e)); return; }
+  onTvs = found.playing;
+  $("lookBox").hidden = !found.cast;
+  const now = onTvs.find(t => t.id === tvPicked) ?? onTvs[0];
+  const several = onTvs.length > 1;
+  $("tvs").hidden = !several;
+  // Redrawn only after a change, so a tap or your place on the page isn't lost.
+  const tvs = JSON.stringify([onTvs.map(t => [t.id, t.tv, t.person]), now?.id]);
+  if ($("tvs").dataset.shown !== tvs) {
+    $("tvs").dataset.shown = tvs;
+    $("tvs").replaceChildren(...(several ? onTvs : []).map(t => make("button", { type: "button", ariaPressed: String(t === now),
+      onclick: () => { tvPicked = t.id; drawPlaying(); } }, `${t.tv} (${t.person})`)));
+  }
+  const shown = JSON.stringify([now?.id, now?.kind, now?.title, now?.detail, now?.start, found.cast]);
+  if (shown === tvShown) return;
+  tvShown = shown;
+  if (!now) { $("onTv").replaceChildren(make("p", {}, "Nothing plays in IPTV Me right now.")); return; }
+  const top = [make("h3", {}, now.title), make("p", {}, [now.detail, several ? "" : `${now.tv} (${now.person})`].filter(Boolean).join(" · "))];
+  const draw = (...rest) => { if (tvShown === shown) $("onTv").replaceChildren(...top, ...rest); };
+  if (!found.cast) return draw(make("p", {}, "To see the cast, the server needs a free TMDB key. The README says how."));
+  if (now.kind === "game") return draw(make("p", {}, "A game has no cast."));
+  draw(make("p", {}, "Getting the cast…"));
+  try { draw(...castGroups((await call(`api/playing/${now.id}/cast`)).groups)); }
+  catch (e) { draw(sorry(e)); if (tvShown === shown) tvShown = null; }     // the next look tries again
+}
+setInterval(drawPlaying, 10000);
+document.addEventListener("visibilitychange", drawPlaying);
+
+async function lookUp() {
+  const mine = ++lookDraw, q = $("look").value.trim();
+  if (q.length < 2) { $("looked").replaceChildren(); return; }
+  let out;
+  try {
+    const { titles, people } = await call("api/lookup?q=" + encodeURIComponent(q));
+    out = [...cards("Shows and movies", titles.map(titleCard)), ...cards("People", people.map(personCard))];
+    if (!out.length) out = [make("p", {}, "Nothing found. Check the spelling.")];
+  } catch (e) { out = [sorry(e)]; }
+  if (mine === lookDraw) $("looked").replaceChildren(...out);
+}
+$("look").oninput = () => { clearTimeout(lookTimer); lookTimer = setTimeout(lookUp, 400); };
+// Some browsers ignore a page that asks to go back, so the page then opens the previous one itself.
+$("castBack").onclick = () => {
+  const from = location.hash;
+  history.back();
+  setTimeout(() => { if (location.hash === from) location.hash = cameFrom[from] ?? "cast"; }, 400);
+};
+$("castList").onclick = () => location.hash = "cast";
+
+async function drawCast() {
+  const mine = ++castDraw, here = location.hash, [, what, number, name = ""] = here.slice(1).split("/");
+  const more = ["person", "movie", "series"].includes(what) && /^\d+$/.test(number);
+  $("castHome").hidden = more; $("castMore").hidden = !more;
+  if (!more) { drawPlaying(); scrollTo(0, scrolled[here] ?? 0); return; }
+  let title = "";
+  try { title = decodeURIComponent(name); } catch { }
+  $("castView").replaceChildren(make("h2", {}, title), make("p", {}, "Looking…"));
+  let out;
+  try {
+    if (what === "person") {
+      const p = await call(`api/actors/${number}`);
+      const life = p.died ? `${p.born}–${p.died}` : p.age !== null ? `Age ${p.age}` : "";
+      out = [make("h2", {}, p.name), make("p", {}, life), ...p.groups.flatMap(g => cards(g.name, g.titles.map(titleCard)))];
+      if (!p.groups.length) out.push(make("p", {}, "No other roles found."));
+    } else out = [make("h2", {}, title), ...castGroups((await call(`api/lookup/${what}/${number}`)).groups)];
+  } catch (e) { out = [make("h2", {}, title), sorry(e)]; }
+  if (mine !== castDraw) return;
+  $("castView").replaceChildren(...out);
+  scrollTo(0, scrolled[here] ?? 0);
+}
+
+// The Back row stays just below the header, whatever its height is.
+new ResizeObserver(() => document.body.style.setProperty("--head", document.querySelector("header").offsetHeight + "px")).observe(document.querySelector("header"));
+
 // The tab is in the address, so Back and reload keep your place.
-const TABS = ["channels", "profiles", "sports", "playback", "sources"];
+const TABS = ["cast", "channels", "profiles", "sports", "playback", "sources"];
 function showTab() {
-  const now = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "channels";
+  const asked = location.hash.slice(1).split("/")[0], now = TABS.includes(asked) ? asked : "channels";
   TABS.forEach(t => { $(t + "-page").hidden = t !== now; $("tab-" + t).ariaSelected = String(t === now); $("tab-" + t).tabIndex = t === now ? 0 : -1; });
   scrollTo(0, 0);
   if (now === "profiles" && people.length) drawOrder();
+  if (now === "cast") drawCast(); else castDraw++;
 }
 TABS.forEach((t, i) => {
   $("tab-" + t).onclick = () => location.hash = t;

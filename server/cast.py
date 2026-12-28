@@ -19,6 +19,11 @@ BEST = 14
 ROLES = 200
 LIKE = 20
 SEASONS_AT_ONCE = 5             # in one question to TMDB, which allows 20 but then answers with megabytes
+SEASONS_TO_SEARCH = 30          # for an episode by its name, the newest first
+SAME_NAME = 3                   # titles with one name to choose from
+MOVIE_SECONDS = 75 * 60         # a shorter slot in the listings isn't a movie
+SHARED_WORDS = 2                # one word in common can be chance
+FOUND = 30
 NO_NAME = re.compile(r"(episode\s*)?\d*", re.IGNORECASE)
 NOT_ACTING = {10763, 10767}     # news and talk shows
 AS_THEMSELVES = re.compile(r"\b(self|himself|herself|themselves|archive footage)\b", re.IGNORECASE)
@@ -34,12 +39,8 @@ def file_name(address):
     return (address or "").rsplit("/", 1)[-1]
 
 
-def pick_match(results, title, year, poster=""):
-    """The TMDB title that is this one, or None. A wrong cast is worse than no cast."""
-    if poster:
-        same = next((r for r in results if r.get("poster_path") and file_name(r["poster_path"]) == file_name(poster)), None)
-        if same:
-            return same
+def matches(results, title, year):
+    """The TMDB titles with exactly this name, the best one first."""
     names = ("title", "name", "original_title", "original_name")
     fits = []
     for place, item in enumerate(results):
@@ -49,7 +50,20 @@ def pick_match(results, title, year, poster=""):
         off = abs(int(released) - int(year)) if released and year else 0
         if off <= 1:
             fits.append((off, place, item))
-    return min(fits, key=lambda fit: fit[:2])[2] if fits else None
+    return [item for _, _, item in sorted(fits, key=lambda fit: fit[:2])]
+
+
+def pick_match(results, title, year, poster=""):
+    """The TMDB title that is this one, or None. A wrong cast is worse than no cast."""
+    if poster:
+        same = next((r for r in results if r.get("poster_path") and file_name(r["poster_path"]) == file_name(poster)), None)
+        if same:
+            return same
+    return next(iter(matches(results, title, year)), None)
+
+
+def words(text):
+    return {word for word in plain(text).split() if len(word) > 4}
 
 
 def people_of(rows):
@@ -107,7 +121,7 @@ def roles_of(credits):
         character = item.get("character") or ""
         if AS_THEMSELVES.search(character):
             continue
-        role = {**title_of(kind, item, {}), "characters": [character] if character else [], "fame": fame(item)}
+        role = {**title_of(kind, item, {}), "tmdb": item["id"], "characters": [character] if character else [], "fame": fame(item)}
         if not role["title"]:
             continue
         same = roles.setdefault((kind, item["id"]), role)
@@ -190,8 +204,10 @@ class Cast:
     def of(self, kind, title, season=None, episode=None):
         """The faces for a title, in groups. Empty when TMDB doesn't have the title."""
         number = self._number(kind, title)
-        if not number:
-            return []
+        return self.faces(kind, number, season, episode) if number else []
+
+    def faces(self, kind, number, season=None, episode=None):
+        """The same, for a title by its number at TMDB."""
         if kind == "movie":
             return sections(people_of(self._ask(f"movie/{number}/credits").get("cast") or []), [])
         regulars = people_of(self._ask(f"tv/{number}/aggregate_credits").get("cast") or [])
@@ -203,6 +219,56 @@ class Cast:
             there = {p["id"] for p in here}
             regulars = here + [p for p in regulars if p["id"] not in there]
         return sections(regulars, guests)
+
+    def on_air(self, show):
+        """The faces for a show from the TV listings, which hold no year and no number. Empty when it isn't clear what it is."""
+        name, _, year = re.fullmatch(r"(.*?)(\s*\((\d{4})\))?", show["title"].strip()).groups()
+        told = words(show["about"])
+
+        def named(kind):
+            """Titles with this name, first the one whose story is told in the listings."""
+            found = matches(self._ask(f"search/{KINDS[kind][0]}", query=name, include_adult="false").get("results") or [], name, year)
+            shared = [len(told & words(item.get("overview"))) for item in found]
+            ranked = sorted(zip(shared, found), key=lambda pair: -pair[0] if pair[0] >= SHARED_WORDS else 0)
+            return [(count, item["id"]) for count, item in ranked[:SAME_NAME]]
+
+        series = named("series")
+        if show["episode"]:
+            for _, number in series:
+                place = self._episode_named(number, show["episode"])
+                if place:
+                    return self.faces("series", number, *place)
+        if show["end"] - show["start"] >= MOVIE_SECONDS and not (show["episode"] and series):
+            movies = named("movie")
+            if movies and not (series and series[0][0] >= SHARED_WORDS and series[0][0] > movies[0][0]):
+                return self.faces("movie", movies[0][1])
+        return self.faces("series", series[0][1]) if series else []
+
+    def _episode_named(self, number, name):
+        """(season, episode) of the episode with this name, or None."""
+        last = self._ask(f"tv/{number}").get("number_of_seasons") or 0
+        for newest in range(last, max(0, last - SEASONS_TO_SEARCH), -SEASONS_AT_ONCE):
+            known = self._seasons(number, list(range(max(1, newest - SEASONS_AT_ONCE + 1), newest + 1)))
+            place = next((place for place, one in known.items() if one["name"] and plain(one["name"]) == plain(name)), None)
+            if place:
+                return place
+        return None
+
+    def lookup(self, text):
+        """Movies, series and people whose name fits these words."""
+        titles, people = [], []
+        kinds = {path: kind for kind, (path, _) in KINDS.items()}
+        for item in self._ask("search/multi", query=text, include_adult="false").get("results") or []:
+            if item.get("adult"):
+                continue
+            if item.get("media_type") == "person" and item.get("name"):
+                known = [one.get("title") or one.get("name") or "" for one in item.get("known_for") or [] if not one.get("adult")]
+                people.append({"id": str(item["id"]), "name": item["name"], "photo": picture(item.get("profile_path"), "w185"),
+                               "character": ", ".join([title for title in known if title][:2])})
+            elif item.get("media_type") in kinds and (item.get("title") or item.get("name")):
+                title = title_of(kinds[item["media_type"]], item, {})
+                titles.append({**{k: title[k] for k in ("kind", "title", "year", "poster")}, "tmdb": item["id"]})
+        return {"titles": titles[:FOUND], "people": people[:FOUND]}
 
     def episodes(self, title, seasons):
         """Name, plot and picture of the episodes in these seasons, by (season, episode)."""

@@ -63,12 +63,15 @@ data class Playing(val options: List<Option>, val index: Int = 0, val title: Str
     }
 }
 
-/** Up and Down change the channel, Left opens the list of channels, and OK opens the menu. The picture keeps playing under both. */
+/**
+ * Up and Down change the channel, Left opens the list of channels, and OK opens the menu. The picture keeps playing under
+ * both. Live TV can't wait, so the sound goes on while the screen is [covered] by the Cast pages.
+ */
 @Composable
 fun PlayerScreen(
     playing: Playing, config: Config, preset: Preset, server: Server, shows: List<Show>, guide: Guide,
     onPreset: (Preset) -> Unit, captions: Boolean, onCaptions: (Boolean) -> Unit, onFavorite: (() -> Unit)?, onOther: () -> Unit, onClose: () -> Unit,
-    onStep: (Int) -> Unit, onPick: (Channel) -> Unit,
+    onStep: (Int) -> Unit, onPick: (Channel) -> Unit, covered: Boolean, onCast: ((Show) -> Unit)?,
 ) {
     val context = LocalContext.current
     val channel = playing.option.channel
@@ -103,7 +106,7 @@ fun PlayerScreen(
         )
         Box(
             Modifier.fillMaxSize().focusRequester(screen).onKeyEvent { e ->
-                if (menu || list || e.type != KeyEventType.KeyUp) return@onKeyEvent false
+                if (menu || list || covered || e.type != KeyEventType.KeyUp) return@onKeyEvent false
                 when (e.key) {
                     Key.DirectionCenter, Key.Enter, Key.Menu -> { menu = true; true }
                     Key.DirectionUp, Key.ChannelUp -> { onStep(1); true }
@@ -111,9 +114,9 @@ fun PlayerScreen(
                     Key.DirectionLeft -> { list = channels.isNotEmpty(); true }
                     else -> false
                 }
-            }.focusable(!menu && !list)
+            }.focusable(!menu && !list && !covered)
         )
-        LaunchedEffect(menu, list, channel) { if (!menu && !list) runCatching { screen.requestFocus() } }
+        LaunchedEffect(menu, list, channel, covered) { if (!menu && !list && !covered) runCatching { screen.requestFocus() } }
 
         val s = live.status
         if (s.message.isNotEmpty()) {
@@ -157,6 +160,7 @@ fun PlayerScreen(
                         onCaptions(!captions)
                         menu = false
                     }
+                    if (show != null && onCast != null) PlayerButton("Cast") { menu = false; onCast(show) }
                     if (playing.options.size > 1) PlayerButton("Try another channel") { menu = false; onOther() }
                     PlayerButton("More", Modifier.focusRequester(last)) { more = true; wasMore = true }
                 }

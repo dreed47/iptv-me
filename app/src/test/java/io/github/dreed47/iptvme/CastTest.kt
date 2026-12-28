@@ -17,6 +17,9 @@ class CastTest {
     @Test fun `an address names the title and the episode`() {
         assertEquals("/api/cast/movie/12", castOf(Movie("12", "Big Film")).path)
         assertEquals("/api/cast/series/5?season=2&episode=3", CastOf(true, "5", "Big Show", 2, 3).path)
+        val show = Show(1000, 2800, "Big Show")
+        assertEquals("/api/cast/live?channel=ant%3A8.1&start=1000", castOf(Channel("8.1", "Eight", "/auto/v8.1", null, "ant:8.1"), show).path)
+        assertFalse(castOf(Channel("72", "Test", "/auto/v72"), show) == castOf(Channel("72", "Test", "/auto/v72"), show.copy(start = 2800)))
     }
 
     @Test fun `the cast comes in groups and empty ones are left out`() {

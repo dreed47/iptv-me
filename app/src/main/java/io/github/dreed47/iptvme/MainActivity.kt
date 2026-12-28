@@ -135,7 +135,7 @@ private enum class Screen { HOME, LIVE, SPORTS, GAMES, MOVIES, MOVIE, SERIES, SH
 private data class Film(val feature: Feature, val startSeconds: Int, val show: Series? = null, val episode: Episode? = null)
 
 /** Where the viewer was when they opened the title [opened] from a person's page or from "More like this", so Back returns there. */
-private data class Crumb(val screen: Screen, val movieId: String?, val movieFrom: Screen, val showId: String?, val showFrom: Screen, val episodeId: String?, val film: Film?, val cast: CastView?, val opened: String)
+private data class Crumb(val screen: Screen, val movieId: String?, val movieFrom: Screen, val showId: String?, val showFrom: Screen, val episodeId: String?, val film: Film?, val playing: Playing?, val cast: CastView?, val opened: String)
 
 /** The time between two episodes. With [ask], find out whether anyone is still there. */
 private data class UpNext(val show: Series, val episode: Episode, val ask: Boolean)
@@ -302,6 +302,21 @@ private fun App(
     var likeBack by remember { mutableStateOf<String?>(null) }   // the title to return to in "More like this"
     var place by remember { mutableStateOf<Pair<String, Int>?>(null) }     // the last one saved, for coming back to the app
     val busy = playing != null || film != null || upNext != null
+
+    // The phone page shows who is in what plays here.
+    val tv = remember { tvName(context) }
+    val onTv = if (!visible || config?.playing != true) null else film?.let { f ->
+        if (f.show != null && f.episode != null) OnTv.episode(tv, f.show, f.episode) else OnTv.movie(tv, f.feature)
+    } ?: playing?.let { OnTv.live(tv, it) }
+    var told by remember { mutableStateOf(false) }
+    LaunchedEffect(server, onTv) {
+        if (onTv == null && told) server.sayPlaying(OnTv.run, null)
+        told = onTv != null
+        while (onTv != null) {
+            server.sayPlaying(OnTv.run, onTv)
+            delay(OnTv.EVERY_MILLIS)
+        }
+    }
 
     // Read settings again each time the app or a list comes back, never while something plays.
     LaunchedEffect(server, visible, busy) {
@@ -510,11 +525,12 @@ private fun App(
     /** Opens a title from a person's page or from "More like this". What waits under it stops, and waits at the same place again on the way back. */
     fun openFromCast(t: Title) {
         val waiting = film?.let { f -> f.copy(startSeconds = place?.takeIf { it.first == f.feature.id }?.second ?: f.startSeconds) }
-        trail = trail + Crumb(screen, movieId, movieFrom, showId, showFrom, episodeId, waiting, book.view, t.homeKey)
+        trail = trail + Crumb(screen, movieId, movieFrom, showId, showFrom, episodeId, waiting, playing, book.view, t.homeKey)
         likeBack = null
         book.opened(t)
         book.view = null
         film = null
+        playing = null
         if (t is Series) openShow(t.id, Screen.CAST)
         else {
             movieId = t.id
@@ -535,6 +551,7 @@ private fun App(
         showReads++
         place = null
         film = to.film
+        playing = to.playing
         book.view = to.cast
         likeBack = to.opened.takeIf { to.cast == null }
     }
@@ -749,7 +766,10 @@ private fun App(
                         if (!now.isGame && i >= 0) watch(list[(i + step).mod(list.size)])
                     },
                     onPick = { watch(it) },
+                    covered = book.view != null,
+                    onCast = if (c.liveCast) { { book.open(castOf(channel, it)) } } else null,
                 )
+                castPages()
             }
         } else if (between != null) {
             if (visible) UpNextScreen(

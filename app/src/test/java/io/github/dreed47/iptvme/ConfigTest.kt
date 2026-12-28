@@ -137,4 +137,11 @@ class ConfigTest {
         assertEquals(1.3f to true, new.textScale to new.like)
         assertEquals(1f, textScale("something newer"))
     }
+
+    @Test fun `cast on live TV and the page on the phone are optional`() {
+        val old = parseConfig("""{"manager_url":"http://tv.example","settings":{},"channels":[]}""")
+        assertEquals(false to false, old.liveCast to old.playing)
+        val new = parseConfig("""{"manager_url":"http://tv.example","settings":{},"channels":[],"live_cast":true,"playing":true}""")
+        assertEquals(true to true, new.liveCast to new.playing)
+    }
 }

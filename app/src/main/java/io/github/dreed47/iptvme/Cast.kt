@@ -4,15 +4,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.net.URLEncoder
 import org.json.JSONObject
 
-/** What the cast is of: a movie, a series, or one episode with its guest stars. */
-data class CastOf(val series: Boolean, val id: String, val title: String, val season: Int? = null, val episode: Int? = null) {
-    val path get() = "/api/cast/${if (series) "series" else "movie"}/$id" + if (season != null && episode != null) "?season=$season&episode=$episode" else ""
+/**
+ * What the cast is of: a movie, a series, or one episode with its guest stars. With [start], it is the show that began then
+ * on the channel [id], and the settings server finds out from the listings what that is.
+ */
+data class CastOf(
+    val series: Boolean, val id: String, val title: String, val season: Int? = null, val episode: Int? = null, val start: Long? = null,
+) {
+    val path get() = when {
+        start != null -> "/api/cast/live?channel=${URLEncoder.encode(id, "UTF-8")}&start=$start"
+        else -> "/api/cast/${if (series) "series" else "movie"}/$id" + if (season != null && episode != null) "?season=$season&episode=$episode" else ""
+    }
 }
 
 fun castOf(t: Title) = CastOf(t is Series, t.id, t.title)
 fun castOf(show: Series, e: Episode) = CastOf(true, show.id, show.title, e.season, e.number)
+fun castOf(c: Channel, s: Show) = CastOf(false, c.key, s.title, start = s.start)
 
 /** One person in a cast, and who they play. */
 data class Face(val id: String, val name: String, val photo: String?, val character: String)

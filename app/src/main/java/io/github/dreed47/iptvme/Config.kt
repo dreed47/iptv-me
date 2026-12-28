@@ -61,6 +61,10 @@ data class Config(
     /** True when the settings server can look up who is in a movie or series. */
     val cast: Boolean = false,
     val like: Boolean = false,
+    /** The same for the show on a live channel. */
+    val liveCast: Boolean = false,
+    /** True when the settings server wants to hear what plays, for the page on the phone. */
+    val playing: Boolean = false,
     val textScale: Float = 1f,
     /** The version of the settings server. */
     val version: String = NEEDS_SERVER,
@@ -159,6 +163,8 @@ fun parseConfig(json: String): Config {
         sports = o.optJSONArray("sports")?.objects()?.map { Sport(it.getString("key"), it.getString("name")) } ?: listOf(NFL),
         cast = o.optBoolean("cast"),
         like = o.optBoolean("like"),
+        liveCast = o.optBoolean("live_cast"),
+        playing = o.optBoolean("playing"),
         textScale = textScale(o.optString("text")),
     )
     // A settings server from before favorites had an order leaves the list out.

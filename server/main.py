@@ -12,7 +12,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -24,6 +24,7 @@ from finding import Finder, fetch_found
 from games import REGIONAL_SPORTS, Games, fetch_schedule, fetch_search, station_network
 from guide import Guide
 from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, pick_title, fetch_movie, fetch_movies
+from playing import Playing
 from series import Series, fetch_series, fetch_series_list
 from store import ANTENNA, CHARACTERS, FEED, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, character_address, check_address
 from streaming import CREDIT, KidsStreaming, Streaming, fetch_tmdb, find_titles, with_library
@@ -223,6 +224,16 @@ class Session(BaseModel):
     stopped: float = Field(ge=0, le=7 * 86400)
 
 
+class OnTv(BaseModel):
+    tv: str = Field(max_length=60)                          # the name of the TV
+    kind: Literal["live", "movie", "series", "game"]
+    id: str = Field(default="", max_length=20)              # the channel's key, or the title's number
+    title: str = Field(max_length=300)
+    detail: str = Field(default="", max_length=300)
+    season: int | None = Field(default=None, ge=0, le=9999)
+    episode: int | None = Field(default=None, ge=0, le=99999)
+
+
 class Place(BaseModel):
     position: float = Field(ge=0, le=7 * 86400)
     length: float = Field(gt=0, le=7 * 86400)
@@ -300,6 +311,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     cast = Cast(store, tmdb_key, tmdb, find)
     asking = ThreadPoolExecutor(4, "episodes")
     pin_check = PinCheck(store)
+    playing = Playing()
     updates = updates or Updates(on=False)      # only the real app looks for releases
 
     def not_picked(kind):
@@ -602,6 +614,8 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             "sports": [] if person["kids"] else [{"key": key, "name": sport["name"]} for key, sport in SPORTS.items()],
             "manager_ok": fresh,
             "cast": bool(tmdb_key),             # the TV app shows no Cast button without it
+            "live_cast": bool(tmdb_key),        # nor one on live TV
+            "playing": True,                    # the TV app says what it plays, for the page on the phone
             "like": bool(tmdb_key),             # and doesn't ask for titles like this one
             "text": person["text"],
         }
@@ -882,6 +896,86 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             logger.warning("Asking TMDB failed: %s", type(exc).__name__)     # the message can hold the key
             raise HTTPException(502, "TMDB did not answer")
 
+    def on_channel(person, key, start=None):
+        """A channel and its show that started then, or else the one on now. Without listings there is no show."""
+        for kind, rows in (("antenna", stations()[0]), ("manager", store.merge(lineup()[0]))):
+            rows = kids_channels(rows) if person["kids"] else rows
+            channel = next((r for r in rows if r.get("key", r["number"]) == key), None)
+            if channel:
+                listed = guides[kind].shows(sources[kind].address(), wait=False).get(channel["number"], ())
+                now = time.time()
+                show = next((s for s in listed if s["start"] == start), None)
+                return channel, show or next((s for s in listed if s["start"] <= now < s["end"]), None)
+        return None, None
+
+    def cast_on_air(show):
+        return from_tmdb(cast.on_air, show) if show else []
+
+    @app.get("/api/cast/live")
+    def cast_of_live(person: Viewer, channel: str = Query(max_length=20), start: int | None = None):
+        """Who plays in the show on a channel, as far as the listings tell what it is."""
+        found, show = on_channel(person, channel, start)
+        if not found:
+            raise HTTPException(404, "No such channel")
+        return {"groups": cast_on_air(show), "credit": CREDIT}
+
+    @app.put("/api/playing/{tv}")
+    def tv_plays(tv: Annotated[str, Path(min_length=8, max_length=64)], body: OnTv, person: Viewer):
+        playing.says(tv, {**body.model_dump(), "person": person["id"]})
+        return {"ok": True}
+
+    @app.delete("/api/playing/{tv}")
+    def tv_stopped(tv: Annotated[str, Path(max_length=64)]):
+        playing.says(tv, None)
+        return {"ok": True}
+
+    def person_with(number):
+        return next((p for p in store.people() if p["id"] == number), None)
+
+    @app.get("/api/playing")
+    def on_the_tvs():
+        """What every TV plays. For a channel, that is the show on now."""
+        out = []
+        for tv, what in playing.now().items():
+            person = person_with(what["person"])
+            if not person:
+                continue
+            row = {"id": tv, "tv": what["tv"], "person": person["name"], "kind": what["kind"],
+                   "title": what["title"], "detail": what["detail"], "start": None}
+            if what["kind"] == "live":
+                _, show = on_channel(person, what["id"])
+                if show:
+                    row.update(title=show["title"], detail=" · ".join(x for x in (show["episode"], what["title"]) if x), start=show["start"])
+            out.append(row)
+        return {"playing": out, "cast": bool(tmdb_key)}
+
+    @app.get("/api/playing/{tv}/cast")
+    def cast_on_tv(tv: str):
+        """Who plays in what this TV plays."""
+        what = playing.now().get(tv)
+        person = person_with(what["person"]) if what else None
+        if not person:
+            raise HTTPException(404, "That TV plays nothing now")
+        groups = []
+        if what["kind"] == "live":
+            groups = cast_on_air(on_channel(person, what["id"])[1])
+        elif what["kind"] != "game":
+            known_shape(what["id"], 12, what["kind"])
+            title = one_title(sources["manager"].address(), what["kind"], what["id"], person["id"])
+            groups = from_tmdb(cast.of, what["kind"], title, what["season"], what["episode"]) if title else []
+        return {"groups": groups, "credit": CREDIT}
+
+    @app.get("/api/lookup")
+    def look_up(person: GrownUp, q: str = Query(min_length=2, max_length=100)):
+        """Any movie, series or actor by name, also when the provider doesn't have it."""
+        return {**from_tmdb(cast.lookup, q.strip()), "credit": CREDIT}
+
+    @app.get("/api/lookup/{kind}/{number}")
+    def cast_by_number(kind: Literal["movie", "series"], number: str, person: GrownUp):
+        """Who plays in a title, by its number at TMDB."""
+        known_shape(number, 10, kind)
+        return {"groups": from_tmdb(cast.faces, kind, number), "credit": CREDIT}
+
     @app.get("/api/cast/{kind}/{number}")
     def cast_of(kind: Literal["movie", "series"], number: str, person: Viewer,
                 season: int | None = Query(None, ge=0, le=9999), episode: int | None = Query(None, ge=0, le=99999)):
@@ -921,7 +1015,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         if person["kids"]:
             suits = for_kids()
             roles = [role for role in roles if role["id"] and suits(role["kind"], role["id"])]
-        finder.keep([{k: v for k, v in role.items() if k != "character"} for role in roles if role["id"]])
+        finder.keep([{k: v for k, v in role.items() if k not in ("character", "tmdb")} for role in roles if role["id"]])
         owned = iter(with_library([role for role in roles if role["id"]], library, shows, base, person["id"]))
         roles = [next(owned) if role["id"] else role for role in roles]
         return {**found, "groups": grouped(roles), "credit": CREDIT}

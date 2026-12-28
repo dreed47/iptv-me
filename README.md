@@ -97,9 +97,15 @@ episode keeps its place. The mic button opens an empty search page too, except w
 say the name. Google's assistant may show up first, because the TV gives it the button before the app.
 
 **Cast** answers "What else did they play in?" Choose it on the page of a movie, series or episode, or in
-the menu while you watch: the movie or episode pauses. Choose a person to see their age and roles, best
+the menu while you watch: a movie or episode pauses, and live TV keeps playing. Choose a person to see their age and roles, best
 known first. A title with a play mark is one your provider has: press OK to open it, or hold OK to add it to
 your watchlist. Back returns you to where you were. Cast needs a free TMDB key on the server.
+
+On live TV, the cast comes from what the listings say about the show. News, sports and local shows usually have none.
+
+The settings page has a **Cast** page too, for your phone. It shows who is in what each TV plays in this app right
+now, and you can look up any other show, movie or actor there. Anyone on your home network who opens the page
+can see what is playing. It isn't kept after the TV stops.
 
 With the same key, the page of a movie or series has a **More like this** row, and Home has a **Because you
 watched** row for the last title that the profile finished. Both show only titles that your provider has, and a

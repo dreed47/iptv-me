@@ -106,6 +106,11 @@ class Server(val address: String, private val person: String? = null) {
         request("POST", "/api/sessions", body, 8_000)
     }
 
+    /** Tells what this TV plays, or that it stopped, for the page on the phone. */
+    fun sayPlaying(tv: String, on: OnTv?) = later {
+        if (on == null) request("DELETE", "/api/playing/$tv", null, 8_000) else request("PUT", "/api/playing/$tv", on.json(), 8_000)
+    }
+
     private fun later(work: () -> Unit) {
         background.execute {
             try {
