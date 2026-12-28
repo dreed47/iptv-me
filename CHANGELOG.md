@@ -3,6 +3,12 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.20
+
+- While you watch a channel, press Left for a list of channels over the picture: what's on now, and what's next. The channel keeps playing while you look.
+- The menu in a channel is simpler. It shows what's on, with Fast, Balanced, Smooth and Restart stream under **More**.
+- The menu in movies and series has the same new look.
+
 ## 0.19
 
 - A menu bar at the top of every main page shows where you are.

@@ -69,9 +69,16 @@ See [server/README.md](server/README.md).
 3. Open the app and type the address of the settings server once, such as `192.168.1.50`.
    The app gets everything else from it and keeps a copy for when that server is down.
 
-In a channel, press OK for Fast, Balanced, Smooth, Restart stream, Captions on, Add favorite and (in
-games) Try another channel. Captions show only when the channel carries them, and stay on or off
-for every channel until you change them. Change everything else on the settings server's web page.
+While you watch a channel:
+
+- Up and Down change the channel.
+- Left opens a list of channels over the picture, with what's on now and next. Your favorites are at
+  the top. The channel keeps playing until you press OK on another one. Back closes the list.
+- OK opens a menu: Add favorite, Turn captions on, (in games) Try another channel, and More. **More**
+  has Fast, Balanced, Smooth and Restart stream.
+
+Captions show only when the channel carries them, and stay on or off for every channel until you
+change them. Change everything else on the settings server's web page.
 
 The menu bar at the top is on every main page, and the page you are on is blue. **Live TV** has
 all channels: choose **Antenna** or **IPTV**, then **Channels** or **Guide** in the small menu that opens.

@@ -51,7 +51,7 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 
-private val chosen = Color(0xFF2F6FB0)
+val chosen = Color(0xFF2F6FB0)
 
 /** One entry of the menu bar. */
 data class Tab(val name: String, val open: () -> Unit)

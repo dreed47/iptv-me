@@ -18,9 +18,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -30,11 +30,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
-import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 
 /** What is on: one channel, or a game (which has a [title]) with several places to find it. */
@@ -63,15 +63,22 @@ data class Playing(val options: List<Option>, val index: Int = 0, val title: Str
     }
 }
 
+/** Up and Down change the channel, Left opens the list of channels, and OK opens the menu. The picture keeps playing under both. */
 @Composable
 fun PlayerScreen(
-    playing: Playing, config: Config, preset: Preset, server: Server, shows: List<Show>,
-    onPreset: (Preset) -> Unit, captions: Boolean, onCaptions: (Boolean) -> Unit, onFavorite: (() -> Unit)?, onOther: () -> Unit, onClose: () -> Unit, onStep: (Int) -> Unit,
+    playing: Playing, config: Config, preset: Preset, server: Server, shows: List<Show>, guide: Guide,
+    onPreset: (Preset) -> Unit, captions: Boolean, onCaptions: (Boolean) -> Unit, onFavorite: (() -> Unit)?, onOther: () -> Unit, onClose: () -> Unit,
+    onStep: (Int) -> Unit, onPick: (Channel) -> Unit,
 ) {
     val context = LocalContext.current
     val channel = playing.option.channel
     var restarts by remember(channel) { mutableIntStateOf(0) }
     var menu by remember(channel) { mutableStateOf(false) }
+    var more by remember(channel, menu) { mutableStateOf(false) }          // the second part of the menu
+    var wasMore by remember(channel, menu) { mutableStateOf(false) }       // Back from there goes to its button
+    var list by remember(channel) { mutableStateOf(false) }
+    val channels = config.beside(channel)
+    val now = rememberNow()
     val live = remember(channel, preset, restarts) {
         val url = channel.url(config.managerUrl, config.settings.seconds.getValue(preset))
         LivePlayer(context, url, channel, preset, config.settings, captions) { id, s -> server.saveSession(id, channel, preset, s) }
@@ -79,7 +86,14 @@ fun PlayerScreen(
     DisposableEffect(live) { onDispose { live.release() } }
 
     val screen = remember { FocusRequester() }
-    BackHandler { if (menu) menu = false else onClose() }
+    BackHandler {
+        when {
+            list -> list = false
+            more -> more = false
+            menu -> menu = false
+            else -> onClose()
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
@@ -89,16 +103,17 @@ fun PlayerScreen(
         )
         Box(
             Modifier.fillMaxSize().focusRequester(screen).onKeyEvent { e ->
-                if (menu || e.type != KeyEventType.KeyUp) return@onKeyEvent false
+                if (menu || list || e.type != KeyEventType.KeyUp) return@onKeyEvent false
                 when (e.key) {
                     Key.DirectionCenter, Key.Enter, Key.Menu -> { menu = true; true }
                     Key.DirectionUp, Key.ChannelUp -> { onStep(1); true }
                     Key.DirectionDown, Key.ChannelDown -> { onStep(-1); true }
+                    Key.DirectionLeft -> { list = channels.isNotEmpty(); true }
                     else -> false
                 }
-            }.focusable(!menu)
+            }.focusable(!menu && !list)
         )
-        LaunchedEffect(menu, channel) { if (!menu) runCatching { screen.requestFocus() } }
+        LaunchedEffect(menu, list, channel) { if (!menu && !list) runCatching { screen.requestFocus() } }
 
         val s = live.status
         if (s.message.isNotEmpty()) {
@@ -108,52 +123,69 @@ fun PlayerScreen(
                 white, 24.sp,
             )
         }
-        if (menu) {
-            val focus = remember { FocusRequester() }
-            Column(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp)
-                    .background(Color(0xE60B1620), RoundedCornerShape(16.dp)).padding(24.dp),
-                Arrangement.spacedBy(14.dp),
-            ) {
-                Text(playing.heading, color = white, fontSize = 26.sp)
-                val (show, next) = shows.nowAndNext(rememberNow())
-                if (show != null) Text("Now: ${show.title}, until ${clock(show.end)}", color = white, fontSize = 20.sp)
-                if (next != null) Text("Next: ${next.title}, at ${clock(next.start)}", color = white, fontSize = 20.sp)
-                if (playing.option.note.isNotEmpty()) Text(playing.option.note, color = white, fontSize = 20.sp)
-                Text(
-                    "Held ready: %.0f seconds.  Stops: %d in %.0f minutes (%.0f seconds in all)."
-                        .format(s.aheadSeconds, s.stops, s.watchedSeconds / 60, s.stoppedSeconds),
-                    color = white, fontSize = 20.sp,
-                )
+        if (list) ChannelList(channels, channel.key, guide) { c ->
+            list = false
+            if (c.key != channel.key) onPick(c)
+        }
+        if (menu) PlayerPanel(Modifier.align(Alignment.BottomCenter)) {
+            val (show, next) = shows.nowAndNext(now)
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!playing.isGame) ChannelPicture(channel, 108.dp, 72.dp)
+                Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+                    if (show != null) Text(playing.heading, color = quiet, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(show?.title ?: playing.heading, color = white, fontSize = 26.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (playing.option.note.isNotEmpty()) Text(playing.option.note, color = quiet, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (next != null) Text("Next at ${clock(next.start)}: ${next.title}", color = quiet, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (show != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(clock(show.start), color = white, fontSize = 18.sp)
+                TimeBar((now - show.start) / (show.end - show.start).coerceAtLeast(1).toFloat(), Modifier.weight(1f).clip(RoundedCornerShape(4.dp)), 8)
+                Text(clock(show.end), color = white, fontSize = 18.sp)
+            }
+            if (more) MoreButtons(preset, s, onPreset = { onPreset(it); menu = false }) { restarts++; menu = false }
+            else {
+                val first = remember { FocusRequester() }
+                val last = remember { FocusRequester() }
+                // The words on this button change when it is pressed, and it stays open to show that.
+                val favorite = config.all.any { it.key == channel.key && it.favorite }
+                val canFavorite = !playing.isGame && onFavorite != null
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Preset.entries.forEach { p ->
-                        Button(
-                            onClick = {
-                                onPreset(p)
-                                menu = false
-                            },
-                            if (p == preset) Modifier.focusRequester(focus) else Modifier,
-                        ) { Text(if (p == preset) "✓ ${p.label}" else p.label, fontSize = 20.sp) }
-                    }
-                    Button(onClick = { restarts++; menu = false }) { Text("Restart stream", fontSize = 20.sp) }
-                    Button({
+                    if (canFavorite) PlayerButton(if (favorite) "★ Remove favorite" else "☆ Add favorite", Modifier.focusRequester(first)) { onFavorite?.invoke() }
+                    PlayerButton(if (captions) "Turn captions off" else "Turn captions on", if (canFavorite) Modifier else Modifier.focusRequester(first)) {
                         live.showCaptions(!captions)
                         onCaptions(!captions)
                         menu = false
-                    }) { Text(if (captions) "Captions off" else "Captions on", fontSize = 20.sp) }
-                    if (!playing.isGame && onFavorite != null) {
-                        // The menu stays open, so the new words on the button show that it worked.
-                        val on = config.all.any { it.key == channel.key && it.favorite }
-                        Button(onClick = onFavorite) { Text(if (on) "\u2605 Remove favorite" else "\u2606 Add favorite", fontSize = 20.sp) }
                     }
-                    if (playing.options.size > 1) {
-                        Button(onClick = { menu = false; onOther() }) { Text("Try another channel", fontSize = 20.sp) }
-                    }
+                    if (playing.options.size > 1) PlayerButton("Try another channel") { menu = false; onOther() }
+                    PlayerButton("More", Modifier.focusRequester(last)) { more = true; wasMore = true }
                 }
-                Text(preset.hint, color = white, fontSize = 18.sp)
-                if (playing.options.size > 1) Text("Other channel: ${playing.next.note}", color = white, fontSize = 18.sp)
+                Text(
+                    if (playing.options.size > 1) "Other channel: ${playing.next.note}"
+                    else "While you watch: Left opens the channel list. Up and Down change the channel.",
+                    color = quiet, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                LaunchedEffect(Unit) { (if (wasMore) last else first).requestSoon() }
             }
-            LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }
         }
     }
+}
+
+/** What viewers seldom need: how smoothly the channel plays, and a fresh start for it. */
+@Composable
+private fun MoreButtons(preset: Preset, s: Status, onPreset: (Preset) -> Unit, onRestart: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Preset.entries.forEach { p ->
+            PlayerButton(if (p == preset) "✓ ${p.label}" else p.label, if (p == preset) Modifier.focusRequester(focus) else Modifier, p == preset) { onPreset(p) }
+        }
+        PlayerButton("Restart stream", onPick = onRestart)
+    }
+    Text("${preset.label}: ${preset.hint}", color = quiet, fontSize = 16.sp)
+    Text(
+        "Held ready: %.0f seconds.  Stops: %d in %.0f min (%.0f seconds in all)."
+            .format(s.aheadSeconds, s.stops, s.watchedSeconds / 60, s.stoppedSeconds),
+        color = quiet, fontSize = 16.sp,
+    )
+    LaunchedEffect(Unit) { focus.requestSoon() }
 }

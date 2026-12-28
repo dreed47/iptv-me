@@ -310,11 +310,7 @@ fun MoviePlayerScreen(feature: Feature, startSeconds: Int, managerUrl: String, l
         }
         if (menu || bar || s.skipping) {
             val focus = remember { FocusRequester() }
-            Column(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp).width(820.dp)
-                    .background(Color(0xE60B1620), RoundedCornerShape(16.dp)).padding(24.dp),
-                Arrangement.spacedBy(14.dp),
-            ) {
+            PlayerPanel(Modifier.align(Alignment.BottomCenter)) {
                 Text(feature.title, color = white, fontSize = 26.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(clockTime(s.position), color = white, fontSize = 20.sp)
@@ -323,12 +319,13 @@ fun MoviePlayerScreen(feature: Feature, startSeconds: Int, managerUrl: String, l
                 }
                 if (menu) {
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Button({ closeMenu() }, Modifier.focusRequester(focus)) { Text("Play", fontSize = 20.sp) }
-                        if (s.hasSubtitles) Button({ film.showSubtitles(!s.subtitlesOn); closeMenu() }) {
-                            Text(if (s.subtitlesOn) "Turn subtitles off" else "Turn subtitles on", fontSize = 20.sp)
+                        PlayerButton("Play", Modifier.focusRequester(focus)) { closeMenu() }
+                        if (s.hasSubtitles) PlayerButton(if (s.subtitlesOn) "Turn subtitles off" else "Turn subtitles on") {
+                            film.showSubtitles(!s.subtitlesOn)
+                            closeMenu()
                         }
-                        Button({ menu = false; film.startOver() }) { Text("Start over", fontSize = 20.sp) }
-                        Button(onClose) { Text("Stop watching", fontSize = 20.sp) }
+                        PlayerButton("Start over") { menu = false; film.startOver() }
+                        PlayerButton("Stop watching", onPick = onClose)
                     }
                     if (!s.hasSubtitles) Text("No ${languageName(language)} subtitles in this ${feature.noun}", color = quiet, fontSize = 18.sp)
                     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }

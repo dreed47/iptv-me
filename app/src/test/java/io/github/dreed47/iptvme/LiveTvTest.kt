@@ -33,4 +33,12 @@ class LiveTvTest {
         assertEquals(null, config().source(null))
         assertEquals(null, config().source(Source.ANTENNA))
     }
+
+    @Test fun theListInThePlayerHasOneSourceWithItsFavoritesFirst() {
+        val c = config(antenna, """{"number":"9","name":"A"},{"number":"10","name":"B","favorite":true}""")
+        assertEquals(listOf("10", "9"), c.beside(c.channels[0]).map { it.key })
+        assertEquals(listOf("ant:3"), c.beside(c.antenna[0]).map { it.key })
+        // A game on IPTV is on no channel of the list, and still gets the IPTV channels.
+        assertEquals(listOf("10", "9"), c.beside(Channel(Playing.GAME, "A at B", "/x")).map { it.key })
+    }
 }

@@ -211,7 +211,7 @@ Tell the user, in a few lines:
 
 - the two web pages: IPTV Manager for channels, movies and series; IPTV Me for favorites, profiles,
   teams and playback
-- on the TV: hold OK on a channel to make it a favorite, and hold OK on a favorite to move or remove it; press OK while watching for options
+- on the TV: hold OK on a channel to make it a favorite, and hold OK on a favorite to move or remove it; while watching, press Left for the channel list and OK for options
 - how many people can watch at once
 - how to update the app: Home on the TV shows a button when a new version is ready. The first time, the TV
   asks if IPTV Me may install apps

@@ -590,6 +590,7 @@ private fun App(
                 PlayerScreen(
                     now, c, preset, server,
                     shows = if (now.isGame) emptyList() else guide?.get(channel.key) ?: emptyList(),
+                    guide ?: emptyMap(),
                     onPreset = { p ->
                         if (channel.number == Playing.GAME) {
                             gamePreset = p
@@ -612,6 +613,7 @@ private fun App(
                         val i = list.indexOfFirst { it.key == channel.key }
                         if (!now.isGame && i >= 0) watch(list[(i + step).mod(list.size)])
                     },
+                    onPick = { watch(it) },
                 )
             }
         } else if (between != null) {
