@@ -73,7 +73,13 @@ In a channel, press OK for Fast, Balanced, Smooth, Restart stream, Captions on, 
 games) Try another channel. Captions show only when the channel carries them, and stay on or off
 for every channel until you change them. Change everything else on the settings server's web page.
 
-Each channel shows what is on now and what follows. **Guide** on the home screen shows
+The menu bar at the top is on every main page, and the page you are on is blue. **Live TV** has
+all channels: choose **Antenna** or **IPTV**, then **Channels** or **Guide** in the small menu that opens.
+Press Down to go to the list. The app remembers your choice for each profile. With only an antenna, or
+only IPTV, you see just **Channels** and **Guide**. To switch profiles, choose your name at
+the end of the bar.
+
+Each channel shows what is on now and what follows. The guide shows
 the next 24 hours: use the arrow keys to move, and press OK on a show that is on now to
 watch it. Listings come from IPTV Manager's EPG and HDHomeRun's online guide. Channels
 without listings are at the end of the guide.
@@ -85,14 +91,15 @@ network or first letter.
 
 **Home** shows your favorite channels, what you were watching, and what is popular and new on
 Netflix, Prime Video, Apple TV+, Disney+, Hulu, HBO Max, Paramount+, Peacock, PBS and Hallmark+.
-To make a channel a favorite, hold OK on it. Favorites are also at the top of the guide and of the
-**Antenna** and **IPTV** lists. The button at the top of a list switches between small and large blocks.
+To make a channel a favorite, hold OK on it. Favorites are also at the top of the channels
+and the guide in **Live TV**. The button above the channels switches between small and large blocks.
 
 To move or remove a favorite, hold OK on it. Choose **Move**, slide it with the arrows, and press OK to
 drop it. Back cancels. You can also drag favorites into order on the settings page, under **Profiles** >
 **Order of favorites**. Each profile has its own order, and a new favorite goes to the end.
 
-When you are down a long page, Back takes you to its top first. At the top, Back takes you one step out,
+When you are down a long page, Back takes you to its top first. In **Live TV**, Back takes you from the
+list to the **Antenna** and **IPTV** buttons. At the top, Back takes you one step out,
 and always to Home in the end. At the top of Home, press it twice to close the app.
 
 **Games** lists games from the NFL, college football, the NBA, the NHL and MLB for the next

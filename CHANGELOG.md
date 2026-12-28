@@ -3,6 +3,13 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.19
+
+- A menu bar at the top of every main page shows where you are.
+- Live TV has everything in one place: antenna and IPTV, as channels or as a guide. It remembers what you chose.
+- Homes with only an antenna, or only IPTV, no longer see buttons for the other one.
+- To switch profiles, choose your name at the top right.
+
 ## 0.18
 
 - The TV app tells you when a new version is ready, shows what changed, and installs it when you say so.

@@ -85,17 +85,17 @@ fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, proble
                 else -> "No ${name.lowercase()} yet. Pick some on the Library page in IPTV Manager."
             }
         }
-        MenuScreen(name, emptyList(), note)
+        Text(note, Modifier.padding(horizontal = 48.dp, vertical = 12.dp), quiet, 22.sp)
         return
     }
     // A new key opens the page again at the top, with every row at its start.
     var visit by remember { mutableIntStateOf(0) }
-    key(visit) { TitleRows(name, rows, problem, if (visit == 0) last else null, { visit++ }, onSearch, onList, onPick) }
+    key(visit) { TitleRows(rows, problem, if (visit == 0) last else null, { visit++ }, onSearch, onList, onPick) }
 }
 
 @Composable
 private fun <T : Title> TitleRows(
-    name: String, rows: List<TitleRow<T>>, problem: String, last: Spotted?, onTop: () -> Unit, onSearch: (() -> Unit)?,
+    rows: List<TitleRow<T>>, problem: String, last: Spotted?, onTop: () -> Unit, onSearch: (() -> Unit)?,
     onList: (T) -> Unit, onPick: (Spotted) -> Unit,
 ) {
     // Decided once: a background refresh must not move the viewer.
@@ -108,13 +108,12 @@ private fun <T : Title> TitleRows(
     BackToTop(state.canScrollBackward) { onTop() }
     LazyColumn(
         Modifier.fillMaxSize(), state,
-        PaddingValues(vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(20.dp),
+        PaddingValues(top = 6.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "top") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.weight(1f), white, 32.sp)
-                Text(problem.ifEmpty { "Hold OK on a title to add it to your watchlist, or to take it off" }, Modifier.padding(end = 20.dp), quiet, 18.sp)
-                if (onSearch != null) Button(onSearch) { Text("Search", fontSize = 22.sp) }
+                Text(problem.ifEmpty { "Hold OK on a title to add it to your watchlist, or to take it off" }, Modifier.weight(1f).padding(end = 20.dp), quiet, 18.sp)
+                if (onSearch != null) Button(onSearch) { Text("Search", fontSize = 20.sp) }
             }
         }
         itemsIndexed(rows, key = { _, r -> r.name }) { i, row ->
@@ -134,7 +133,7 @@ private fun <T : Title> TitleRows(
             }
         }
     }
-    LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { focus.requestSoon() }
 }
 
 @Composable

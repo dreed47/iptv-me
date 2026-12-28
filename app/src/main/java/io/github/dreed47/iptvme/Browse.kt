@@ -94,27 +94,30 @@ fun BackToTop(away: Boolean, toTop: suspend () -> Unit) {
     BackHandler(away) { scope.launch { toTop() } }
 }
 
-/** Waits until a list that just moved has drawn the item for this requester, then gives it the focus. */
+/** Gives the focus to the item for this requester as soon as its list has drawn it. Gives up after about a second. */
 suspend fun FocusRequester.requestSoon() {
     repeat(2) { withFrameNanos { } }
-    runCatching { requestFocus() }
+    repeat(60) {
+        if (runCatching { requestFocus() }.getOrDefault(false)) return
+        withFrameNanos { }
+    }
 }
 
 /** One screen of big buttons in a column. [note] tells the viewer about a problem. */
 @Composable
-fun MenuScreen(title: String, items: List<Pair<String, () -> Unit>>, note: String = "", start: Int = 0) {
+fun MenuScreen(title: String, items: List<Pair<String, () -> Unit>>, note: String = "", start: Int = 0, top: Dp = 28.dp) {
     val focus = remember { FocusRequester() }
-    val top = remember { FocusRequester() }
+    val firstButton = remember { FocusRequester() }
     val state = rememberScrollState()
     BackToTop(state.canScrollBackward) {
         state.scrollTo(0)
-        top.requestSoon()
+        firstButton.requestSoon()
     }
-    Column(Modifier.fillMaxSize().verticalScroll(state).padding(horizontal = 48.dp, vertical = 28.dp), Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(state).padding(start = 48.dp, end = 48.dp, top = top, bottom = 28.dp), Arrangement.spacedBy(12.dp)) {
         Text(title, color = white, fontSize = 32.sp)
         if (note.isNotEmpty()) Text(note, color = quiet, fontSize = 22.sp)
         items.forEachIndexed { i, (label, action) ->
-            Button(onClick = action, Modifier.width(520.dp).then(if (i == start) Modifier.focusRequester(focus) else Modifier).then(if (i == 0) Modifier.focusRequester(top) else Modifier)) {
+            Button(onClick = action, Modifier.width(520.dp).then(if (i == start) Modifier.focusRequester(focus) else Modifier).then(if (i == 0) Modifier.focusRequester(firstButton) else Modifier)) {
                 Text(label, Modifier.padding(vertical = 6.dp), fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -130,7 +133,8 @@ fun MenuScreen(title: String, items: List<Pair<String, () -> Unit>>, note: Strin
 
 @Composable
 fun ChannelGrid(
-    title: String, all: List<Channel>, guide: Guide, last: String?, small: Boolean, onSmall: (Boolean) -> Unit,
+    all: List<Channel>, guide: Guide, last: String?, small: Boolean,
+    inside: Boolean, onLeave: () -> Unit,
     onFavorite: ((Channel) -> Unit)?, onOrder: (List<String>) -> Unit, onPick: (Channel) -> Unit,
 ) {
     val moving = remember { Moving() }
@@ -145,10 +149,9 @@ fun ChannelGrid(
     val leaving = remember { Leaving(focusManager) }
     val now = rememberNow()
     val focus = remember { FocusRequester() }
-    BackToTop(state.canScrollBackward) {
-        aim = channels[0].key
+    BackToTop(inside) {
+        onLeave()
         state.scrollToItem(0)
-        focus.requestSoon()
     }
     BackHandler(moving.channel != null) {
         val back = all.favoritesFirst().indexOfFirst { it.key == moving.channel?.key }.coerceAtLeast(0)
@@ -173,17 +176,13 @@ fun ChannelGrid(
             onRemove = { change(c) }, onClose = { asked = null },
         )
     }
-    Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 28.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = white, fontSize = 32.sp)
-            Text(
-                marked(moving.hint ?: if (onFavorite == null) "" else "Hold OK on a channel to add, move or remove a favorite ★"),
-                Modifier.padding(horizontal = 24.dp).weight(1f), if (moving.channel == null) quiet else white, 18.sp, maxLines = 1,
-            )
-            Button({ onSmall(!small) }) { Text(if (small) "Large blocks" else "Small blocks", fontSize = 18.sp) }
-        }
+    Column(Modifier.padding(horizontal = 48.dp)) {
+        if (onFavorite != null) Text(
+            marked(moving.hint ?: "Hold OK on a channel to add, move or remove a favorite ★"),
+            Modifier.padding(top = 2.dp), if (moving.channel == null) quiet else white, 16.sp, maxLines = 1,
+        )
         LazyVerticalGrid(
-            GridCells.Fixed(columns), Modifier.fillMaxSize().padding(top = 10.dp)
+            GridCells.Fixed(columns), Modifier.fillMaxSize()
                 .onPreviewKeyEvent { moving.press(it, columns, ::stay, onOrder) || leaving.swallow(it) },
             state,
             PaddingValues(top = 10.dp, bottom = 20.dp),
@@ -218,7 +217,9 @@ fun ChannelGrid(
             } else part(channels)
         }
     }
-    LaunchedEffect(aim) { focus.requestSoon() }
+    // A list that opens under the menus, with no channel to go back to, leaves the focus there.
+    var wait by remember { mutableStateOf(last == null) }
+    LaunchedEffect(aim) { if (wait) wait = false else focus.requestSoon() }
 }
 
 /** Headings help only when there are both favorites and other channels. */
@@ -331,8 +332,8 @@ fun GamesScreen(server: Server, sport: Sport, last: String?, onPick: (Game) -> U
     val rows = list.take(mine) + idle + list.drop(mine)
     val start = rows.indexOfFirst { it is Game && it.id == last }.coerceAtLeast(0)
     val focus = remember { FocusRequester() }
-    Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 28.dp)) {
-        Text("${sport.name} games", color = white, fontSize = 32.sp)
+    Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 8.dp)) {
+        Text("${sport.name} games", color = white, fontSize = 26.sp)
         when {
             problem.isNotEmpty() -> Text(problem, Modifier.padding(top = 12.dp), quiet, 22.sp)
             games == null -> Text("Finding games", Modifier.padding(top = 12.dp), quiet, 22.sp)
@@ -347,7 +348,7 @@ fun GamesScreen(server: Server, sport: Sport, last: String?, onPick: (Game) -> U
             }
             LazyColumn(
                 Modifier.fillMaxSize(), state,
-                PaddingValues(vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                PaddingValues(top = 12.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 itemsIndexed(rows, key = { _, r -> if (r is Game) r.id else "idle $r" }) { i, g ->
                     val modifier = Modifier.fillMaxWidth().then(if (i == start) Modifier.focusRequester(focus) else Modifier).then(if (i == 0) Modifier.focusRequester(top) else Modifier)
@@ -363,7 +364,7 @@ fun GamesScreen(server: Server, sport: Sport, last: String?, onPick: (Game) -> U
                     }
                 }
             }
-            LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }
+            LaunchedEffect(Unit) { focus.requestSoon() }
         }
     }
 }
@@ -402,5 +403,5 @@ fun AddressScreen(first: String, onSave: (address: String) -> Unit) {
         }
         if (problem.isNotEmpty()) Text(problem, color = white, fontSize = 22.sp)
     }
-    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { focus.requestSoon() }
 }

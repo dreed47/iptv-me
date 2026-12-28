@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -46,7 +44,6 @@ import androidx.compose.ui.unit.toSize
 import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 
-private const val MENU = "menu"
 private const val CHANNELS = "channels"
 private const val CONTINUE = "continue"
 private const val WATCHLIST = "watchlist"
@@ -67,13 +64,13 @@ fun watchlist(movies: List<Movie>, series: List<Series>): List<Title> = (movies 
 val Title.homeKey get() = (if (this is Series) "s:" else "m:") + id
 
 /**
- * The first screen: big buttons, then the viewer's channels, then what they were watching, then their
- * watchlist, then the streaming services. It always opens at the top, and Back further down calls [onTop].
+ * The first screen: the viewer's channels, then what they were watching, then their watchlist, then the
+ * streaming services. Above them come a [problem], if any, and [notices], buttons such as the one for an update. It always opens at the top, and Back further down calls [onTop].
  * Holding OK on a title calls [onList]. After a favorite moves, [onOrder] gets the new order.
  */
 @Composable
 fun HomeScreen(
-    title: String, menu: List<Pair<String, () -> Unit>>, problem: String, config: Config, guide: Guide, lastChannel: String?, titles: List<Title>,
+    notices: List<Pair<String, () -> Unit>>, problem: String, config: Config, guide: Guide, lastChannel: String?, titles: List<Title>,
     listed: List<Title>, streaming: Streaming,
     onTop: () -> Unit, onChannel: (Channel) -> Unit, onFavorite: ((Channel) -> Unit)?, onOrder: (List<String>) -> Unit, onList: (Title) -> Unit,
     onTitle: (Title) -> Unit,
@@ -86,15 +83,11 @@ fun HomeScreen(
     val leaving = remember { Leaving(focusManager) }
     val now = rememberNow()
     // Decided once: rows that arrive later must not move the viewer.
-    val first = remember {
-        if (channels.isNotEmpty()) Spotted(CHANNELS, (channels.find { it.key == lastChannel } ?: channels[0]).key)
-        else Spotted(MENU, menu[0].first)
-    }
+    val first = remember { (channels.find { it.key == lastChannel } ?: channels.firstOrNull())?.key }
     val focus = remember { FocusRequester() }
-    fun Modifier.spot(row: String, id: String) = if (first.row == row && first.id == id) focusRequester(focus) else this
 
     val state = rememberLazyListState()
-    val row = rememberLazyListState(channels.indexOfFirst { it.key == first.id }.coerceAtLeast(0))
+    val row = rememberLazyListState(channels.indexOfFirst { it.key == first }.coerceAtLeast(0))
     BackHandler(state.canScrollBackward) { onTop() }
     BackHandler(moving.channel != null) {
         val back = homeChannels(config, lastChannel).indexOfFirst { it.key == moving.channel?.key }
@@ -134,24 +127,18 @@ fun HomeScreen(
 
     LazyColumn(
         Modifier.fillMaxSize().onPreviewKeyEvent(leaving::swallow), state,
-        PaddingValues(vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
+        PaddingValues(top = 10.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        item(key = MENU) {
-            Column(Modifier.wholeInView()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, Modifier.padding(start = 48.dp, end = 12.dp), white, 28.sp)
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        itemsIndexed(menu, key = { _, m -> m.first }) { _, (label, action) ->
-                            Button(action, Modifier.spot(MENU, label)) { Text(label, fontSize = 20.sp) }
-                        }
-                    }
-                }
-                if (problem.isNotEmpty()) Text(problem, Modifier.padding(start = 48.dp, top = 6.dp), quiet, 18.sp)
-            }
-        }
         item(key = CHANNELS) {
             val any = config.all.any { it.favorite }
-            Column {
+            // The notices share this item, so one that arrives late pushes the channels down instead of hiding above them.
+            Column(Modifier.wholeInView()) {
+                if (notices.isNotEmpty() || problem.isNotEmpty()) Row(
+                    Modifier.padding(start = 48.dp, end = 48.dp, bottom = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+                ) {
+                    notices.forEach { (label, action) -> Button(action) { Text(label, fontSize = 18.sp) } }
+                    if (problem.isNotEmpty()) Text(problem, color = quiet, fontSize = 18.sp)
+                }
                 Row(Modifier.padding(horizontal = 48.dp), verticalAlignment = Alignment.Bottom) {
                     Text(if (any || channels.isEmpty()) "Your channels" else "Last channel", color = white, fontSize = 22.sp)
                     if (onFavorite != null) Text(
@@ -169,7 +156,7 @@ fun HomeScreen(
                         val hold: (() -> Unit)? = onFavorite?.let { { if (c.favorite) asked = c else it(c) } }
                         val moves = if (moving.channel == null) Modifier else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                         ChannelTile(
-                            c, guide, now, Modifier.width(350.dp).spot(CHANNELS, c.key).then(moves).held(c.key == moving.channel?.key), onHold = hold,
+                            c, guide, now, Modifier.width(350.dp).then(if (c.key == first) Modifier.focusRequester(focus) else Modifier).then(moves).held(c.key == moving.channel?.key), onHold = hold,
                         ) { onChannel(c) }
                     }
                 }
@@ -201,7 +188,7 @@ fun HomeScreen(
             }
         }
     }
-    LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { focus.requestSoon() }
 }
 
 /**

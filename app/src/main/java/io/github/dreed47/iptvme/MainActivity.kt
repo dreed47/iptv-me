@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, ANTENNA, IPTV, GUIDE, ANTENNA_GUIDE, IPTV_GUIDE, SPORTS, GAMES, MOVIES, MOVIE, MOVIE_SEARCH, SERIES, SHOW, EPISODE, SERIES_SEARCH, UPDATE, NEWS }
+private enum class Screen { HOME, LIVE, SPORTS, GAMES, MOVIES, MOVIE, MOVIE_SEARCH, SERIES, SHOW, EPISODE, SERIES_SEARCH, UPDATE, NEWS }
 
 /** A movie or an episode that is on, and where it started. Only an episode has a [show]. */
 private data class Film(val feature: Feature, val startSeconds: Int, val show: Series? = null, val episode: Episode? = null)
@@ -195,6 +195,13 @@ private fun Household(request: String?, visit: Int, visible: Boolean, untouched:
     }
 }
 
+// The names in the menu bar.
+private const val HOME = "Home"
+private const val LIVE = "Live TV"
+private const val MOVIES = "Movies"
+private const val SERIES = "Series"
+private const val GAMES = "Games"
+
 private const val LEAVE = "Press Back again to close IPTV Me"
 
 /** The app for one [person]. [alone] means that there is nobody to switch to. */
@@ -215,8 +222,11 @@ private fun App(
     var playing by remember { mutableStateOf<Playing?>(null) }
     var last by remember { mutableStateOf(prefs.getString("last.${person.id}", null)) }
     var small by remember { mutableStateOf(prefs.getString("blocks", null) != "large") }
+    var source by remember { mutableStateOf(prefs.getString("source.${person.id}", null).let { s -> Source.entries.find { it.name == s } }) }
+    var view by remember { mutableStateOf(prefs.getString("view.${person.id}", null).let { v -> View.entries.find { it.name == v } } ?: View.CHANNELS) }
     var captions by remember { mutableStateOf(prefs.getBoolean("captions", false)) }      // on live channels
     var sport by remember { mutableStateOf(NFL) }
+    var watched by remember { mutableStateOf(false) }       // the player opened after the last visit to the menu bar
     var lastGame by remember { mutableStateOf<String?>(null) }
     var gamePreset by remember {
         mutableStateOf(Preset.entries.find { it.name == prefs.getString("preset.games", null) } ?: Preset.SMOOTH)
@@ -446,6 +456,7 @@ private fun App(
 
     fun watch(c: Channel) {
         last = c.key
+        watched = true
         save("last.${person.id}", c.key)
         playing = Playing.channel(c)
     }
@@ -530,7 +541,6 @@ private fun App(
             Screen.SHOW -> showFrom
             Screen.EPISODE -> Screen.SHOW
             Screen.SERIES_SEARCH -> Screen.SERIES
-            Screen.ANTENNA_GUIDE, Screen.IPTV_GUIDE -> if (config?.antenna.isNullOrEmpty().not()) Screen.GUIDE else Screen.HOME
             else -> Screen.HOME
         }
     }
@@ -609,131 +619,138 @@ private fun App(
                 between.show, between.episode, between.ask,
                 onPlay = { start(between.show, between.episode, between.episode.position) }, onStop = { upNext = null },
             )
-        } else when (screen) {
-            Screen.HOME -> {
-                val items = listOfNotNull(
-                    if (c != null && c.antenna.isNotEmpty()) "Antenna" to { screen = Screen.ANTENNA } else null,
-                    if (c != null && (!kids || c.channels.isNotEmpty())) "IPTV" to { screen = Screen.IPTV } else null,
-                    if (c != null && (!kids || !library?.mine.isNullOrEmpty())) "Movies" to { screen = Screen.MOVIES } else null,
-                    if (c != null && (!kids || !seriesLibrary?.mine.isNullOrEmpty())) "Series" to { screen = Screen.SERIES } else null,
-                    if (c != null && (!kids || c.all.isNotEmpty())) "Guide" to { screen = if (c.antenna.isNotEmpty()) Screen.GUIDE else Screen.IPTV_GUIDE } else null,
-                    if (c != null && !kids) "Games" to { screen = Screen.SPORTS } else null,
-                    if (c != null && kids && c.settings.kidsYouTube) "YouTube" to { if (!context.openApp(YOUTUBE)) note = "This TV has no YouTube app" } else null,
-                    if (!kids) offer?.let { "Update to ${it.version}" to { screen = Screen.UPDATE } } else null,
-                    if (!kids) news?.let { "What's new" to { screen = Screen.NEWS } } else null,
-                    if (!alone) "Switch profile" to onSwitch else null,
-                    if (problem.isNotEmpty() && !kids) "Change address" to onAddress else null,
-                )
-                val problem = problem.ifEmpty { if (c != null && !kids && newer(NEEDS_SERVER, c.version)) "The settings server is older than this app. Update it: see the settings page." else "" }
-                // A new key puts the focus on the first button when the list goes from empty to full.
-                if (c == null) key(items.isEmpty()) { MenuScreen(if (alone) "IPTV Me" else person.name, items, problem.ifEmpty { "Connecting" }) }
-                else key(homeVisit) { HomeScreen(
-                    if (alone) "IPTV Me" else person.name, items, problem, c, guide ?: emptyMap(), last, continueWatching(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()),
-                    watchlist(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()), streaming, onTop = { homeVisit++ }, onChannel = { watch(it) },
-                    onFavorite = if (kids) null else { { dropOrKeep(it) } }, onOrder = ::order, onList = { list(it) },
-                ) {
-                    if (it is Series) openShow(it.id, Screen.HOME)
-                    else {
-                        movieId = it.id
-                        movieFrom = Screen.HOME
-                        screen = Screen.MOVIE
-                    }
-                } }
-            }
-            Screen.ANTENNA, Screen.IPTV -> {
-                val (title, list) = if (screen == Screen.ANTENNA) "Antenna" to c?.antenna else "IPTV" to c?.channels
-                if (list.isNullOrEmpty()) MenuScreen(title, emptyList(), "No channels. Choose them at $address")
-                else ChannelGrid(
-                    title, list, guide ?: emptyMap(), last, small,
+        } else {
+            val content: @Composable () -> Unit = { when (screen) {
+                Screen.HOME -> {
+                    val warning = problem.ifEmpty { if (c != null && !kids && newer(NEEDS_SERVER, c.version)) "The settings server is older than this app. Update it: see the settings page." else "" }
+                    val notices = listOfNotNull(
+                        if (!kids) offer?.let { "Update to ${it.version}" to { screen = Screen.UPDATE } } else null,
+                        if (!kids) news?.let { "What's new" to { screen = Screen.NEWS } } else null,
+                        if (problem.isNotEmpty() && !kids) "Change address" to onAddress else null,
+                    )
+                    if (c == null) {
+                        val items = notices + listOfNotNull(if (!alone) "Switch profile" to onSwitch else null)
+                        // A new key puts the focus on the first button when the list goes from empty to full.
+                        key(items.isEmpty()) { MenuScreen(if (alone) "IPTV Me" else person.name, items, warning.ifEmpty { "Connecting" }) }
+                    } else key(homeVisit) { HomeScreen(
+                        notices, warning, c, guide ?: emptyMap(), last, continueWatching(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()),
+                        watchlist(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()), streaming, onTop = { homeVisit++ }, onChannel = { watch(it) },
+                        onFavorite = if (kids) null else { { dropOrKeep(it) } }, onOrder = ::order, onList = { list(it) },
+                    ) {
+                        if (it is Series) openShow(it.id, Screen.HOME)
+                        else {
+                            movieId = it.id
+                            movieFrom = Screen.HOME
+                            screen = Screen.MOVIE
+                        }
+                    } }
+                }
+                Screen.LIVE -> if (c != null) LiveTvScreen(
+                    c, guide, source, view, last.takeIf { watched }, small, "No channels yet. Choose them on the settings page: $address",
+                    onShow = { from, how ->
+                        source = from
+                        view = how
+                        save("source.${person.id}", from.name)
+                        save("view.${person.id}", how.name)
+                    },
                     onSmall = {
                         small = it
                         save("blocks", if (it) "small" else "large")
                     },
                     onFavorite = if (kids) null else { { favorite(it) } }, onOrder = ::order,
                 ) { watch(it) }
-            }
-            Screen.UPDATE -> offer?.let { UpdateScreen(it) { screen = Screen.HOME } }
-            Screen.NEWS -> news?.let {
-                MenuScreen("What's new in ${it.version}", listOf("OK" to {
-                    Updates.newsSeen(context)
-                    news = null
-                    screen = Screen.HOME
-                }), it.notes)
-            }
-            Screen.GUIDE -> MenuScreen(
-                "Guide", listOf("Antenna" to { screen = Screen.ANTENNA_GUIDE }, "IPTV" to { screen = Screen.IPTV_GUIDE }),
-            )
-            Screen.ANTENNA_GUIDE, Screen.IPTV_GUIDE -> {
-                val (title, list) = if (screen == Screen.ANTENNA_GUIDE) "Antenna" to c?.antenna else "IPTV" to c?.channels
-                val shows = guide
-                when {
-                    list.isNullOrEmpty() -> MenuScreen(title, emptyList(), "No channels. Choose them at $address")
-                    shows == null -> MenuScreen("$title guide", emptyList(), "Getting the listings")
-                    else -> GuideScreen(title, list, shows, last) { watch(it) }
+                Screen.UPDATE -> offer?.let { UpdateScreen(it) { screen = Screen.HOME } }
+                Screen.NEWS -> news?.let {
+                    MenuScreen("What's new in ${it.version}", listOf("OK" to {
+                        Updates.newsSeen(context)
+                        news = null
+                        screen = Screen.HOME
+                    }), it.notes)
                 }
-            }
-            Screen.SPORTS -> {
-                val sports = c?.sports ?: listOf(NFL)
-                MenuScreen("Games", sports.map { it.name to { sport = it; screen = Screen.GAMES } }, start = sports.indexOf(sport).coerceAtLeast(0))
-            }
-            Screen.GAMES -> GamesScreen(server, sport, lastGame) { g ->
-                lastGame = g.id
-                playing = Playing.game(g)
-            }
-            Screen.MOVIES -> key(library == null) {
-                TitlesScreen("Movies", library?.mine, library?.ok != false, libraryProblem, spotted, onSearch = if (kids) null else { { typed = ""; movieId = null; screen = Screen.MOVIE_SEARCH } }, onList = { list(it) }) {
-                    spotted = it
+                Screen.SPORTS -> {
+                    val sports = c?.sports ?: listOf(NFL)
+                    MenuScreen("Pick a sport", sports.map { it.name to { sport = it; screen = Screen.GAMES } }, start = sports.indexOf(sport).coerceAtLeast(0), top = 8.dp)
+                }
+                Screen.GAMES -> GamesScreen(server, sport, lastGame) { g ->
+                    lastGame = g.id
+                    playing = Playing.game(g)
+                }
+                Screen.MOVIES -> key(library == null) {
+                    TitlesScreen("Movies", library?.mine, library?.ok != false, libraryProblem, spotted, onSearch = if (kids) null else { { typed = ""; movieId = null; screen = Screen.MOVIE_SEARCH } }, onList = { list(it) }) {
+                        spotted = it
+                        movieId = it.id
+                        movieFrom = Screen.MOVIES
+                        screen = Screen.MOVIE
+                    }
+                }
+                Screen.MOVIE_SEARCH -> TitleSearchScreen(
+                    "Movies", library?.mine ?: emptyList(), found.rows.flatMap { it.titles }.filterIsInstance<Movie>(), searching, typed, movieId,
+                    onType = { typed = it }, onList = { list(it) },
+                ) {
                     movieId = it.id
-                    movieFrom = Screen.MOVIES
+                    movieFrom = Screen.MOVIE_SEARCH
                     screen = Screen.MOVIE
                 }
-            }
-            Screen.MOVIE_SEARCH -> TitleSearchScreen(
-                "Movies", library?.mine ?: emptyList(), found.rows.flatMap { it.titles }.filterIsInstance<Movie>(), searching, typed, movieId,
-                onType = { typed = it }, onList = { list(it) },
-            ) {
-                movieId = it.id
-                movieFrom = Screen.MOVIE_SEARCH
-                screen = Screen.MOVIE
-            }
-            Screen.MOVIE -> {
-                val fromRow = streaming.movie(movieId) ?: found.movie(movieId)
-                val movie = library?.movies?.find { it.id == movieId }?.let { it.copy(id4k = it.id4k ?: fromRow?.id4k) } ?: fromRow
-                if (movie == null) MenuScreen("Movies", emptyList(), "This movie is no longer in your list")
-                else MovieScreen(movie, onList = { list(movie) }, onLibrary = if (kids) null else { { share(movie) } }) { feature, seconds -> start(Film(feature, seconds)) }
-            }
-            Screen.SERIES -> key(seriesLibrary == null) {
-                TitlesScreen(
-                    "Series", seriesLibrary?.mine, seriesLibrary?.ok != false, seriesProblem, seriesSpotted,
-                    onSearch = if (kids) null else { { seriesTyped = ""; showId = null; screen = Screen.SERIES_SEARCH } }, onList = { list(it) },
+                Screen.MOVIE -> {
+                    val fromRow = streaming.movie(movieId) ?: found.movie(movieId)
+                    val movie = library?.movies?.find { it.id == movieId }?.let { it.copy(id4k = it.id4k ?: fromRow?.id4k) } ?: fromRow
+                    if (movie == null) MenuScreen("Movies", emptyList(), "This movie is no longer in your list")
+                    else MovieScreen(movie, onList = { list(movie) }, onLibrary = if (kids) null else { { share(movie) } }) { feature, seconds -> start(Film(feature, seconds)) }
+                }
+                Screen.SERIES -> key(seriesLibrary == null) {
+                    TitlesScreen(
+                        "Series", seriesLibrary?.mine, seriesLibrary?.ok != false, seriesProblem, seriesSpotted,
+                        onSearch = if (kids) null else { { seriesTyped = ""; showId = null; screen = Screen.SERIES_SEARCH } }, onList = { list(it) },
+                    ) {
+                        seriesSpotted = it
+                        openShow(it.id, Screen.SERIES)
+                    }
+                }
+                Screen.SERIES_SEARCH -> TitleSearchScreen(
+                    "Series", seriesLibrary?.mine ?: emptyList(), found.rows.flatMap { it.titles }.filterIsInstance<Series>(), searching, seriesTyped, showId,
+                    onType = { seriesTyped = it }, onList = { list(it) },
                 ) {
-                    seriesSpotted = it
-                    openShow(it.id, Screen.SERIES)
+                    openShow(it.id, Screen.SERIES_SEARCH)
                 }
-            }
-            Screen.SERIES_SEARCH -> TitleSearchScreen(
-                "Series", seriesLibrary?.mine ?: emptyList(), found.rows.flatMap { it.titles }.filterIsInstance<Series>(), searching, seriesTyped, showId,
-                onType = { seriesTyped = it }, onList = { list(it) },
-            ) {
-                openShow(it.id, Screen.SERIES_SEARCH)
-            }
-            Screen.SHOW, Screen.EPISODE -> {
-                val s = show
-                val episode = s?.episodes?.find { it.id == episodeId }
-                if (s == null) {
-                    MenuScreen(seriesLibrary?.series?.find { it.id == showId }?.title ?: "Series", emptyList(), showProblem.ifEmpty { "Getting the episodes" })
-                } else if (screen == Screen.EPISODE && episode != null) {
-                    EpisodeScreen(s, episode, onPlay = { start(s, episode, it) }) { watched ->
-                        server.markEpisode(s.id, episode.id, watched)
-                        showReads++
-                    }
-                } else {
-                    SeriesScreen(s, episode, onList = { list(s) }, onLibrary = if (kids) null else { { share(s) } }, onPlay = { e, seconds -> start(s, e, seconds) }) {
-                        episodeId = it.id
-                        screen = Screen.EPISODE
+                Screen.SHOW, Screen.EPISODE -> {
+                    val s = show
+                    val episode = s?.episodes?.find { it.id == episodeId }
+                    if (s == null) {
+                        MenuScreen(seriesLibrary?.series?.find { it.id == showId }?.title ?: "Series", emptyList(), showProblem.ifEmpty { "Getting the episodes" })
+                    } else if (screen == Screen.EPISODE && episode != null) {
+                        EpisodeScreen(s, episode, onPlay = { start(s, episode, it) }) { watched ->
+                            server.markEpisode(s.id, episode.id, watched)
+                            showReads++
+                        }
+                    } else {
+                        SeriesScreen(s, episode, onList = { list(s) }, onLibrary = if (kids) null else { { share(s) } }, onPlay = { e, seconds -> start(s, e, seconds) }) {
+                            episodeId = it.id
+                            screen = Screen.EPISODE
+                        }
                     }
                 }
+            } }
+            // Titles, search and updates have the whole screen. Without settings there is nothing to go to yet.
+            val current = when (screen) {
+                Screen.HOME -> HOME
+                Screen.LIVE -> LIVE
+                Screen.MOVIES -> MOVIES
+                Screen.SERIES -> SERIES
+                Screen.SPORTS, Screen.GAMES -> GAMES
+                else -> null
             }
+            if (c == null || current == null) content()
+            else BarPage(
+                listOfNotNull(
+                    Tab(HOME) { if (screen == Screen.HOME) homeVisit++ else screen = Screen.HOME },
+                    if (!kids || c.all.isNotEmpty()) Tab(LIVE) { watched = false; screen = Screen.LIVE } else null,
+                    if (!kids || !library?.mine.isNullOrEmpty()) Tab(MOVIES) { screen = Screen.MOVIES } else null,
+                    if (!kids || !seriesLibrary?.mine.isNullOrEmpty()) Tab(SERIES) { screen = Screen.SERIES } else null,
+                    if (!kids) Tab(GAMES) { screen = Screen.SPORTS } else null,
+                    if (kids && c.settings.kidsYouTube) Tab("YouTube") { if (!context.openApp(YOUTUBE)) note = "This TV has no YouTube app" } else null,
+                ),
+                current, if (alone) null else ProfileButton(person.name, person.picture?.let { address + it }, onSwitch),
+            ) { content() }
         }
         if (note.isNotEmpty() && !busy) Text(
             note, Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp)
