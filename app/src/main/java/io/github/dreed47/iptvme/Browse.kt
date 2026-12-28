@@ -248,7 +248,7 @@ fun gridStart(start: Int, favorites: Int, all: Int, columns: Int): Int {
 @Composable
 fun ChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold: (() -> Unit)?, onPick: () -> Unit) {
     Button(
-        onClick = onPick, modifier.height(100.dp), onLongClick = onHold,
+        onClick = onPick, modifier.previewed(c).height(100.dp), onLongClick = onHold,
         shape = ButtonDefaults.shape(RoundedCornerShape(12.dp)),
         scale = ButtonDefaults.scale(focusedScale = 1.03f),
         contentPadding = PaddingValues(8.dp),
@@ -276,7 +276,7 @@ fun ChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold:
 @Composable
 fun SmallChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold: (() -> Unit)?, onPick: () -> Unit) {
     Button(
-        onClick = onPick, modifier.height(60.dp).fillMaxWidth(), onLongClick = onHold,
+        onClick = onPick, modifier.previewed(c).height(60.dp).fillMaxWidth(), onLongClick = onHold,
         shape = ButtonDefaults.shape(RoundedCornerShape(10.dp)),
         scale = ButtonDefaults.scale(focusedScale = 1.04f),
         contentPadding = PaddingValues(6.dp),

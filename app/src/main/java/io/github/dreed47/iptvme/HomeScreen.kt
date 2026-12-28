@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewResponder
 import androidx.compose.foundation.relocation.bringIntoViewResponder
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -130,9 +131,15 @@ fun HomeScreen(
         }
     }
 
+    val preview = remember {
+        val title = titles.firstOrNull() ?: listed.firstOrNull() ?: streaming.rows.firstOrNull()?.titles?.first()
+        Preview(channels.find { it.key == first } ?: title)
+    }
+    CompositionLocalProvider(LocalPreview provides preview) { Column(Modifier.fillMaxSize()) {
+    DetailsStrip(preview, guide, now)
     LazyColumn(
-        Modifier.fillMaxSize().onPreviewKeyEvent(leaving::swallow), state,
-        PaddingValues(top = 10.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
+        Modifier.weight(1f).onPreviewKeyEvent(leaving::swallow), state,
+        PaddingValues(top = 6.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item(key = CHANNELS) {
             val any = config.all.any { it.favorite }
@@ -160,8 +167,8 @@ fun HomeScreen(
                     items(channels, key = { it.key }) { c ->
                         val hold: (() -> Unit)? = onFavorite?.let { { if (c.favorite) asked = c else it(c) } }
                         val moves = if (moving.channel == null) Modifier else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
-                        ChannelTile(
-                            c, guide, now, Modifier.width(350.dp).then(if (c.key == first) Modifier.focusRequester(focus) else Modifier).then(moves).held(c.key == moving.channel?.key), onHold = hold,
+                        SmallChannelTile(
+                            c, guide, now, Modifier.width(230.dp).then(if (c.key == first) Modifier.focusRequester(focus) else Modifier).then(moves).held(c.key == moving.channel?.key), onHold = hold,
                         ) { onChannel(c) }
                     }
                 }
@@ -193,6 +200,7 @@ fun HomeScreen(
             }
         }
     }
+    } }
     LaunchedEffect(Unit) { bar?.arrive(focus) ?: focus.requestSoon() }
 }
 

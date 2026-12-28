@@ -12,6 +12,13 @@ interface Title {
     val genres: List<String>
     val poster: String?
 
+    /** A wide picture. */
+    val backdrop: String?
+    val plot: String
+
+    /** One line, such as the year, the genres and the rating. */
+    val facts: String
+
     /** When it was last watched, in seconds, or 0 when there is nothing to carry on with. */
     val watched: Long
 
@@ -31,8 +38,8 @@ interface Title {
 /** One movie. [id4k] is the same movie in 4K, when the provider has both. [position] is where it was left, in seconds, or 0 when there is nothing to resume. */
 data class Movie(
     override val id: String, override val title: String, override val year: String? = null, val is4k: Boolean = false,
-    override val added: String = "", val plot: String = "", override val genres: List<String> = emptyList(), val seconds: Int = 0,
-    val rating: String = "", override val poster: String? = null, val backdrop: String? = null, val position: Int = 0,
+    override val added: String = "", override val plot: String = "", override val genres: List<String> = emptyList(), val seconds: Int = 0,
+    val rating: String = "", override val poster: String? = null, override val backdrop: String? = null, val position: Int = 0,
     override val watched: Long = 0, override val picked: Boolean = true, val id4k: String? = null,
     override val listed: Long = 0,
 ) : Title {
@@ -47,7 +54,7 @@ data class Movie(
         if (canResume(position, length)) copy(position = position, watched = now) else copy(position = 0, watched = 0)
 
     /** "1989  ·  2 h 8 min  ·  Drama, Sports  ·  4K" */
-    val facts get() = listOfNotNull(
+    override val facts get() = listOfNotNull(
         year, if (seconds >= 60) spokenLength(seconds) else null, genres.joinToString().ifEmpty { null },
         spokenRating(rating), if (is4k) "4K" else null,
     ).joinToString("  ·  ")
@@ -115,17 +122,6 @@ fun <T : Title> titleRows(titles: List<T>, all: String): List<TitleRow<T>> {
     ).filter { it.titles.isNotEmpty() } +
         genres.map { g -> TitleRow(g, titles.filter { g in it.genres }) }.filter { it.titles.size >= SMALLEST_GENRE } +
         listOf(TitleRow(all, titles)).filter { it.titles.isNotEmpty() }
-}
-
-/** Every typed word must start a word in the title, or be the year. Titles that start with the text come first. */
-fun <T : Title> searchTitles(titles: List<T>, typed: String): List<T> {
-    fun words(s: String) = s.lowercase().replace("'", "").replace("’", "").split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
-    val wanted = words(typed)
-    if (wanted.isEmpty()) return emptyList()
-    return titles.filter { m ->
-        val have = words(m.title) + listOfNotNull(m.year)
-        wanted.all { w -> have.any { it.startsWith(w) } }
-    }.sortedByDescending { words(it.title).joinToString(" ").startsWith(wanted.joinToString(" ")) }
 }
 
 /** 7680 as "2:08:00", for the time bar. */

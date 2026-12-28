@@ -3,6 +3,12 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.21
+
+- Home, Movies and Series tell you about the title or channel you stop on: a picture, the rating and a short plot, or what's on now, how much is left and what's next.
+- Search is one page now. Choose the magnifying glass in the menu bar and type part of a name. It finds channels, shows on now or later today, movies and series. It also finds a title when a letter or two is wrong.
+- The channels on Home are smaller, because the details are above them now.
+
 ## 0.20
 
 - While you watch a channel, press Left for a list of channels over the picture: what's on now, and what's next. The channel keeps playing while you look.

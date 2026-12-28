@@ -41,6 +41,9 @@ import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -100,7 +103,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, LIVE, SPORTS, GAMES, MOVIES, MOVIE, MOVIE_SEARCH, SERIES, SHOW, EPISODE, SERIES_SEARCH, UPDATE, NEWS }
+private enum class Screen { HOME, LIVE, SPORTS, GAMES, MOVIES, MOVIE, SERIES, SHOW, EPISODE, SEARCH, UPDATE, NEWS }
 
 /** A movie or an episode that is on, and where it started. Only an episode has a [show]. */
 private data class Film(val feature: Feature, val startSeconds: Int, val show: Series? = null, val episode: Episode? = null)
@@ -113,7 +116,6 @@ private const val YOUTUBE = "com.google.android.youtube.tv"
 private const val GUIDE_FRESH_MILLIS = 30 * 60_000L
 private const val HOME_RETRY_MILLIS = 15_000L
 private const val SEARCH_LETTERS = 2
-private const val SEARCH_PAUSE_MILLIS = 600L
 
 /** Finds out who is watching, then shows the app for that person. A higher [visit] asks again. */
 @Composable
@@ -240,6 +242,7 @@ private fun App(
     var movieId by remember { mutableStateOf<String?>(null) }
     var movieFrom by remember { mutableStateOf(Screen.MOVIES) }
     var typed by remember { mutableStateOf("") }
+    var picked by remember { mutableStateOf<String?>(null) }     // the search result that was opened last
     var streaming by remember(server) { mutableStateOf(Streaming()) }
     var note by remember { mutableStateOf("") }              // a short message over whatever is on
     val scope = rememberCoroutineScope()
@@ -248,7 +251,6 @@ private fun App(
     var seriesLibrary by remember(server) { mutableStateOf<SeriesLibrary?>(null) }
     var seriesProblem by remember(server) { mutableStateOf("") }
     var seriesSpotted by remember { mutableStateOf<Spotted?>(null) }
-    var seriesTyped by remember { mutableStateOf("") }
     var showId by remember { mutableStateOf<String?>(null) }
     var showFrom by remember { mutableStateOf(Screen.SERIES) }
     var show by remember(server) { mutableStateOf<Series?>(null) }
@@ -256,10 +258,12 @@ private fun App(
     var showReads by remember { mutableIntStateOf(0) }
     var episodeId by remember { mutableStateOf<String?>(null) }
     var upNext by remember { mutableStateOf<UpNext?>(null) }
-    // What the provider has for the words typed: for which search, what came back, and how it is going.
-    var foundFor by remember(server) { mutableStateOf<Pair<Screen, String>?>(null) }
+    // What the provider has for the words typed: for which words, what came back, and how it is going.
+    var foundFor by remember(server) { mutableStateOf<String?>(null) }
     var found by remember(server) { mutableStateOf(Streaming()) }
     var searching by remember(server) { mutableStateOf("") }
+    val searched = remember(server) { SearchMemory() }
+    val kidsTitles = remember(streaming, kids) { if (kids) streaming.rows.flatMap { it.titles } else emptyList() }
     var place by remember { mutableStateOf<Pair<String, Int>?>(null) }     // the last one saved, for coming back to the app
     val busy = playing != null || film != null || upNext != null
 
@@ -322,7 +326,7 @@ private fun App(
     }
 
     // Fresh each time Home or the movie list opens. Pictures and plots trickle in after new picks.
-    val moviesOn = screen.takeIf { !busy && (it == Screen.HOME || it == Screen.MOVIES) }
+    val moviesOn = screen.takeIf { !busy && (it == Screen.HOME || it == Screen.MOVIES || it == Screen.SEARCH) }
     LaunchedEffect(server, visible, moviesOn) {
         if (!visible || moviesOn == null) return@LaunchedEffect
         while (true) {
@@ -339,7 +343,7 @@ private fun App(
         }
     }
 
-    val seriesOn = screen.takeIf { !busy && (it == Screen.HOME || it == Screen.SERIES) }
+    val seriesOn = screen.takeIf { !busy && (it == Screen.HOME || it == Screen.SERIES || it == Screen.SEARCH) }
     LaunchedEffect(server, visible, seriesOn) {
         if (!visible || seriesOn == null) return@LaunchedEffect
         while (true) {
@@ -371,26 +375,35 @@ private fun App(
         }
     }
 
-    val searchOn = screen.takeIf { !busy && (it == Screen.MOVIE_SEARCH || it == Screen.SERIES_SEARCH) }
-    val wanted = (if (searchOn == Screen.SERIES_SEARCH) seriesTyped else typed).trim()
+    val searchOn = !busy && screen == Screen.SEARCH
+    val wanted = typed.trim()
     LaunchedEffect(server, visible, searchOn, wanted) {
-        if (!visible || searchOn == null || foundFor == searchOn to wanted) return@LaunchedEffect
-        foundFor = null
-        found = Streaming()
-        if (wanted.length < SEARCH_LETTERS) {
-            searching = "Type part of a title"
+        if (!visible || !searchOn) return@LaunchedEffect
+        if (foundFor == wanted) {
+            searching = ""
             return@LaunchedEffect
         }
-        searching = "Searching everything"
-        delay(SEARCH_PAUSE_MILLIS)                   // until the typing stops
+        if (wanted.length < SEARCH_LETTERS) {
+            foundFor = null
+            found = Streaming()
+            searching = if (wanted.isEmpty()) "Type the name of a channel, show, movie or series" else ""
+            return@LaunchedEffect
+        }
+        if (kids) {                                  // only what is already on their pages
+            searching = ""
+            return@LaunchedEffect
+        }
+        searching = "Searching movies and series"
         while (true) {
             try {
-                found = withContext(Dispatchers.IO) { server.search(if (searchOn == Screen.SERIES_SEARCH) "series" else "movie", wanted) }
-                foundFor = searchOn to wanted
+                found = coroutineScope {
+                    listOf("movie", "series").map { kind -> async(Dispatchers.IO) { server.search(kind, wanted) } }.awaitAll()
+                }.let { all -> Streaming(all.flatMap { it.rows }) }
+                foundFor = wanted
                 searching = ""
                 break
             } catch (e: IOException) {
-                searching = "Can't search everything right now. Still trying."
+                searching = "Can't search all movies and series right now. Still trying."
             } catch (e: JSONException) {
                 searching = "The settings server sent an answer this app can't read. Still trying."
             }
@@ -399,7 +412,7 @@ private fun App(
     }
 
     // A search knows only the name and picture of a movie, so get the rest when it opens.
-    val opened = movieId.takeIf { !busy && screen == Screen.MOVIE && movieFrom == Screen.MOVIE_SEARCH }
+    val opened = movieId.takeIf { !busy && screen == Screen.MOVIE && movieFrom == Screen.SEARCH }
     LaunchedEffect(server, visible, opened) {
         if (!visible || opened == null || found.movie(opened) == null) return@LaunchedEffect
         try {
@@ -537,10 +550,8 @@ private fun App(
         screen = when (screen) {
             Screen.GAMES -> Screen.SPORTS
             Screen.MOVIE -> movieFrom
-            Screen.MOVIE_SEARCH -> Screen.MOVIES
             Screen.SHOW -> showFrom
             Screen.EPISODE -> Screen.SHOW
-            Screen.SERIES_SEARCH -> Screen.SERIES
             else -> Screen.HOME
         }
     }
@@ -678,20 +689,25 @@ private fun App(
                     playing = Playing.game(g)
                 }
                 Screen.MOVIES -> key(library == null) {
-                    TitlesScreen("Movies", library?.mine, library?.ok != false, libraryProblem, spotted, onSearch = if (kids) null else { { typed = ""; movieId = null; screen = Screen.MOVIE_SEARCH } }, onList = { list(it) }) {
+                    TitlesScreen("Movies", library?.mine, library?.ok != false, libraryProblem, spotted, onList = { list(it) }) {
                         spotted = it
                         movieId = it.id
                         movieFrom = Screen.MOVIES
                         screen = Screen.MOVIE
                     }
                 }
-                Screen.MOVIE_SEARCH -> TitleSearchScreen(
-                    "Movies", library?.mine ?: emptyList(), found.rows.flatMap { it.titles }.filterIsInstance<Movie>(), searching, typed, movieId,
-                    onType = { typed = it }, onList = { list(it) },
+                Screen.SEARCH -> if (c != null) SearchScreen(
+                    c.all, guide ?: emptyMap(), withFound(library?.mine.orEmpty(), kidsTitles.filterIsInstance<Movie>()),
+                    withFound(seriesLibrary?.mine.orEmpty(), kidsTitles.filterIsInstance<Series>()),
+                    if (kids) emptyList() else found.rows.flatMap { it.titles }, foundFor, searched, searching, typed, picked,
+                    onType = { typed = it }, onPick = { picked = it }, onList = { list(it) }, onChannel = { watch(it) },
                 ) {
-                    movieId = it.id
-                    movieFrom = Screen.MOVIE_SEARCH
-                    screen = Screen.MOVIE
+                    if (it is Series) openShow(it.id, Screen.SEARCH)
+                    else {
+                        movieId = it.id
+                        movieFrom = Screen.SEARCH
+                        screen = Screen.MOVIE
+                    }
                 }
                 Screen.MOVIE -> {
                     val fromRow = streaming.movie(movieId) ?: found.movie(movieId)
@@ -702,17 +718,11 @@ private fun App(
                 Screen.SERIES -> key(seriesLibrary == null) {
                     TitlesScreen(
                         "Series", seriesLibrary?.mine, seriesLibrary?.ok != false, seriesProblem, seriesSpotted,
-                        onSearch = if (kids) null else { { seriesTyped = ""; showId = null; screen = Screen.SERIES_SEARCH } }, onList = { list(it) },
+                        onList = { list(it) },
                     ) {
                         seriesSpotted = it
                         openShow(it.id, Screen.SERIES)
                     }
-                }
-                Screen.SERIES_SEARCH -> TitleSearchScreen(
-                    "Series", seriesLibrary?.mine ?: emptyList(), found.rows.flatMap { it.titles }.filterIsInstance<Series>(), searching, seriesTyped, showId,
-                    onType = { seriesTyped = it }, onList = { list(it) },
-                ) {
-                    openShow(it.id, Screen.SERIES_SEARCH)
                 }
                 Screen.SHOW, Screen.EPISODE -> {
                     val s = show
@@ -732,13 +742,14 @@ private fun App(
                     }
                 }
             } }
-            // Titles, search and updates have the whole screen. Without settings there is nothing to go to yet.
+            // Titles and updates have the whole screen. Without settings there is nothing to go to yet.
             val current = when (screen) {
                 Screen.HOME -> HOME
                 Screen.LIVE -> LIVE
                 Screen.MOVIES -> MOVIES
                 Screen.SERIES -> SERIES
                 Screen.SPORTS, Screen.GAMES -> GAMES
+                Screen.SEARCH -> SEARCH
                 else -> null
             }
             if (c == null || current == null) content()
@@ -750,6 +761,14 @@ private fun App(
                     if (!kids || !seriesLibrary?.mine.isNullOrEmpty()) Tab(SERIES) { screen = Screen.SERIES } else null,
                     if (!kids) Tab(GAMES) { screen = Screen.SPORTS } else null,
                     if (kids && c.settings.kidsYouTube) Tab("YouTube") { if (!context.openApp(YOUTUBE)) note = "This TV has no YouTube app" } else null,
+                    Tab(SEARCH) {
+                        if (screen != Screen.SEARCH) {
+                            typed = ""
+                            searched.results = SearchResults()
+                            picked = null
+                            screen = Screen.SEARCH
+                        }
+                    },
                 ),
                 current, within = screen == Screen.GAMES, if (alone) null else ProfileButton(person.name, person.picture?.let { address + it }, onSwitch),
             ) { content() }

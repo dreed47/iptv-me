@@ -36,6 +36,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
@@ -55,6 +57,9 @@ val chosen = Color(0xFF2F6FB0)
 
 /** One entry of the menu bar. */
 data class Tab(val name: String, val open: () -> Unit)
+
+/** The tab that shows as a magnifying glass. */
+const val SEARCH = "Search"
 
 /** The viewer's name in the menu bar. Choosing it runs [open]. */
 class ProfileButton(val name: String, val picture: String?, val open: () -> Unit)
@@ -111,6 +116,22 @@ fun BlocksButton(label: String, columns: Int, on: Boolean, onPick: () -> Unit) {
     }
 }
 
+/** The tab for the search page: a magnifying glass. */
+@Composable
+private fun SearchButton(on: Boolean, modifier: Modifier, onPick: () -> Unit) {
+    ChoiceButton(on, modifier.semantics { contentDescription = SEARCH }, 20.sp, onPick) {
+        val color = LocalContentColor.current
+        Canvas(Modifier.size(22.dp)) {
+            val line = 2.8.dp.toPx()
+            val radius = size.width * 0.33f
+            val middle = Offset(radius + line / 2, radius + line / 2)
+            drawCircle(color, radius, middle, style = Stroke(line))
+            val edge = middle + Offset(radius, radius) * 0.72f
+            drawLine(color, edge, Offset(size.width - line / 2, size.height - line / 2), line * 1.2f, StrokeCap.Round)
+        }
+    }
+}
+
 @Composable
 private fun ChoiceButton(on: Boolean, modifier: Modifier, size: TextUnit, onPick: () -> Unit, content: @Composable () -> Unit) {
     Button(
@@ -150,10 +171,12 @@ fun BarPage(tabs: List<Tab>, current: String, within: Boolean, profile: ProfileB
         ) {
             tabs.forEach { tab ->
                 val on = tab.name == current
-                ChoiceButton(tab.name, on, if (on) Modifier.focusRequester(here) else Modifier, 20.sp) {
+                val button = if (on) Modifier.focusRequester(here) else Modifier
+                val pick = {
                     if (on) focus.moveFocus(FocusDirection.Down)        // the page is already open: go to it
                     tab.open()
                 }
+                if (tab.name == SEARCH) SearchButton(on, button, pick) else ChoiceButton(tab.name, on, button, 20.sp, pick)
             }
             if (profile != null) {
                 Box(Modifier.weight(1f))

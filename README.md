@@ -86,6 +86,10 @@ Press Down to go to the list. The app remembers your choice for each profile. Wi
 only IPTV, you see just **Channels** and **Guide**. To switch profiles, choose your name at
 the end of the bar.
 
+The magnifying glass at the end of the menu is **Search**. Type part of a name to find channels, shows that
+are on now or later today, movies and series. A show that starts later opens its channel. Movies and series
+include everything your IPTV provider has. A wrong letter or two still finds the title. A kids profile finds only what it is allowed to see.
+
 Each channel shows what is on now and what follows. The guide shows
 the next 24 hours: use the arrow keys to move, and press OK on a show that is on now to
 watch it. Listings come from IPTV Manager's EPG and HDHomeRun's online guide. Channels
@@ -109,6 +113,9 @@ drop it. Back cancels. You can also drag favorites into order on the settings pa
 Back always takes you to the menu bar at the top before it offers to close the app. In **Live TV**, it
 stops at the **Antenna** and **IPTV** buttons on the way. From the menu bar of another page, Back goes to
 Home. On the menu bar of Home, press it twice to close the app.
+
+Stop on a title in **Home**, **Movies** or **Series** to see its picture, year, rating and a short plot at the
+top. For a channel, the same place shows what's on now, how much is left and what's next.
 
 **Games** lists games from the NFL, college football, the NBA, the NHL and MLB for the next
 week, with the channels that show each one. Choose your teams on the settings page, under

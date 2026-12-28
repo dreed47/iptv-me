@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,7 +76,7 @@ data class Spotted(val row: String, val id: String)
 
 /** Movies or series, as [name] says, in rows of posters. [titles] is null until the list arrives. */
 @Composable
-fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, problem: String, last: Spotted?, onSearch: (() -> Unit)?, onList: (T) -> Unit, onPick: (Spotted) -> Unit) {
+fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, problem: String, last: Spotted?, onList: (T) -> Unit, onPick: (Spotted) -> Unit) {
     val rows = remember(titles) { titleRows(titles ?: emptyList(), "All ${name.lowercase()}") }
     if (rows.isEmpty()) {
         val note = problem.ifEmpty {
@@ -90,12 +91,12 @@ fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, proble
     }
     // A new key opens the page again at the top, with every row at its start.
     var visit by remember { mutableIntStateOf(0) }
-    key(visit) { TitleRows(rows, problem, if (visit == 0) last else null, { visit++ }, onSearch, onList, onPick) }
+    key(visit) { TitleRows(rows, problem, if (visit == 0) last else null, { visit++ }, onList, onPick) }
 }
 
 @Composable
 private fun <T : Title> TitleRows(
-    rows: List<TitleRow<T>>, problem: String, last: Spotted?, onTop: () -> Unit, onSearch: (() -> Unit)?,
+    rows: List<TitleRow<T>>, problem: String, last: Spotted?, onTop: () -> Unit,
     onList: (T) -> Unit, onPick: (Spotted) -> Unit,
 ) {
     // Decided once: a background refresh must not move the viewer.
@@ -110,15 +111,15 @@ private fun <T : Title> TitleRows(
         bar?.goUp()
         onTop()
     }
+    val preview = remember { Preview(rows[first.first].titles.find { it.id == first.second }) }
+    CompositionLocalProvider(LocalPreview provides preview) { Column(Modifier.fillMaxSize()) {
+    DetailsStrip(preview)
     LazyColumn(
-        Modifier.fillMaxSize(), state,
+        Modifier.weight(1f), state,
         PaddingValues(top = 6.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "top") {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(problem.ifEmpty { "Hold OK on a title to add it to your watchlist, or to take it off" }, Modifier.weight(1f).padding(end = 20.dp), quiet, 18.sp)
-                if (onSearch != null) Button(onSearch) { Text("Search", fontSize = 20.sp) }
-            }
+            Text(problem.ifEmpty { "Hold OK on a title to add it to your watchlist, or to take it off" }, Modifier.padding(horizontal = 48.dp), quiet, 18.sp)
         }
         itemsIndexed(rows, key = { _, r -> r.name }) { i, row ->
             val here = i == first.first
@@ -137,13 +138,14 @@ private fun <T : Title> TitleRows(
             }
         }
     }
+    } }
     LaunchedEffect(Unit) { bar?.arrive(focus) ?: focus.requestSoon() }
 }
 
 @Composable
 fun Poster(m: Title, modifier: Modifier = Modifier, badge: String? = m.badge, onHold: (() -> Unit)? = null, onPick: () -> Unit) {
     Button(
-        onPick, modifier.width(140.dp).height(250.dp), onLongClick = onHold,
+        onPick, modifier.previewed(m).width(140.dp).height(250.dp), onLongClick = onHold,
         shape = ButtonDefaults.shape(RoundedCornerShape(10.dp)), scale = ButtonDefaults.scale(focusedScale = 1.05f),
         contentPadding = PaddingValues(5.dp),
     ) {
@@ -167,48 +169,6 @@ fun TimeBar(part: Float, modifier: Modifier, height: Int) {
     Box(modifier.height(height.dp).background(Color(0xFF5A6773))) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(part.coerceIn(0f, 1f)).background(accent))
     }
-}
-
-/** [titles] are in the library. [others] is what the provider has for [typed], and [status] says how that search is going. */
-@Composable
-fun <T : Title> TitleSearchScreen(
-    name: String, titles: List<T>, others: List<T>, status: String, typed: String, last: String?,
-    onType: (String) -> Unit, onList: (T) -> Unit, onPick: (T) -> Unit,
-) {
-    val found = remember(titles, others, typed) { withFound(searchTitles(titles, typed), others) }
-    val box = remember { FocusRequester() }
-    val result = remember { FocusRequester() }
-    val back = remember { found.indexOfFirst { it.id == last } }      // set when returning from a title
-    var listed by remember { mutableIntStateOf(back.coerceAtLeast(0)) }
-    val state = rememberLazyGridState()
-    BackToTop(state.canScrollBackward) {
-        listed = 0
-        state.scrollToItem(0)
-        result.requestSoon()
-    }
-    Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 28.dp)) {
-        Text("Search ${name.lowercase()}", color = white, fontSize = 32.sp)
-        BasicTextField(
-            typed, { listed = 0; onType(it) },
-            Modifier.padding(top = 14.dp).width(700.dp).background(Color(0xFF1C2C3A), RoundedCornerShape(10.dp)).padding(16.dp).focusRequester(box),
-            textStyle = TextStyle(white, 26.sp), cursorBrush = SolidColor(white), singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions { defaultKeyboardAction(ImeAction.Done); runCatching { result.requestFocus() } },
-        )
-        Text(
-            marked(status.ifEmpty { if (found.isEmpty()) "Nothing matches" else "✓ is on your watchlist. To add a title or take it off, hold OK on it." }),
-            Modifier.padding(top = 14.dp), quiet, 20.sp,
-        )
-        LazyVerticalGrid(
-            GridCells.Adaptive(140.dp), Modifier.fillMaxSize(), state, contentPadding = PaddingValues(vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            itemsIndexed(found, key = { _, m -> m.id }) { i, m ->
-                Poster(m, if (i == listed) Modifier.focusRequester(result) else Modifier, searchBadge(m), { onList(m) }) { onPick(m) }
-            }
-        }
-    }
-    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { (if (back >= 0) result else box).requestFocus() } }
 }
 
 /** One movie: what it is about, and where to start it. */

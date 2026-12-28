@@ -18,8 +18,8 @@ data class Episode(
 /** One series. Only a series read on its own has its [episodes]. */
 data class Series(
     override val id: String, override val title: String, override val year: String? = null, val is4k: Boolean = false,
-    override val added: String = "", val plot: String = "", override val genres: List<String> = emptyList(), val rating: String = "",
-    override val poster: String? = null, val backdrop: String? = null, val seasonCount: Int = 0, val episodeCount: Int = 0,
+    override val added: String = "", override val plot: String = "", override val genres: List<String> = emptyList(), val rating: String = "",
+    override val poster: String? = null, override val backdrop: String? = null, val seasonCount: Int = 0, val episodeCount: Int = 0,
     val next: Episode? = null, override val watched: Long = 0, val episodes: List<Episode> = emptyList(),
     override val picked: Boolean = true, override val listed: Long = 0,
 ) : Title {
@@ -30,7 +30,7 @@ data class Series(
     val seasons get() = episodes.map { it.season }.distinct()
 
     /** "2005  ·  9 seasons  ·  186 episodes  ·  Comedy  ·  Rated 8.6" */
-    val facts get() = listOfNotNull(
+    override val facts get() = listOfNotNull(
         year, counted(seasonCount, "season"), counted(episodeCount, "episode"), genres.joinToString().ifEmpty { null },
         spokenRating(rating), if (is4k) "4K" else null,
     ).joinToString("  ·  ")
