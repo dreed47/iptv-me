@@ -201,7 +201,7 @@ private fun ShowBox(cell: Cell, from: Long, selected: Boolean, focused: Boolean,
 @Composable
 private fun Details(cell: Cell, now: Long, favorites: Boolean) {
     val show = cell.show
-    Column(Modifier.fillMaxWidth().height(106.dp), Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.fillMaxWidth().height(tall(106)), Arrangement.spacedBy(3.dp)) {
         Text(show?.title ?: "No listings", color = white, fontSize = 26.sp, lineHeight = 30.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val until = show?.let { " to ${clock(it.end)}.  " } ?: ""
         val line = when {

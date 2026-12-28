@@ -177,7 +177,7 @@ class PeopleTest(unittest.TestCase):
         self.assertEqual(self.put(f"/api/people/{self.me}", name="  First   One "), 200)
         self.assertEqual(self.put("/api/people/99", name="Nobody"), 404)
         self.assertEqual(self.get("/api/people"), {"people": [
-            {"id": self.me, "name": "First One", "kids": False, "picture": None}, {"id": kids, "name": "Kids", "kids": True, "picture": None}], "pin": False})
+            {"id": self.me, "name": "First One", "kids": False, "picture": None, "text": "normal"}, {"id": kids, "name": "Kids", "kids": True, "picture": None, "text": "normal"}], "pin": False})
 
     def picture(self, person):
         return next(p["picture"] for p in self.get("/api/people")["people"] if p["id"] == person)

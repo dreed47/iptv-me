@@ -15,6 +15,7 @@ ANTENNA = "ant:"            # antenna channels are saved as "ant:8.1", so they n
 FEED = "feed:"              # a kids' channel straight from the provider's feed, by its number there
 NO_NETWORK = "none"
 MOST_PEOPLE = 12
+TEXT_SIZES = ("normal", "large", "xlarge")
 LONGEST_NAME = 20
 CHARACTERS_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "characters")
 CHARACTERS = tuple(sorted(f[:-4] for f in os.listdir(CHARACTERS_FOLDER) if f.endswith(".png")))
@@ -158,7 +159,8 @@ class Store:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT NOT NULL,
                     kids INTEGER NOT NULL DEFAULT 0,
-                    picture TEXT
+                    picture TEXT,
+                    text TEXT NOT NULL DEFAULT 'normal'
                 );
                 CREATE TABLE IF NOT EXISTS photos (person INTEGER PRIMARY KEY, image BLOB NOT NULL, version TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS favorites (
@@ -208,6 +210,8 @@ class Store:
 
         if "picture" not in columns("people"):
             con.execute("ALTER TABLE people ADD COLUMN picture TEXT")     # made before 0.16
+        if "text" not in columns("people"):
+            con.execute("ALTER TABLE people ADD COLUMN text TEXT NOT NULL DEFAULT 'normal'")     # made before 0.24
         if not con.execute("SELECT 1 FROM people").fetchone():
             con.execute("INSERT INTO people (name) VALUES ('Me')")
         first = con.execute("SELECT MIN(id) FROM people WHERE NOT kids").fetchone()[0]
@@ -300,9 +304,10 @@ class Store:
     def people(self):
         with self._db() as con:
             rows = con.execute(
-                """SELECT id, name, kids, picture, version FROM people LEFT JOIN photos ON photos.person = people.id AND picture = ?
+                """SELECT id, name, kids, picture, text, version FROM people LEFT JOIN photos ON photos.person = people.id AND picture = ?
                    ORDER BY kids, id""", (PHOTO,)).fetchall()
-        return [{"id": r["id"], "name": r["name"], "kids": bool(r["kids"]), "picture": self._picture(r)} for r in rows]
+        return [{"id": r["id"], "name": r["name"], "kids": bool(r["kids"]), "picture": self._picture(r), "text": r["text"]}
+                for r in rows]
 
     @staticmethod
     def _picture(row):
@@ -330,6 +335,13 @@ class Store:
     def rename_person(self, person, name):
         with self._db() as con:
             con.execute("UPDATE people SET name = ? WHERE id = ?", (self._name(con, name, person), person))
+
+    def save_text(self, person, text):
+        """How large the words are on the TV for this person."""
+        if text not in TEXT_SIZES:
+            raise ValueError("Choose one of the text sizes")
+        with self._db() as con:
+            con.execute("UPDATE people SET text = ? WHERE id = ?", (text, person))
 
     def save_character(self, person, character):
         """Show a character for this person, or with None the first letter of the name. A photo is deleted."""
@@ -556,6 +568,15 @@ class Store:
                 "INSERT OR REPLACE INTO movie_places (person, id, position, length, updated) VALUES (?, ?, ?, ?, ?)",
                 (person, number, position, length, time.time()),
             )
+
+    def finished(self, person, part):
+        """What this person watched to the end, or at least this part of, the latest first, as (kind, id). A series counts from its first finished episode."""
+        with self._db() as con:
+            return [(r["kind"], r["id"]) for r in con.execute(
+                """SELECT 'movie' AS kind, id, updated FROM movie_places
+                   WHERE person = ? AND length > 0 AND position >= length * ?
+                   UNION ALL SELECT 'series', series, MAX(updated) FROM episode_places WHERE person = ? AND watched GROUP BY series
+                   ORDER BY updated DESC""", (person, part, person))]
 
     def episode_places(self, person, series=None):
         """Episodes this person played or marked, by id."""

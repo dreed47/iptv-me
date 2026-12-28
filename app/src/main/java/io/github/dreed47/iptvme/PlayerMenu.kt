@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -47,14 +48,14 @@ fun PlayerPanel(modifier: Modifier, content: @Composable ColumnScope.() -> Unit)
 /** The [on] choice is blue. The button with the focus is white. */
 @Composable
 fun PlayerButton(label: String, modifier: Modifier = Modifier, on: Boolean = false, onPick: () -> Unit) = Button(
-    onPick, modifier.height(44.dp),
+    onPick, modifier.height(tall(44)),
     scale = ButtonDefaults.scale(focusedScale = 1.04f),
     colors = ButtonDefaults.colors(
         containerColor = if (on) chosen else Color(0x29FFFFFF), contentColor = white,
         focusedContainerColor = white, focusedContentColor = page,
     ),
     contentPadding = PaddingValues(horizontal = 20.dp),
-) { Text(label, fontSize = 20.sp, maxLines = 1) }
+) { Text(label, Modifier.fillMaxHeight().wrapContentHeight(), fontSize = 20.sp, maxLines = 1) }
 
 /** The channels next to the one playing: its own source, with the favorites at the top. */
 fun Config.beside(c: Channel) = listOf(c).favoritesFirst()
@@ -91,7 +92,7 @@ fun ChannelList(channels: List<Channel>, playing: String, guide: Guide, onPick: 
 
 @Composable
 private fun ChannelLine(c: Channel, guide: Guide, now: Long, playing: Boolean, modifier: Modifier, onPick: () -> Unit) = Button(
-    onPick, modifier.fillMaxWidth().height(76.dp),
+    onPick, modifier.fillMaxWidth().height(tall(76)),
     shape = ButtonDefaults.shape(RoundedCornerShape(10.dp)),
     scale = ButtonDefaults.scale(focusedScale = 1.02f),
     colors = ButtonDefaults.colors(

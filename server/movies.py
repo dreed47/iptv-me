@@ -52,8 +52,9 @@ def tidy_genres(genres):
 
 def tidy_title(title, year):
     """Clean names such as "100.The.Apartment.1960" and "21. It's a Wonderful Life" from ranked lists,
-    and drop the country code the provider adds, as in "The Pitt (US)"."""
-    name = re.sub(r"^\d{1,3}\.\s*(?=[^\W\d])", "", title)
+    and drop what the provider adds, as in "The Pitt (US)" and "4K-A+ - Stick"."""
+    name = re.sub(r"^(?:4K|UHD)(?:[^\s\w]\S*)? - (?=\S)", "", title)
+    name = re.sub(r"^\d{1,3}\.\s*(?=[^\W\d])", "", name)
     name = re.sub(r"\s+\([A-Z]{2}\)$", "", name)
     if " " not in name and name.count(".") >= 2:
         name = name.replace(".", " ").strip()

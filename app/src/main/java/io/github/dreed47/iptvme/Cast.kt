@@ -79,6 +79,9 @@ class CastBook {
     val casts = mutableStateMapOf<CastOf, CastList>()
     val actors = mutableStateMapOf<String, Actor>()
 
+    /** Titles like this one, by the [homeKey] of the title that is open. */
+    val likes = mutableStateMapOf<String, List<Title>>()
+
     fun open(of: CastOf) {
         view = CastView(of)
     }
@@ -95,5 +98,6 @@ class CastBook {
         fun one(it: Title) = if (it.homeKey == t.homeKey) change(it) else it
         titles = titles.copy(rows = titles.rows.map { r -> r.copy(titles = r.titles.map(::one)) })
         actors.keys.toList().forEach { id -> actors[id] = actors.getValue(id).changed(::one) }
+        likes.keys.toList().forEach { key -> likes[key] = likes.getValue(key).map(::one) }
     }
 }

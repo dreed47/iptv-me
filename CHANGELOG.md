@@ -3,6 +3,14 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.24
+
+- Hold **Back** on the remote to open an empty search page from anywhere, even while you watch. What plays stops, and keeps its place if it's a movie or an episode.
+- **More like this** on the page of a movie or series shows similar titles that you can watch.
+- **Because you watched** on Home suggests titles like the last one you finished. Each profile has its own.
+- Episodes have a short description in the list, and their real names more often.
+- Text can be larger. On the settings page, open **Profiles**, choose the picture of a profile, and set **Text size on the TV** to **Large** or **Extra large**.
+
 ## 0.23
 
 - Press the mic button on the remote to open an empty search page from almost anywhere in the app. Then hold the mic and say what you're looking for. While something plays, the mic button leaves your show alone.

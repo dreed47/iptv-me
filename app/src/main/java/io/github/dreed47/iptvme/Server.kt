@@ -50,13 +50,17 @@ class Server(val address: String, private val person: String? = null) {
     fun search(kind: String, typed: String): Streaming =
         parseFound(request("GET", "/api/search?kind=$kind&q=${URLEncoder.encode(typed, "UTF-8")}", null, 90_000))
 
-    /** One movie that was found in a search, with its plot and place. */
+    /** Titles that the provider has and that are like this one. The first time is as slow as the first search. */
+    fun like(series: Boolean, id: String): List<Title> =
+        parseFound(request("GET", "/api/like/${if (series) "series" else "movie"}/$id", null, 90_000)).rows.first().titles
+
     /** Who is in a movie, a series or an episode. */
     fun cast(of: CastOf): CastList = parseCast(request("GET", of.path, null, 30_000))
 
     /** One person and what else they were in. The first search after a restart of IPTV Manager is slow. */
     fun actor(id: String): Actor = afterSaving { parseActor(request("GET", "/api/actors/$id", null, 60_000)) }
 
+    /** One movie that was found in a search, with its plot and place. */
     fun movie(id: String): Movie = afterSaving { movie(JSONObject(request("GET", "/api/movies/$id", null, 30_000))) }
 
     /** Blocking, so the viewer can be told when it fails. */

@@ -111,7 +111,7 @@ a { color: var(--go); }
 <div id="profiles-page" role="tabpanel" aria-labelledby="tab-profiles" hidden>
   <section>
     <h2>Profiles</h2>
-    <p>Each profile has its own favorites, watchlist and Continue watching. Tap a picture to change it.</p>
+    <p>Each profile has its own favorites, watchlist and Continue watching. Tap a picture to change it, or to set the text size on the TV.</p>
     <div id="everyone"></div>
     <form class="source" id="newPerson">
       <input type="text" maxlength="20" autocomplete="off" placeholder="Add a profile" aria-label="Name of the profile to add">
@@ -375,6 +375,7 @@ async function loadPeople() {
   kids = people.some(x => x.kids) ? await call("api/kids") : null;
 }
 const savePeople = work => save(async () => { await work(); await loadPeople(); }, drawPeople);
+const TEXT_SIZES = { normal: "Normal", large: "Large", xlarge: "Extra large" };
 const FACES = ["#2f6fb0", "#9a4f9e", "#b5572b", "#3c7f4c", "#7a6a1e", "#8c3a4b"];  // as in People.kt
 function face(p, i, props) {
   const b = make("button", { type: "button", className: "face", ...props });
@@ -448,7 +449,9 @@ function pictures(p, i) {
     if (!file.files[0]) return;
     try { crop = await openPhoto(file.files[0], p.id); picking = p.id; drawPeople(); } catch (e) { note(e.message); }
   };
-  return make("div", { className: "faces" },
+  const size = make("select", {}, ...Object.entries(TEXT_SIZES).map(([id, name]) => make("option", { value: id, textContent: name })));
+  size.value = p.text; size.onchange = () => savePeople(() => call(`api/people/${p.id}/text`, "PUT", { text: size.value }));
+  return make("div", { className: "faces" }, make("label", { className: "wide" }, "Text size on the TV", size),
     make("button", { type: "button", className: "wide", textContent: "Upload a picture", onclick: () => file.click() }), file,
     ...characters.map(c => face(c, 0, { ariaLabel: c.id, ariaPressed: String(c.picture === p.picture), onclick: () => use(c.id) })),
     face({ name: p.name }, i, { ariaLabel: "First letter of the name", ariaPressed: String(!p.picture), onclick: () => use(null) }));

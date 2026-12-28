@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -31,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
@@ -60,6 +63,8 @@ class MainActivity : ComponentActivity() {
     private val untouched = Untouched()
     private var visit by mutableIntStateOf(0)
     private var mic by mutableIntStateOf(0)
+    private var held by mutableIntStateOf(0)
+    private var swallow = false        // the rest of a long press of Back
     private var left = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,7 +78,7 @@ class MainActivity : ComponentActivity() {
                 .diskCache { DiskCache.Builder().directory(context.cacheDir.resolve("pictures").toOkioPath()).maxSizeBytes(60L * 1024 * 1024).build() }
                 .build()
         }
-        setContent { MaterialTheme(colorScheme = darkColorScheme()) { Household(request, visit, mic, onScreen, untouched) } }
+        setContent { MaterialTheme(colorScheme = darkColorScheme()) { Household(request, visit, mic, held, onScreen, untouched) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -106,6 +111,16 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         untouched.touched()
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            val down = event.action == KeyEvent.ACTION_DOWN
+            if (down && event.repeatCount == 0) swallow = false
+            if (down && event.isLongPress && !swallow) {
+                swallow = true
+                held++
+            }
+            // Letting go must not also go back a page.
+            if (swallow) return true
+        }
         return super.dispatchKeyEvent(event)
     }
 
@@ -119,8 +134,8 @@ private enum class Screen { HOME, LIVE, SPORTS, GAMES, MOVIES, MOVIE, SERIES, SH
 /** A movie or an episode that is on, and where it started. Only an episode has a [show]. */
 private data class Film(val feature: Feature, val startSeconds: Int, val show: Series? = null, val episode: Episode? = null)
 
-/** Where the viewer was when they opened a title from a person's page, so Back returns there. */
-private data class Crumb(val screen: Screen, val movieId: String?, val movieFrom: Screen, val showId: String?, val showFrom: Screen, val episodeId: String?, val film: Film?, val cast: CastView?)
+/** Where the viewer was when they opened the title [opened] from a person's page or from "More like this", so Back returns there. */
+private data class Crumb(val screen: Screen, val movieId: String?, val movieFrom: Screen, val showId: String?, val showFrom: Screen, val episodeId: String?, val film: Film?, val cast: CastView?, val opened: String)
 
 /** The time between two episodes. With [ask], find out whether anyone is still there. */
 private data class UpNext(val show: Series, val episode: Episode, val ask: Boolean)
@@ -133,7 +148,7 @@ private const val SEARCH_LETTERS = 2
 
 /** Finds out who is watching, then shows the app for that person. A higher [visit] asks again. */
 @Composable
-private fun Household(request: String?, visit: Int, mic: Int, visible: Boolean, untouched: Untouched) {
+private fun Household(request: String?, visit: Int, mic: Int, held: Int, visible: Boolean, untouched: Untouched) {
     val prefs = LocalContext.current.getSharedPreferences("settings", Context.MODE_PRIVATE)
     var address by remember { mutableStateOf(prefs.getString("server", null) ?: fullAddress(BuildConfig.SERVER)) }
     var changing by remember { mutableStateOf(false) }
@@ -198,7 +213,7 @@ private fun Household(request: String?, visit: Int, mic: Int, visible: Boolean, 
             }
             p != null -> key(p.id, address, visit) {
                 App(
-                    request, mic, visible, untouched, address, p, alone = !p.kids && everyone?.size == 1,
+                    request, mic, held, visible, untouched, address, p, alone = !p.kids && everyone?.size == 1,
                     onSwitch = { person = null }, onAddress = { changing = true },
                 )
             }
@@ -220,10 +235,13 @@ private const val GAMES = "Games"
 
 private const val LEAVE = "Press Back again to close IPTV Me"
 
-/** The app for one [person]. [alone] means that there is nobody to switch to. [mic] counts up with each press of the mic button. */
+/**
+ * The app for one [person]. [alone] means that there is nobody to switch to. [mic] counts up with each press of the mic
+ * button, and [held] each time Back is held down.
+ */
 @Composable
 private fun App(
-    request: String?, mic: Int, visible: Boolean, untouched: Untouched, address: String, person: Person, alone: Boolean,
+    request: String?, mic: Int, held: Int, visible: Boolean, untouched: Untouched, address: String, person: Person, alone: Boolean,
     onSwitch: () -> Unit, onAddress: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -257,7 +275,7 @@ private fun App(
     var movieFrom by remember { mutableStateOf(Screen.MOVIES) }
     var typed by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf<String?>(null) }     // the search result that was opened last
-    var listening by remember { mutableStateOf(false) }      // the mic button asked for an empty text box
+    var listening by remember { mutableStateOf(false) }      // the mic button or holding Back asked for an empty text box
     var streaming by remember(server) { mutableStateOf(Streaming()) }
     var note by remember { mutableStateOf("") }              // a short message over whatever is on
     val scope = rememberCoroutineScope()
@@ -281,6 +299,7 @@ private fun App(
     val kidsTitles = remember(streaming, kids) { if (kids) streaming.rows.flatMap { it.titles } else emptyList() }
     val book = remember(server) { CastBook() }
     var trail by remember(server) { mutableStateOf(emptyList<Crumb>()) }
+    var likeBack by remember { mutableStateOf<String?>(null) }   // the title to return to in "More like this"
     var place by remember { mutableStateOf<Pair<String, Int>?>(null) }     // the last one saved, for coming back to the app
     val busy = playing != null || film != null || upNext != null
 
@@ -444,6 +463,21 @@ private fun App(
         }
     }
 
+    // Titles like the open one. They are extra: without them, the page has no such row.
+    val likeThis = if (busy || config?.like != true) null else if (screen == Screen.MOVIE) movieId?.let { false to it } else if (screen == Screen.SHOW) showId?.let { true to it } else null
+    LaunchedEffect(server, visible, likeThis) {
+        val (series, id) = likeThis ?: return@LaunchedEffect
+        val key = likeKey(series, id)
+        if (!visible || key in book.likes) return@LaunchedEffect
+        try {
+            book.likes[key] = withContext(Dispatchers.IO) { server.like(series, id) }
+        } catch (e: IOException) {
+            Log.w(LivePlayer.TAG, "titles like this: ${e.message}")
+        } catch (e: JSONException) {
+            Log.w(LivePlayer.TAG, "titles like this: ${e.message}")
+        }
+    }
+
     // One series with its episodes: on opening it, after watching, and after marking an episode.
     val onShow = !busy && (screen == Screen.SHOW || screen == Screen.EPISODE)
     LaunchedEffect(server, visible, onShow, showId, showReads) {
@@ -473,10 +507,11 @@ private fun App(
         episodeId = null
         screen = Screen.SHOW
     }
-    /** Opens a title from a person's page. What waits under it stops, and waits at the same place again on the way back. */
+    /** Opens a title from a person's page or from "More like this". What waits under it stops, and waits at the same place again on the way back. */
     fun openFromCast(t: Title) {
         val waiting = film?.let { f -> f.copy(startSeconds = place?.takeIf { it.first == f.feature.id }?.second ?: f.startSeconds) }
-        trail = trail + Crumb(screen, movieId, movieFrom, showId, showFrom, episodeId, waiting, book.view)
+        trail = trail + Crumb(screen, movieId, movieFrom, showId, showFrom, episodeId, waiting, book.view, t.homeKey)
+        likeBack = null
         book.opened(t)
         book.view = null
         film = null
@@ -501,9 +536,11 @@ private fun App(
         place = null
         film = to.film
         book.view = to.cast
+        likeBack = to.opened.takeIf { to.cast == null }
     }
     fun start(f: Film) {
         place = null
+        likeBack = null
         upNext = null
         film = f
         if (f.show != null) {                        // afterwards, the series opens on its next episode
@@ -608,8 +645,21 @@ private fun App(
         if (screen != Screen.SEARCH) openSearch()
         listening = true
     }
+    // Holding Back is no slip, so it does the same from everywhere, and stops what plays.
+    val heldBefore = remember { held }
+    LaunchedEffect(held) {
+        if (held == heldBefore || config == null) return@LaunchedEffect
+        playing = null
+        film = null
+        upNext = null
+        book.view = null
+        trail = emptyList()
+        openSearch()
+        listening = true
+    }
 
     BackHandler(!busy && screen != Screen.HOME) {
+        likeBack = null
         val from = if (screen == Screen.MOVIE) movieFrom else if (screen == Screen.SHOW) showFrom else null
         if (from == Screen.CAST && trail.isNotEmpty()) backToCast()
         else screen = when (screen) {
@@ -623,8 +673,10 @@ private fun App(
     // One press too many must not close the app. The second press, while the note shows, goes to the TV.
     BackHandler(!busy && screen == Screen.HOME && note != LEAVE) { note = LEAVE }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF0B1620))) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * (config?.textScale ?: 1f))) { Box(Modifier.fillMaxSize().background(Color(0xFF0B1620))) {
         fun castButton(of: CastOf): (() -> Unit)? = if (config?.cast == true) { { book.open(of) } } else null
+        fun likeThese(t: Title) = LikeThese(book.likes[t.homeKey].orEmpty(), likeBack, onList = { list(it) }, onPick = { openFromCast(it) })
         val castPages: @Composable () -> Unit = {
             CastPages(book, server, onOpen = { openFromCast(it) }, onList = { list(it) }, onMissing = { note = "${it.title} isn't available here" })
         }
@@ -785,7 +837,7 @@ private fun App(
                     val fromRow = streaming.movie(movieId) ?: found.movie(movieId) ?: book.titles.movie(movieId)
                     val movie = library?.movies?.find { it.id == movieId }?.let { it.copy(id4k = it.id4k ?: fromRow?.id4k) } ?: fromRow
                     if (movie == null) MenuScreen("Movies", emptyList(), "This movie is no longer in your list")
-                    else MovieScreen(movie, onList = { list(movie) }, onLibrary = if (kids) null else { { share(movie) } }, onCast = castButton(castOf(movie))) { feature, seconds -> start(Film(feature, seconds)) }
+                    else key(movie.id) { MovieScreen(movie, onList = { list(movie) }, onLibrary = if (kids) null else { { share(movie) } }, onCast = castButton(castOf(movie)), like = likeThese(movie)) { feature, seconds -> start(Film(feature, seconds)) } }
                 }
                 Screen.SERIES -> key(seriesLibrary == null) {
                     TitlesScreen(
@@ -807,8 +859,8 @@ private fun App(
                             server.markEpisode(s.id, episode.id, watched)
                             showReads++
                         }
-                    } else {
-                        SeriesScreen(s, episode, onList = { list(s) }, onLibrary = if (kids) null else { { share(s) } }, onCast = castButton(castOf(s)), onPlay = { e, seconds -> start(s, e, seconds) }) {
+                    } else key(s.id) {
+                        SeriesScreen(s, episode, onList = { list(s) }, onLibrary = if (kids) null else { { share(s) } }, onCast = castButton(castOf(s)), like = likeThese(s), onPlay = { e, seconds -> start(s, e, seconds) }) {
                             episodeId = it.id
                             screen = Screen.EPISODE
                         }
@@ -850,7 +902,7 @@ private fun App(
                 .background(Color(0xF01C2C3A), RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 12.dp),
             white, 20.sp,
         )
-    }
+    } }
 }
 
 private fun Context.openApp(name: String): Boolean {

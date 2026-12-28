@@ -129,4 +129,12 @@ class ConfigTest {
         assertEquals("https://tv.example", fullAddress("https://tv.example"))
         assertEquals("", fullAddress(" "))
     }
+
+    @Test fun `text size and titles like this one are optional`() {
+        val old = parseConfig("""{"manager_url":"http://tv.example","settings":{},"channels":[]}""")
+        assertEquals(1f to false, old.textScale to old.like)
+        val new = parseConfig("""{"manager_url":"http://tv.example","settings":{},"channels":[],"text":"xlarge","like":true}""")
+        assertEquals(1.3f to true, new.textScale to new.like)
+        assertEquals(1f, textScale("something newer"))
+    }
 }

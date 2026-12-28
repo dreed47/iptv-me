@@ -9,6 +9,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -17,7 +18,8 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from cast import Cast, grouped
+from because import Because
+from cast import Cast, blank, filled, grouped
 from finding import Finder, fetch_found
 from games import REGIONAL_SPORTS, Games, fetch_schedule, fetch_search, station_network
 from guide import Guide
@@ -30,6 +32,7 @@ from updates import Updates
 logger = logging.getLogger("uvicorn.error")
 HERE = os.path.dirname(os.path.abspath(__file__))
 LINEUP_FRESH_SECONDS = 60
+EPISODES_WAIT_SECONDS = 3       # for TMDB's words about episodes, before a series opens without them
 LINEUP_MAX_BYTES = 5_000_000
 PICTURES_FRESH_SECONDS = 24 * 3600
 PICTURES_RETRY_SECONDS = 600
@@ -234,6 +237,10 @@ class Character(BaseModel):
     character: str | None
 
 
+class TextSize(BaseModel):
+    text: str = Field(max_length=20)
+
+
 class NewName(BaseModel):
     name: str = Field(max_length=100)
 
@@ -291,6 +298,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     kids_rows = KidsStreaming(store, tmdb_key, tmdb, find)
     finder = Finder(store, found)
     cast = Cast(store, tmdb_key, tmdb, find)
+    asking = ThreadPoolExecutor(4, "episodes")
     pin_check = PinCheck(store)
     updates = updates or Updates(on=False)      # only the real app looks for releases
 
@@ -299,6 +307,11 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
 
     library = Movies(store, movies, movie, movie_pause, not_picked("movie"))
     shows = Series(store, series_list, series, movie_pause, not_picked("series"))
+
+    def one_title(base, kind, number, person):
+        return (library if kind == "movie" else shows).one(base, number, person)
+
+    because = Because(store, cast, one_title)
     guides = {
         "manager": Guide(store, "manager", manager_guide, MANAGER_GUIDE_FRESH_SECONDS),
         "antenna": Guide(store, "antenna", antenna_guide, ANTENNA_GUIDE_FRESH_SECONDS),
@@ -459,6 +472,12 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         checked(store.save_character, person, body.character)
         return {"ok": True}
 
+    @app.put("/api/people/{person}/text")
+    def save_text(person: int, body: TextSize):
+        viewer(person)
+        checked(store.save_text, person, body.text)
+        return {"ok": True}
+
     async def photo_sent(request: Request):
         image = bytearray()
         async for part in request.stream():
@@ -583,6 +602,8 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             "sports": [] if person["kids"] else [{"key": key, "name": sport["name"]} for key, sport in SPORTS.items()],
             "manager_ok": fresh,
             "cast": bool(tmdb_key),             # the TV app shows no Cast button without it
+            "like": bool(tmdb_key),             # and doesn't ask for titles like this one
+            "text": person["text"],
         }
 
     @app.get("/api/guide")
@@ -729,10 +750,18 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     def streaming_rows(person: Viewer):
         """What is popular and new on each streaming service. No rows without a TMDB key."""
         base = sources["manager"].address()
-        if not person["kids"]:
-            return streaming.list(library, shows, base, person["id"])
-        suits = for_kids()
-        return kids_rows.list(library, shows, base, person["id"], lambda title: suits(title["kind"], title["id"]))
+        if person["kids"]:
+            suits = for_kids()
+            reply = kids_rows.list(library, shows, base, person["id"], lambda title: suits(title["kind"], title["id"]))
+            row, coming = because.row(base, person["id"], suits)
+        else:
+            reply = streaming.list(library, shows, base, person["id"])
+            row, coming = because.row(base, person["id"])
+        if row:
+            finder.keep(row["titles"])
+            reply["rows"].insert(0, {**row, "titles": with_library(row["titles"], library, shows, base, person["id"])})
+            reply["credit"] = CREDIT
+        return {**reply, "loading": reply["loading"] or coming}
 
     @app.get("/api/series")
     def series_rows(person: Viewer):
@@ -744,7 +773,20 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         found = shows.one(sources["manager"].address(), number, person["id"])
         if not found:
             raise HTTPException(404, "No such series")
-        return found
+        return with_words(found)
+
+    def with_words(show):
+        """The series with TMDB's episode names and plots where the provider has none. Never waits long for them."""
+        seasons = {ep["season"] for ep in show["episodes"] if blank(ep)}
+        if not tmdb_key or not seasons:
+            return show
+        try:
+            known = asking.submit(cast.episodes, show, seasons).result(EPISODES_WAIT_SECONDS)
+        except Exception as exc:
+            logger.warning("Asking TMDB for episodes failed: %s", type(exc).__name__)
+            return show
+        coming = show["next"]
+        return {**show, "episodes": [filled(ep, known) for ep in show["episodes"]], "next": filled(coming, known) if coming else None}
 
     @app.put("/api/series/{number}/episodes/{episode}/place")
     def episode_place(number: str, episode: str, body: Place, person: Viewer):
@@ -837,7 +879,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         try:
             return work(*args)
         except Exception as exc:
-            logger.warning("Asking TMDB about the cast failed: %s", type(exc).__name__)     # the message can hold the key
+            logger.warning("Asking TMDB failed: %s", type(exc).__name__)     # the message can hold the key
             raise HTTPException(502, "TMDB did not answer")
 
     @app.get("/api/cast/{kind}/{number}")
@@ -846,10 +888,26 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         """Who plays in a title. With a season and an episode, its guest stars come along."""
         known_shape(number, 12, kind)
         may_watch(person, kind, number)
-        title = (library if kind == "movie" else shows).one(sources["manager"].address(), number, person["id"])
+        title = one_title(sources["manager"].address(), kind, number, person["id"])
         if not title:
             raise HTTPException(404, f"No such {kind}")
         return {"groups": from_tmdb(cast.of, kind, title, season, episode), "credit": CREDIT}
+
+    @app.get("/api/like/{kind}/{number}")
+    def like_this(kind: Literal["movie", "series"], number: str, person: Viewer):
+        """Titles like this one that the provider has."""
+        known_shape(number, 12, kind)
+        may_watch(person, kind, number)
+        base = sources["manager"].address()
+        title = one_title(base, kind, number, person["id"])
+        if not title:
+            raise HTTPException(404, f"No such {kind}")
+        titles = from_tmdb(cast.like, base, kind, title)
+        if person["kids"]:
+            suits = for_kids()
+            titles = [t for t in titles if suits(t["kind"], t["id"])]
+        finder.keep(titles)
+        return {"titles": with_library(titles, library, shows, base, person["id"]), "credit": CREDIT}
 
     @app.get("/api/actors/{number}")
     def one_actor(number: str, person: Viewer):

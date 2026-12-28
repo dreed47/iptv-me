@@ -242,7 +242,7 @@ fun SearchScreen(
 @Composable
 private fun AiringTile(a: Airing, now: Long, modifier: Modifier, onPick: () -> Unit) {
     Button(
-        onPick, modifier.height(100.dp),
+        onPick, modifier.height(tall(100)),
         shape = ButtonDefaults.shape(RoundedCornerShape(12.dp)), scale = ButtonDefaults.scale(focusedScale = 1.03f), contentPadding = PaddingValues(8.dp),
     ) {
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {

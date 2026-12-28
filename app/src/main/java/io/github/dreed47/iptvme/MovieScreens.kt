@@ -6,12 +6,14 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -145,7 +147,7 @@ private fun <T : Title> TitleRows(
 @Composable
 fun Poster(m: Title, modifier: Modifier = Modifier, badge: String? = m.badge, onHold: (() -> Unit)? = null, onPick: () -> Unit) {
     Button(
-        onPick, modifier.previewed(m).width(140.dp).height(250.dp), onLongClick = onHold,
+        onPick, modifier.previewed(m).width(140.dp).height(205.dp + tall(45)), onLongClick = onHold,
         shape = ButtonDefaults.shape(RoundedCornerShape(10.dp)), scale = ButtonDefaults.scale(focusedScale = 1.05f),
         contentPadding = PaddingValues(5.dp),
     ) {
@@ -173,17 +175,27 @@ fun TimeBar(part: Float, modifier: Modifier, height: Int) {
 
 /** One movie: what it is about, and where to start it. */
 @Composable
-fun MovieScreen(m: Movie, onList: () -> Unit, onLibrary: (() -> Unit)?, onCast: (() -> Unit)?, onPlay: (Feature, startSeconds: Int) -> Unit) {
+fun MovieScreen(m: Movie, onList: () -> Unit, onLibrary: (() -> Unit)?, onCast: (() -> Unit)?, like: LikeThese, onPlay: (Feature, startSeconds: Int) -> Unit) {
     val focus = remember { FocusRequester() }
     // A button that takes focus while the page is still appearing keeps its unfocused look, so hold focus back.
     var ready by remember(m.id) { mutableStateOf(false) }
     val button = Modifier.focusProperties { canFocus = ready }
+    val back = like.titles.any { it.homeKey == like.back }
+    val row = remember { FocusRequester() }
+    val state = rememberLazyListState()
+    BackToTop(state.canScrollBackward) {
+        state.scrollToItem(0)
+        focus.requestSoon()
+    }
     Box(Modifier.fillMaxSize()) {
         if (m.backdrop != null) {
             AsyncImage(rememberPicture(m.backdrop), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.45f)
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(page, page.copy(alpha = 0.75f), Color.Transparent))))
         }
-        Row(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 40.dp), Arrangement.spacedBy(36.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 28.dp)) { item(key = "top") { Row(
+            // Leaves the top of the next row in view, so there is something to go down to.
+            Modifier.wholeInView().fillMaxWidth().heightIn(min = 470.dp).padding(start = 48.dp, end = 48.dp, top = 40.dp, bottom = 16.dp), Arrangement.spacedBy(36.dp),
+        ) {
             if (m.poster != null) AsyncImage(
                 rememberPicture(m.poster), null, Modifier.size(200.dp, 300.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop,
             )
@@ -191,7 +203,7 @@ fun MovieScreen(m: Movie, onList: () -> Unit, onLibrary: (() -> Unit)?, onCast: 
                 Text(m.title, color = white, fontSize = 34.sp, lineHeight = 40.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (m.facts.isNotEmpty()) Text(m.facts, color = quiet, fontSize = 18.sp)
                 if (m.plot.isNotEmpty()) Text(m.plot, color = white, fontSize = 19.sp, lineHeight = 26.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
-                Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(16.dp)) {
+                FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(16.dp), Arrangement.spacedBy(10.dp)) {
                     if (m.position > 0) {
                         Button({ onPlay(m.feature, m.position) }, button.focusRequester(focus)) { Text("Resume at ${clockTime(m.position.toLong())}", fontSize = 20.sp) }
                         Button({ onPlay(m.feature, 0) }, button) { Text("Start over", fontSize = 20.sp) }
@@ -204,19 +216,45 @@ fun MovieScreen(m: Movie, onList: () -> Unit, onLibrary: (() -> Unit)?, onCast: 
                 }
                 ListButtons(m, button, onList, onLibrary, onCast)
             }
-        }
+        } }
+        if (like.titles.isNotEmpty()) item(key = "like") { LikeRow(like, button, row) } }
     }
     LaunchedEffect(m.id, m.position > 0) {
         repeat(3) { withFrameNanos { } }
         ready = true
         withFrameNanos { }
-        runCatching { focus.requestFocus() }
+        if (back) {
+            state.scrollToItem(1)
+            row.requestSoon()
+        } else runCatching { focus.requestFocus() }
+    }
+}
+
+/** Titles like the one that is open. [back] is the one that was opened from here, by [homeKey]. */
+class LikeThese(val titles: List<Title>, val back: String?, val onList: (Title) -> Unit, val onPick: (Title) -> Unit)
+
+fun likeKey(series: Boolean, id: String) = if (series) Series(id, "").homeKey else Movie(id, "").homeKey
+
+/** [focus] goes to the title that was opened from here, or else to the first one. */
+@Composable
+fun LikeRow(like: LikeThese, modifier: Modifier, focus: FocusRequester) {
+    val start = like.titles.indexOfFirst { it.homeKey == like.back }.coerceAtLeast(0)
+    Column(Modifier.wholeInView().padding(top = 4.dp)) {
+        Text("More like this", Modifier.padding(start = 48.dp), white, 22.sp)
+        LazyRow(
+            state = rememberLazyListState((start - 2).coerceAtLeast(0)), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 48.dp, vertical = 10.dp),
+        ) {
+            itemsIndexed(like.titles, key = { _, t -> t.homeKey }) { i, t ->
+                Poster(t, modifier.then(if (i == start) Modifier.focusRequester(focus) else Modifier), onHold = { like.onList(t) }) { like.onPick(t) }
+            }
+        }
     }
 }
 
 /** Who is in it, the viewer's own watchlist, then the library that everyone shares. The buttons stay after a press, so the focus does too. */
 @Composable
-fun ListButtons(t: Title, modifier: Modifier, onList: () -> Unit, onLibrary: (() -> Unit)?, onCast: (() -> Unit)?) = Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+fun ListButtons(t: Title, modifier: Modifier, onList: () -> Unit, onLibrary: (() -> Unit)?, onCast: (() -> Unit)?) = FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     if (onCast != null) Button(onCast, modifier) { Text("Cast", fontSize = 18.sp) }
     Button(onList, modifier) { Text(if (t.listed > 0) "Remove from watchlist" else "Add to watchlist", fontSize = 18.sp) }
     if (onLibrary != null) Button(onLibrary, modifier) { Text(if (t.picked) "Remove from shared library" else "Add to shared library", fontSize = 18.sp) }

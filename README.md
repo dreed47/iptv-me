@@ -38,7 +38,8 @@ The profiles, channels, movies, series and game schedule in these pictures are m
   and running with `STREAM_ENGINE=engine`.
 - A computer that runs Docker, for the settings server.
 - Optional: an HDHomeRun tuner for antenna channels.
-- Optional: a free TMDB key for the streaming rows.
+- Optional: a free TMDB key for the streaming rows, **Cast**, suggestions of similar titles, and
+  episode names and descriptions that your provider leaves out.
 
 This project contains no channels, streams, provider addresses or logins, and can't supply them.
 Use it only with content you have the right to watch.
@@ -91,13 +92,18 @@ are on now or later today, movies and series. A show that starts later opens its
 include everything your IPTV provider has. A wrong letter or two still finds the title, and "and" finds "&".
 A kids profile finds only what it is allowed to see.
 
-The mic button on the remote opens an empty search page too, except while something plays. Hold it again to
+Hold Back on the remote to open an empty search page from anywhere, even while something plays. A movie or an
+episode keeps its place. The mic button opens an empty search page too, except while something plays. Hold it again to
 say the name. Google's assistant may show up first, because the TV gives it the button before the app.
 
 **Cast** answers "What else did they play in?" Choose it on the page of a movie, series or episode, or in
 the menu while you watch: the movie or episode pauses. Choose a person to see their age and roles, best
 known first. A title with a play mark is one your provider has: press OK to open it, or hold OK to add it to
 your watchlist. Back returns you to where you were. Cast needs a free TMDB key on the server.
+
+With the same key, the page of a movie or series has a **More like this** row, and Home has a **Because you
+watched** row for the last title that the profile finished. Both show only titles that your provider has, and a
+kids profile sees only what it is allowed to see.
 
 Each channel shows what is on now and what follows. The guide shows
 the next 24 hours: use the arrow keys to move, and press OK on a show that is on now to
@@ -149,7 +155,8 @@ them.
 
 **Profiles** each have their own favorites, watchlist and Continue watching. Add them on the settings page,
 under **Profiles**. Tap the picture of a profile to upload and crop your own, or choose a character. With two or
-more profiles, the app asks who's watching when it opens. A kids profile sees
+more profiles, the app asks who's watching when it opens. The same place sets the **Text size on the TV** for
+that profile. A kids profile sees
 only the channels, movies and series you allow, plus streaming rows rated up to PG and TV-PG. Set
 a PIN there too, so children can't switch to someone else. It locks only this app, not the TV.
 

@@ -63,6 +63,8 @@ class MoviesTest(unittest.TestCase):
             ("1917", "2019"): ("1917", "2019"),
             ("2.0", "2018"): ("2.0", "2018"),
             ("The Pitt (US)", "2025"): ("The Pitt", "2025"),
+            ("4K-A+ - Stick", "2025"): ("Stick", "2025"),
+            ("4Kids - The Movie", "2005"): ("4Kids - The Movie", "2005"),
             ("The Artist (Uncut)", "2011"): ("The Artist (Uncut)", "2011"),
             ("Mr. Popper's Penguins", None): ("Mr. Popper's Penguins", None),
         }.items():

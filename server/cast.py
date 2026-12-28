@@ -1,4 +1,4 @@
-"""Who plays in a movie or series, and what else each person was in. From TMDB, as far as it knows."""
+"""Who plays in a movie or series, what else each person was in, and which titles are like it. From TMDB, as far as it knows."""
 
 import logging
 import re
@@ -17,6 +17,9 @@ REGULARS = 7                    # one line on the TV, above an episode's guest s
 CAST = 70
 BEST = 14
 ROLES = 200
+LIKE = 20
+SEASONS_AT_ONCE = 5             # in one question to TMDB, which allows 20 but then answers with megabytes
+NO_NAME = re.compile(r"(episode\s*)?\d*", re.IGNORECASE)
 NOT_ACTING = {10763, 10767}     # news and talk shows
 AS_THEMSELVES = re.compile(r"\b(self|himself|herself|themselves|archive footage)\b", re.IGNORECASE)
 
@@ -118,6 +121,25 @@ def roles_of(credits):
     ]
 
 
+def blank(episode):
+    """True when the provider says little about an episode."""
+    return not episode.get("plot") or bool(NO_NAME.fullmatch((episode.get("name") or "").strip()))
+
+
+def filled(episode, known):
+    """The episode with TMDB's words where the provider has none."""
+    more = known.get((episode["season"], episode["number"]))
+    if not more:
+        return episode
+    name = episode.get("name") or ""
+    return {
+        **episode,
+        "name": more["name"] if more["name"] and NO_NAME.fullmatch(name.strip()) else name,
+        "plot": episode.get("plot") or more["plot"],
+        "picture": episode.get("picture") or more["picture"],
+    }
+
+
 class Cast:
     def __init__(self, store, key, tmdb=fetch_tmdb, find=find_titles):
         self.store, self.key, self.tmdb, self.find = store, key, tmdb, find
@@ -182,6 +204,30 @@ class Cast:
             regulars = here + [p for p in regulars if p["id"] not in there]
         return sections(regulars, guests)
 
+    def episodes(self, title, seasons):
+        """Name, plot and picture of the episodes in these seasons, by (season, episode)."""
+        seasons = sorted(seasons)
+        number = self._number("series", title) if seasons else None
+        known = {}
+        for start in range(0, len(seasons) if number else 0, SEASONS_AT_ONCE):
+            known.update(self._seasons(number, seasons[start:start + SEASONS_AT_ONCE]))
+        return known
+
+    def _seasons(self, number, seasons):
+        language = self.store.settings()["language"]
+        parts = [f"season/{season}" for season in seasons]
+
+        def work():
+            found = self.tmdb(self.key, f"tv/{number}", {"language": language, "append_to_response": ",".join(parts)})
+            return {
+                (season, one["episode_number"]): {
+                    "name": "" if NO_NAME.fullmatch((one.get("name") or "").strip()) else one["name"],
+                    "plot": one.get("overview") or "", "picture": picture(one.get("still_path"), "w300")}
+                for season, part in zip(seasons, parts) for one in (found.get(part) or {}).get("episodes") or []
+            }
+
+        return self._once(("seasons", number, language, *seasons), work)
+
     def person(self, base, number):
         """One person with their roles. A role the provider has comes with its number there. None when there is no such person."""
         found = self._ask(f"person/{number}", append_to_response="combined_credits")
@@ -200,8 +246,27 @@ class Cast:
             ],
         }
 
-    def _copies(self, base, roles):
-        """The provider's copy of each title, or None. Without IPTV Manager the roles still show, only without copies."""
+    def like(self, base, kind, title):
+        """Titles people like who like this one, as far as the provider has them. Raises when nobody can say."""
+        number = self._number(kind, title)
+        if not number:
+            return []
+        path, _ = KINDS[kind]
+        titles = {}
+        for page in (1, 2):
+            for item in self._ask(f"{path}/{number}/recommendations", page=page).get("results") or []:
+                fits = item["id"] != number and not item.get("adult") and not NOT_ACTING & set(item.get("genre_ids") or [])
+                if fits and (item.get("title") or item.get("name")):
+                    titles.setdefault(item["id"], title_of(kind, item, {}))
+        found = {}
+        for one, copy in zip(titles.values(), self._copies(base, list(titles.values()), needed=True)):
+            if copy and copy["id"] != title["id"]:
+                found.setdefault(copy["id"], {
+                    **one, "id": copy["id"], "is_4k": bool(copy["is_4k"]), "id_4k": copy["id_4k"] or "", "added": ""})
+        return list(found.values())[:LIKE]
+
+    def _copies(self, base, roles, needed=False):
+        """The provider's copy of each title, or None. Without IPTV Manager there are none, or if `needed` it raises."""
         nothing = [None] * len(roles)
         if not base or not roles:
             return nothing
@@ -215,7 +280,9 @@ class Cast:
         try:
             return self._once(key, lambda: self.find(base, wanted, language))
         except Exception as exc:
-            logger.warning("Finding the titles of a person failed: %s", type(exc).__name__)
+            if needed:
+                raise
+            logger.warning("Finding titles at the provider failed: %s", type(exc).__name__)
             return nothing
 
 

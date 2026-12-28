@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,10 +24,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -42,6 +45,7 @@ import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val COUNTDOWN_SECONDS = 10
 
@@ -49,7 +53,7 @@ private fun seasonName(season: Int) = if (season == 0) "Specials" else "Season $
 
 /** One series: the button for the next episode, then the seasons and their episodes. [last] is the episode just looked at. */
 @Composable
-fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: (() -> Unit)?, onCast: (() -> Unit)?, onPlay: (Episode, startSeconds: Int) -> Unit, onOpen: (Episode) -> Unit) {
+fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: (() -> Unit)?, onCast: (() -> Unit)?, like: LikeThese, onPlay: (Episode, startSeconds: Int) -> Unit, onOpen: (Episode) -> Unit) {
     val seasons = show.seasons
     var season by remember(show.id) { mutableIntStateOf(last?.season ?: show.next?.season ?: seasons.firstOrNull() ?: 1) }
     val episodes = remember(show, season) { show.episodes.filter { it.season == season } }
@@ -60,6 +64,12 @@ fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: ((
     val button = Modifier.focusProperties { canFocus = ready }
 
     val state = rememberLazyListState(if (back >= 0) back + 1 else 0)
+    val likeRow = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    suspend fun toLike() {
+        state.scrollToItem(1 + if (episodes.isEmpty()) 0 else 1 + episodes.size)
+        likeRow.requestSoon()
+    }
     BackToTop(state.canScrollBackward) {
         state.scrollToItem(0)
         top.requestSoon()
@@ -82,7 +92,7 @@ fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: ((
                         if (show.plot.isNotEmpty()) Text(show.plot, color = white, fontSize = 17.sp, lineHeight = 23.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         val next = show.next
                         val first = show.episodes.firstOrNull()
-                        Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(16.dp)) {
+                        FlowRow(Modifier.padding(top = 4.dp), Arrangement.spacedBy(16.dp), Arrangement.spacedBy(10.dp)) {
                             if (next != null) {
                                 Button({ onPlay(next, next.position) }, button.focusRequester(top)) {
                                     Text("${if (next.position > 0) "Resume" else "Play"} ${next.code}", fontSize = 22.sp)
@@ -91,6 +101,8 @@ fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: ((
                             } else if (first != null) {
                                 Button({ onPlay(first, 0) }, button.focusRequester(top)) { Text("Watch again from ${first.code}", fontSize = 22.sp) }
                             }
+                            // The row itself is below the episodes, which can be a long way down.
+                            if (like.titles.isNotEmpty()) Button({ scope.launch { toLike() } }, button) { Text("More like this", fontSize = 22.sp) }
                         }
                         ListButtons(show, button, onList, onLibrary, onCast)
                         if (next != null && next.name.isNotEmpty()) Text(next.name, color = quiet, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -115,18 +127,23 @@ fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: ((
                     contentPadding = PaddingValues(8.dp),
                 ) {
                     EpisodePicture(e)
-                    Text(e.line, Modifier.padding(start = 16.dp).weight(1f), fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.padding(start = 16.dp).weight(1f)) {
+                        Text(e.line, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (e.plot.isNotEmpty()) Text(e.plot, Modifier.alpha(0.8f), fontSize = 15.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                     if (e.watched) Text("✓ Watched", Modifier.padding(horizontal = 14.dp), fontSize = 16.sp)
-                    if (e.seconds >= 60) Text(spokenLength(e.seconds), Modifier.padding(end = 12.dp), fontSize = 16.sp)
+                    if (e.seconds >= 60) Text(spokenLength(e.seconds), Modifier.padding(start = 12.dp, end = 12.dp), fontSize = 16.sp)
                 }
             }
+            if (like.titles.isNotEmpty()) item(key = "like") { LikeRow(like, button, likeRow) }
         }
     }
     LaunchedEffect(show.id) {
         repeat(3) { withFrameNanos { } }
         ready = true
         withFrameNanos { }
-        runCatching { (if (back >= 0) row else top).requestFocus() }
+        if (back < 0 && like.titles.any { it.homeKey == like.back }) toLike()
+        else runCatching { (if (back >= 0) row else top).requestFocus() }
     }
 }
 

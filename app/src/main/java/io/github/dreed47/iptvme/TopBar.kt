@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -181,13 +182,15 @@ fun BarPage(tabs: List<Tab>, current: String, within: Boolean, profile: ProfileB
             if (profile != null) {
                 Box(Modifier.weight(1f))
                 Button(
-                    profile.open, Modifier.height(40.dp), scale = ButtonDefaults.scale(focusedScale = 1.04f),
+                    profile.open, Modifier.height(tall(40)), scale = ButtonDefaults.scale(focusedScale = 1.04f),
                     contentPadding = PaddingValues(start = if (profile.picture == null) 16.dp else 6.dp, end = 16.dp),
                 ) {
-                    profile.picture?.let {
-                        AsyncImage(rememberPicture(it), null, Modifier.padding(end = 8.dp).size(28.dp).clip(CircleShape).background(chosen), contentScale = ContentScale.Crop)
+                    Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                        profile.picture?.let {
+                            AsyncImage(rememberPicture(it), null, Modifier.padding(end = 8.dp).size(28.dp).clip(CircleShape).background(chosen), contentScale = ContentScale.Crop)
+                        }
+                        Text(profile.name, Modifier.widthIn(max = 170.dp), fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(profile.name, Modifier.widthIn(max = 170.dp), fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

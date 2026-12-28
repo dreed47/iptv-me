@@ -196,7 +196,7 @@ private fun Tile(
     onHold: (() -> Unit)? = null, onPick: () -> Unit,
 ) {
     Button(
-        onPick, modifier.wholeInView().width(116.dp).height(238.dp), onLongClick = onHold,
+        onPick, modifier.wholeInView().width(116.dp).height(165.dp + tall(73)), onLongClick = onHold,
         shape = ButtonDefaults.shape(RoundedCornerShape(10.dp)), scale = ButtonDefaults.scale(focusedScale = 1.05f), contentPadding = PaddingValues(5.dp),
     ) {
         Column(Modifier.fillMaxSize()) {

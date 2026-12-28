@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -103,6 +104,10 @@ suspend fun FocusRequester.requestSoon() {
         withFrameNanos { }
     }
 }
+
+/** The [height] of a box with lines of text in it, for the text size that the viewer chose. */
+@Composable
+fun tall(height: Int): Dp = (height * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
 
 /** One screen of big buttons in a column. [note] tells the viewer about a problem. */
 @Composable
@@ -248,7 +253,7 @@ fun gridStart(start: Int, favorites: Int, all: Int, columns: Int): Int {
 @Composable
 fun ChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold: (() -> Unit)?, onPick: () -> Unit) {
     Button(
-        onClick = onPick, modifier.previewed(c).height(100.dp), onLongClick = onHold,
+        onClick = onPick, modifier.previewed(c).height(tall(100)), onLongClick = onHold,
         shape = ButtonDefaults.shape(RoundedCornerShape(12.dp)),
         scale = ButtonDefaults.scale(focusedScale = 1.03f),
         contentPadding = PaddingValues(8.dp),
@@ -276,7 +281,7 @@ fun ChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold:
 @Composable
 fun SmallChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold: (() -> Unit)?, onPick: () -> Unit) {
     Button(
-        onClick = onPick, modifier.previewed(c).height(60.dp).fillMaxWidth(), onLongClick = onHold,
+        onClick = onPick, modifier.previewed(c).height(tall(60)).fillMaxWidth(), onLongClick = onHold,
         shape = ButtonDefaults.shape(RoundedCornerShape(10.dp)),
         scale = ButtonDefaults.scale(focusedScale = 1.04f),
         contentPadding = PaddingValues(6.dp),

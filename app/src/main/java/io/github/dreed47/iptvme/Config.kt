@@ -60,6 +60,8 @@ data class Config(
     val sports: List<Sport> = listOf(NFL),
     /** True when the settings server can look up who is in a movie or series. */
     val cast: Boolean = false,
+    val like: Boolean = false,
+    val textScale: Float = 1f,
     /** The version of the settings server. */
     val version: String = NEEDS_SERVER,
 ) {
@@ -122,6 +124,13 @@ internal fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 /** Android's optString turns a JSON null into the word "null". */
 internal fun JSONObject.text(key: String) = if (isNull(key)) null else getString(key)
 
+/** How much larger this person wants the text. */
+fun textScale(size: String) = when (size) {
+    "large" -> 1.15f
+    "xlarge" -> 1.3f
+    else -> 1f
+}
+
 fun parseConfig(json: String): Config {
     val o = JSONObject(json)
     val s = o.getJSONObject("settings")
@@ -149,6 +158,8 @@ fun parseConfig(json: String): Config {
         // A settings server from before other sports leaves the list out.
         sports = o.optJSONArray("sports")?.objects()?.map { Sport(it.getString("key"), it.getString("name")) } ?: listOf(NFL),
         cast = o.optBoolean("cast"),
+        like = o.optBoolean("like"),
+        textScale = textScale(o.optString("text")),
     )
     // A settings server from before favorites had an order leaves the list out.
     val order = o.optJSONArray("favorites") ?: return config
