@@ -91,6 +91,9 @@ are on now or later today, movies and series. A show that starts later opens its
 include everything your IPTV provider has. A wrong letter or two still finds the title, and "and" finds "&".
 A kids profile finds only what it is allowed to see.
 
+The mic button on the remote opens an empty search page too, except while something plays. Hold it again to
+say the name. Google's assistant may show up first, because the TV gives it the button before the app.
+
 **Cast** answers "What else did they play in?" Choose it on the page of a movie, series or episode, or in
 the menu while you watch: the movie or episode pauses. Choose a person to see their age and roles, best
 known first. A title with a play mark is one your provider has: press OK to open it, or hold OK to add it to

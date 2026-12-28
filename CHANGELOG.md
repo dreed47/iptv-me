@@ -3,6 +3,10 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.23
+
+- Press the mic button on the remote to open an empty search page from almost anywhere in the app. Then hold the mic and say what you're looking for. While something plays, the mic button leaves your show alone.
+
 ## 0.22
 
 - "What else was she in?" While you watch a movie or series, press OK and choose **Cast**. Your show pauses, and you see the faces, the names and who they play. An episode shows its guest stars too.

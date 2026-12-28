@@ -40,22 +40,28 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val TYPING_PAUSE_MILLIS = 350L
+private const val ASSISTANT_MILLIS = 500L
 
 /** What the last search found. It outlives the page, so coming back shows the same results at once. */
 class SearchMemory {
@@ -68,12 +74,12 @@ private class Results(val name: String, val keys: List<String>, val tile: @Compo
  * One search for everything: channels, what is on them, movies and series. [movies] and [series] are the viewer's own titles,
  * [others] is what the provider has for the words [othersFor], and [status] says how that search is going. [typed] follows the
  * text box after a short pause. [last] is the result that was open, so coming back lands on it. [onPick] gets the key of a
- * result before it opens.
+ * result before it opens. [listen] empties the text box and opens the keyboard, where the mic button types what it hears.
  */
 @Composable
 fun SearchScreen(
     channels: List<Channel>, guide: Guide, movies: List<Movie>, series: List<Series>, others: List<Title>, othersFor: String?,
-    memory: SearchMemory, status: String, typed: String, last: String?, onType: (String) -> Unit, onPick: (String) -> Unit, onList: (Title) -> Unit,
+    memory: SearchMemory, status: String, typed: String, last: String?, listen: Boolean, onListening: () -> Unit, onType: (String) -> Unit, onPick: (String) -> Unit, onList: (Title) -> Unit,
     onChannel: (Channel) -> Unit, onTitle: (Title) -> Unit,
 ) {
     val now = rememberNow()
@@ -149,6 +155,23 @@ fun SearchScreen(
     fun go() {
         onType(text)
         going = true
+    }
+    val window = LocalWindowInfo.current
+    val view = LocalView.current
+    LaunchedEffect(listen) {
+        if (!listen) return@LaunchedEffect
+        val open = ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        if (!open) {                                            // with the keyboard open, the mic button already types
+            text = ""
+            picked = null
+            going = false
+            state.scrollToItem(0)
+        }
+        delay(ASSISTANT_MILLIS)                                 // the TV's assistant covers the page first, and may stay
+        snapshotFlow { window.isWindowFocused }.first { it }
+        box.requestFocus()
+        keyboard?.show()
+        onListening()
     }
     BackHandler(state.canScrollBackward && bar?.inPage != false) {
         bar?.here?.requestFocus()

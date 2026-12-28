@@ -1,5 +1,6 @@
 package io.github.dreed47.iptvme
 
+import android.app.assist.AssistContent
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
     private var onScreen by mutableStateOf(true)
     private val untouched = Untouched()
     private var visit by mutableIntStateOf(0)
+    private var mic by mutableIntStateOf(0)
     private var left = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,7 +73,7 @@ class MainActivity : ComponentActivity() {
                 .diskCache { DiskCache.Builder().directory(context.cacheDir.resolve("pictures").toOkioPath()).maxSizeBytes(60L * 1024 * 1024).build() }
                 .build()
         }
-        setContent { MaterialTheme(colorScheme = darkColorScheme()) { Household(request, visit, onScreen, untouched) } }
+        setContent { MaterialTheme(colorScheme = darkColorScheme()) { Household(request, visit, mic, onScreen, untouched) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -91,6 +93,15 @@ class MainActivity : ComponentActivity() {
         left = SystemClock.elapsedRealtime()
         onScreen = false
         super.onStop()
+    }
+
+    /**
+     * The TV keeps the mic button for its own assistant, but the assistant asks the app on the screen what it shows.
+     * That call is the only sign of the button that an app gets.
+     */
+    override fun onProvideAssistContent(outContent: AssistContent) {
+        super.onProvideAssistContent(outContent)
+        mic++
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -122,7 +133,7 @@ private const val SEARCH_LETTERS = 2
 
 /** Finds out who is watching, then shows the app for that person. A higher [visit] asks again. */
 @Composable
-private fun Household(request: String?, visit: Int, visible: Boolean, untouched: Untouched) {
+private fun Household(request: String?, visit: Int, mic: Int, visible: Boolean, untouched: Untouched) {
     val prefs = LocalContext.current.getSharedPreferences("settings", Context.MODE_PRIVATE)
     var address by remember { mutableStateOf(prefs.getString("server", null) ?: fullAddress(BuildConfig.SERVER)) }
     var changing by remember { mutableStateOf(false) }
@@ -187,7 +198,7 @@ private fun Household(request: String?, visit: Int, visible: Boolean, untouched:
             }
             p != null -> key(p.id, address, visit) {
                 App(
-                    request, visible, untouched, address, p, alone = !p.kids && everyone?.size == 1,
+                    request, mic, visible, untouched, address, p, alone = !p.kids && everyone?.size == 1,
                     onSwitch = { person = null }, onAddress = { changing = true },
                 )
             }
@@ -209,10 +220,10 @@ private const val GAMES = "Games"
 
 private const val LEAVE = "Press Back again to close IPTV Me"
 
-/** The app for one [person]. [alone] means that there is nobody to switch to. */
+/** The app for one [person]. [alone] means that there is nobody to switch to. [mic] counts up with each press of the mic button. */
 @Composable
 private fun App(
-    request: String?, visible: Boolean, untouched: Untouched, address: String, person: Person, alone: Boolean,
+    request: String?, mic: Int, visible: Boolean, untouched: Untouched, address: String, person: Person, alone: Boolean,
     onSwitch: () -> Unit, onAddress: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -246,6 +257,7 @@ private fun App(
     var movieFrom by remember { mutableStateOf(Screen.MOVIES) }
     var typed by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf<String?>(null) }     // the search result that was opened last
+    var listening by remember { mutableStateOf(false) }      // the mic button asked for an empty text box
     var streaming by remember(server) { mutableStateOf(Streaming()) }
     var note by remember { mutableStateOf("") }              // a short message over whatever is on
     val scope = rememberCoroutineScope()
@@ -583,6 +595,20 @@ private fun App(
         request?.let { key -> config?.all?.find { it.key == key }?.let { watch(it) } }
     }
 
+    fun openSearch() {
+        typed = ""
+        searched.results = SearchResults()
+        picked = null
+        screen = Screen.SEARCH
+    }
+    // The mic button opens an empty search page. Never while something plays: a slip must not take the show away.
+    val micBefore = remember { mic }
+    LaunchedEffect(mic) {
+        if (mic == micBefore || busy || book.view != null || config == null) return@LaunchedEffect
+        if (screen != Screen.SEARCH) openSearch()
+        listening = true
+    }
+
     BackHandler(!busy && screen != Screen.HOME) {
         val from = if (screen == Screen.MOVIE) movieFrom else if (screen == Screen.SHOW) showFrom else null
         if (from == Screen.CAST && trail.isNotEmpty()) backToCast()
@@ -745,7 +771,7 @@ private fun App(
                 Screen.SEARCH -> if (c != null) SearchScreen(
                     c.all, guide ?: emptyMap(), withFound(library?.mine.orEmpty(), kidsTitles.filterIsInstance<Movie>()),
                     withFound(seriesLibrary?.mine.orEmpty(), kidsTitles.filterIsInstance<Series>()),
-                    if (kids) emptyList() else found.rows.flatMap { it.titles }, foundFor, searched, searching, typed, picked,
+                    if (kids) emptyList() else found.rows.flatMap { it.titles }, foundFor, searched, searching, typed, picked, listening, onListening = { listening = false },
                     onType = { typed = it }, onPick = { picked = it }, onList = { list(it) }, onChannel = { watch(it) },
                 ) {
                     if (it is Series) openShow(it.id, Screen.SEARCH)
@@ -811,10 +837,8 @@ private fun App(
                     if (kids && c.settings.kidsYouTube) Tab("YouTube") { if (!context.openApp(YOUTUBE)) note = "This TV has no YouTube app" } else null,
                     Tab(SEARCH) {
                         if (screen != Screen.SEARCH) {
-                            typed = ""
-                            searched.results = SearchResults()
-                            picked = null
-                            screen = Screen.SEARCH
+                            listening = false
+                            openSearch()
                         }
                     },
                 ),
