@@ -47,6 +47,10 @@ What depends on what:
   `/api/tv/channels`.
 - Channels are added in IPTV Manager, never here. That lineup is shared with Plex, Jellyfin and
   Emby. IPTV Me can hide channels and mark favorites without touching the others.
+- Movies and series need no picking: search in the app finds and plays everything the provider has.
+  The **Movies** and **Series** pages show only the library, which is the short list picked on IPTV
+  Manager's `/library` page or in the app. A media server that uses the library sees changes to it
+  too. The watchlist is separate, one for each profile.
 - The provider allows a fixed number of streams at once, often one, for the whole house.
   Antenna channels don't count.
 
@@ -146,7 +150,7 @@ Everything is also on the web page `$ME`. All calls take and return JSON. Read f
 | Language | `PUT /api/settings` with `{"changes":{"language":"en"}}` (`en`, `es`, `fr`, `de`, `it`, `pt`, `nl`, `pl` or `tr`) |
 | Hide a streaming service | `PUT /api/settings` with `{"changes":{"hidden_services":["hulu"]}}` |
 | Kids channels | `PUT /api/kids/channel/NUMBER` with `{"allowed":true}` |
-| Kids movies and series | Find them with `GET /api/kids/find?q=WORDS`, then `PUT /api/kids/movie/ID` or `/api/kids/series/ID` with `{"allowed":true,"name":"TITLE"}` |
+| Kids movies and series | Find the ID of a library title with `GET /api/kids`, then `PUT /api/kids/movie/ID` or `/api/kids/series/ID` with `{"allowed":true,"name":"TITLE"}` |
 
 For kids, suggest the children's channels in the lineup, and let the parent say yes to the list.
 Nothing is allowed until it's on that list. The parent sets the PIN on the web page, under
@@ -230,7 +234,7 @@ Tell the user, in a few lines:
 | No guide for a channel | Choose its guide in IPTV Manager, at `/epg/channel-map`. |
 | The app says that it needs a newer server | Run `iptv-me/server/update.sh` when nobody is watching. |
 | No streaming rows | Check `TMDB_KEY`. The first build of the rows takes a while. |
-| No movies or series | Pick some on IPTV Manager's `/library` page. |
+| **Movies** or **Series** is empty | That page shows only the library. Pick titles on IPTV Manager's `/library` page, or search for a title in the app and play it. |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The app on the TV was built by hand, so it has another signing key. Remove it and install the published one. Ask first: this erases what is stored on the TV, such as the server address and captions choice. |
 
 More: [README.md](README.md), [server/README.md](server/README.md).

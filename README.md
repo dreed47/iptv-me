@@ -151,13 +151,24 @@ a free TMDB key: see [server/README.md](server/README.md). Titles play in regula
 page offers 4K when there is a 4K version. To hide the rows of a
 service, use the settings page, under **Playback**.
 
-**Your watchlist** is a row on Home. Hold OK on a movie or series to add it, and hold OK again to
-remove it. Each profile has its own watchlist, and it stays in this app.
+There are three ways to get to a movie or series:
 
-**Movies** and **Series** list the shared library: what you picked in IPTV Manager. The page of a
-title has a button that adds it to the library or removes it, for everyone and for each media server
-that uses the library. The app keeps your place in each title, and shows subtitles when the file has
-them.
+| | What it holds | Whose it is |
+| --- | --- | --- |
+| **Search** | Everything your IPTV provider has in your language, except adult titles | Everyone's. A kids profile finds only what it is allowed to see |
+| **Movies** and **Series** | Your library: the titles you picked | Everyone's, and shared with each media server that uses it |
+| **Your watchlist** | Titles you want to watch | One profile's. It stays in this app |
+
+You don't need to pick a title to watch it: search for it and press Play. The library is the shelf
+for titles that you want to find quickly. Pick them on IPTV Manager's **Movies and series** page, or
+with the library button on the page of a title in the app. Both change the same list. IPTV Manager
+explains [how movies and series work](https://github.com/dreed47/iptv-manager#how-movies-and-series-work)
+in each player.
+
+**Your watchlist** is a row on Home. Hold OK on a movie or series to add it, and hold OK again to
+remove it.
+
+The app keeps your place in each title, and shows subtitles when the file has them.
 
 A series gets a **NEW** badge when an episode arrives after you started watching it, and moves to the
 front of Continue watching. The badge goes away when you watch the episode or mark it as watched.
