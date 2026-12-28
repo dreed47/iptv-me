@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -161,9 +162,18 @@ fun ChannelGrid(
     LaunchedEffect(moving.channel, moving.order) {
         moving.channel?.let { state.animateScrollToItem(gridStart(moving.order.indexOf(it.key), favorites, channels.size, columns)) }
     }
+    var added by remember { mutableIntStateOf(0) }
     fun stay() = state.requestScrollToItem(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
-    // The channel moves to the other part right away. The list and the focus stay where they are.
+    // The channel moves to the other part right away. The list and the focus go with a new favorite, to the
+    // end of the favorites. After a favorite leaves, they stay where they are.
     fun change(c: Channel) {
+        if (!c.favorite) {
+            aim = c.key
+            added++
+            state.requestScrollToItem(gridStart(favorites, favorites + 1, channels.size, columns))
+            onFavorite?.invoke(c)
+            return
+        }
         val part = channels.filter { it.favorite == c.favorite }
         val i = part.indexOfFirst { it.key == c.key }
         (part.getOrNull(i + 1) ?: part.getOrNull(i - 1) ?: channels.find { it.key != c.key })?.let { aim = it.key }
@@ -219,7 +229,7 @@ fun ChannelGrid(
     }
     // A list that opens under the menus, with no channel to go back to, leaves the focus there.
     var wait by remember { mutableStateOf(last == null) }
-    LaunchedEffect(aim) { if (wait) wait = false else focus.requestSoon() }
+    LaunchedEffect(aim, added) { if (wait) wait = false else focus.requestSoon() }
 }
 
 /** Headings help only when there are both favorites and other channels. */

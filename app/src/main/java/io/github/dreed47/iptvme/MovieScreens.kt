@@ -105,7 +105,11 @@ private fun <T : Title> TitleRows(
     }
     val focus = remember { FocusRequester() }
     val state = rememberLazyListState(if (first.first == 0) 0 else first.first + 1)
-    BackToTop(state.canScrollBackward) { onTop() }
+    val bar = LocalBar.current
+    BackHandler(state.canScrollBackward && bar?.inPage != false) {
+        bar?.goUp()
+        onTop()
+    }
     LazyColumn(
         Modifier.fillMaxSize(), state,
         PaddingValues(top = 6.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -133,7 +137,7 @@ private fun <T : Title> TitleRows(
             }
         }
     }
-    LaunchedEffect(Unit) { focus.requestSoon() }
+    LaunchedEffect(Unit) { bar?.arrive(focus) ?: focus.requestSoon() }
 }
 
 @Composable

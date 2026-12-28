@@ -91,16 +91,17 @@ network or first letter.
 
 **Home** shows your favorite channels, what you were watching, and what is popular and new on
 Netflix, Prime Video, Apple TV+, Disney+, Hulu, HBO Max, Paramount+, Peacock, PBS and Hallmark+.
-To make a channel a favorite, hold OK on it. Favorites are also at the top of the channels
-and the guide in **Live TV**. The button above the channels switches between small and large blocks.
+To make a channel a favorite, hold OK on it, in the channels or in the guide. Favorites are at the top
+of both in **Live TV**, and a new one is selected there right away. The two block pictures above the
+channels switch between large and small blocks.
 
 To move or remove a favorite, hold OK on it. Choose **Move**, slide it with the arrows, and press OK to
 drop it. Back cancels. You can also drag favorites into order on the settings page, under **Profiles** >
 **Order of favorites**. Each profile has its own order, and a new favorite goes to the end.
 
-When you are down a long page, Back takes you to its top first. In **Live TV**, Back takes you from the
-list to the **Antenna** and **IPTV** buttons. At the top, Back takes you one step out,
-and always to Home in the end. At the top of Home, press it twice to close the app.
+Back always takes you to the menu bar at the top before it offers to close the app. In **Live TV**, it
+stops at the **Antenna** and **IPTV** buttons on the way. From the menu bar of another page, Back goes to
+Home. On the menu bar of Home, press it twice to close the app.
 
 **Games** lists games from the NFL, college football, the NBA, the NHL and MLB for the next
 week, with the channels that show each one. Choose your teams on the settings page, under

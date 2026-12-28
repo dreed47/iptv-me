@@ -65,7 +65,8 @@ val Title.homeKey get() = (if (this is Series) "s:" else "m:") + id
 
 /**
  * The first screen: the viewer's channels, then what they were watching, then their watchlist, then the
- * streaming services. Above them come a [problem], if any, and [notices], buttons such as the one for an update. It always opens at the top, and Back further down calls [onTop].
+ * streaming services. Above them come a [problem], if any, and [notices], buttons such as the one for an update. It always opens at the top.
+ * Back further down goes to the menu bar and calls [onTop].
  * Holding OK on a title calls [onList]. After a favorite moves, [onOrder] gets the new order.
  */
 @Composable
@@ -88,7 +89,11 @@ fun HomeScreen(
 
     val state = rememberLazyListState()
     val row = rememberLazyListState(channels.indexOfFirst { it.key == first }.coerceAtLeast(0))
-    BackHandler(state.canScrollBackward) { onTop() }
+    val bar = LocalBar.current
+    BackHandler(state.canScrollBackward && bar?.inPage != false) {
+        bar?.goUp()
+        onTop()
+    }
     BackHandler(moving.channel != null) {
         val back = homeChannels(config, lastChannel).indexOfFirst { it.key == moving.channel?.key }
         moving.cancel()
@@ -188,7 +193,7 @@ fun HomeScreen(
             }
         }
     }
-    LaunchedEffect(Unit) { focus.requestSoon() }
+    LaunchedEffect(Unit) { bar?.arrive(focus) ?: focus.requestSoon() }
 }
 
 /**

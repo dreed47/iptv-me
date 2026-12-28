@@ -9,6 +9,9 @@ The notes of each version appear on the TV and on the settings page, so they are
 - Live TV has everything in one place: antenna and IPTV, as channels or as a guide. It remembers what you chose.
 - Homes with only an antenna, or only IPTV, no longer see buttons for the other one.
 - To switch profiles, choose your name at the top right.
+- Back always goes to the menu bar at the top before it offers to close the app.
+- Hold OK on a channel in the guide to make it a favorite. A new favorite is selected right away, here and in the channels.
+- Two small pictures above the channels switch between large and small blocks.
 
 ## 0.18
 

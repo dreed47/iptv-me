@@ -69,10 +69,10 @@ fun rememberNow(): Long {
 /**
  * Channels down the side, times across the top. The whole grid is one focus target that keeps its own
  * place, because boxes of every width make the usual arrow-key guessing jump around. Only a new press of
- * Up on the first row leaves it, so holding Up stops there.
+ * Up on the first row leaves it, so holding Up stops there. Holding OK calls [onFavorite].
  */
 @Composable
-fun GuideScreen(all: List<Channel>, guide: Guide, last: String?, inside: Boolean, onLeave: () -> Unit, onPick: (Channel) -> Unit) {
+fun GuideScreen(all: List<Channel>, guide: Guide, last: String?, inside: Boolean, onLeave: () -> Unit, onFavorite: ((Channel) -> Unit)?, onPick: (Channel) -> Unit) {
     // Favorites come first, in the viewer's order. Of the others, those without listings go last, so they don't break up the ones that have some.
     val channels = remember(all, guide) { all.sortedBy { it.key !in guide }.favoritesFirst() }
     val now = rememberNow()
@@ -96,7 +96,21 @@ fun GuideScreen(all: List<Channel>, guide: Guide, last: String?, inside: Boolean
         top = 0
     }
 
+    var asked by remember { mutableStateOf<Channel?>(null) }        // the favorite whose menu is open
+    asked?.let { c -> FavoriteMenu(c, onMove = null, onRemove = { onFavorite?.invoke(c) }, onClose = { asked = null }) }
+    // A new favorite goes to the end of the favorites, and the viewer goes with it.
+    fun hold() {
+        if (channel.favorite) asked = channel
+        else {
+            val end = channels.count { it.favorite }
+            picked = spot.copy(row = end)
+            top = end - ROWS / 2
+            onFavorite?.invoke(channel)
+        }
+    }
+
     val focus = remember { FocusRequester() }
+    var pressed by remember { mutableStateOf(false) }               // OK is down, and not held yet
     var focused by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().focusRequester(focus).onFocusChanged { focused = it.isFocused }.onKeyEvent { e ->
@@ -112,13 +126,23 @@ fun GuideScreen(all: List<Channel>, guide: Guide, last: String?, inside: Boolean
                 Key.DirectionLeft -> if (down) move(spot.left(shows, now))
                 Key.DirectionRight -> if (down) move(spot.right(shows, now))
                 // On release, or the player would take the release as a press of its own.
-                Key.DirectionCenter, Key.Enter -> if (!down && cell.start <= now) onPick(channel)
+                Key.DirectionCenter, Key.Enter -> when {
+                    down && e.nativeKeyEvent.repeatCount == 0 -> pressed = true
+                    down -> if (pressed && onFavorite != null) {
+                        pressed = false
+                        hold()
+                    }
+                    pressed -> {
+                        pressed = false
+                        if (cell.start <= now) onPick(channel)
+                    }
+                }
                 else -> return@onKeyEvent false
             }
             true
         }.focusable().padding(start = 32.dp, end = 32.dp, top = 6.dp),
     ) {
-        Details(cell, now)
+        Details(cell, now, onFavorite != null)
         Row(Modifier.padding(top = 8.dp, bottom = 6.dp)) {
             Text(clock(now), Modifier.width(nameWidth), white, 18.sp, fontWeight = FontWeight.Bold)
             repeat(3) { Text(clock(spot.from + it * Spot.HALF_HOUR), Modifier.width(halfHourWidth), quiet, 18.sp) }
@@ -175,7 +199,7 @@ private fun ShowBox(cell: Cell, from: Long, selected: Boolean, focused: Boolean,
 
 /** The selected show in full. Always the same height, so the grid never jumps. */
 @Composable
-private fun Details(cell: Cell, now: Long) {
+private fun Details(cell: Cell, now: Long, favorites: Boolean) {
     val show = cell.show
     Column(Modifier.fillMaxWidth().height(106.dp), Arrangement.spacedBy(3.dp)) {
         Text(show?.title ?: "No listings", color = white, fontSize = 26.sp, lineHeight = 30.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -185,7 +209,7 @@ private fun Details(cell: Cell, now: Long) {
             cell.start <= now -> "${clock(show.start)}${until}On now. Press OK to watch."
             else -> "${gameTime(Instant.ofEpochSecond(show.start), Instant.ofEpochSecond(now))}${until}Not on yet."
         }
-        Text(line, color = white, fontSize = 18.sp, maxLines = 1)
+        Text(marked(if (favorites) "$line  Hold OK for favorites ★".trim() else line), color = white, fontSize = 18.sp, maxLines = 1)
         val about = listOf(show?.episode ?: "", show?.about ?: "").filter { it.isNotEmpty() }.joinToString(". ")
         Text(about, color = quiet, fontSize = 17.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }

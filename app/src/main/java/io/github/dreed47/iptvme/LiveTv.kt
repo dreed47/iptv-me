@@ -88,7 +88,8 @@ fun LiveTvScreen(
             }
             if (view == View.CHANNELS) {
                 Box(Modifier.weight(1f))
-                ChoiceButton(if (small) "Large blocks" else "Small blocks", false) { onSmall(!small) }
+                BlocksButton("Large blocks", 2, !small) { onSmall(false) }
+                BlocksButton("Small blocks", 4, small) { onSmall(true) }
             }
         }
         // A new key opens the list again, at the top.
@@ -96,7 +97,7 @@ fun LiveTvScreen(
             when {
                 view == View.CHANNELS -> ChannelGrid(list, guide ?: emptyMap(), last, small, inside, leave, onFavorite, onOrder, onPick)
                 guide == null -> Text("Getting the listings", Modifier.padding(horizontal = 48.dp, vertical = 12.dp), quiet, 22.sp)
-                else -> GuideScreen(list, guide, last, inside, leave, onPick)
+                else -> GuideScreen(list, guide, last, inside, leave, onFavorite, onPick)
             }
         } }
     }

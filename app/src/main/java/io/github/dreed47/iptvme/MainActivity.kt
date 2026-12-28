@@ -196,7 +196,7 @@ private fun Household(request: String?, visit: Int, visible: Boolean, untouched:
 }
 
 // The names in the menu bar.
-private const val HOME = "Home"
+const val HOME = "Home"
 private const val LIVE = "Live TV"
 private const val MOVIES = "Movies"
 private const val SERIES = "Series"
@@ -749,7 +749,7 @@ private fun App(
                     if (!kids) Tab(GAMES) { screen = Screen.SPORTS } else null,
                     if (kids && c.settings.kidsYouTube) Tab("YouTube") { if (!context.openApp(YOUTUBE)) note = "This TV has no YouTube app" } else null,
                 ),
-                current, if (alone) null else ProfileButton(person.name, person.picture?.let { address + it }, onSwitch),
+                current, within = screen == Screen.GAMES, if (alone) null else ProfileButton(person.name, person.picture?.let { address + it }, onSwitch),
             ) { content() }
         }
         if (note.isNotEmpty() && !busy) Text(
