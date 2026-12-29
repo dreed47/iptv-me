@@ -59,5 +59,7 @@ class MoviesTest {
     @Test fun writesTimes() {
         assertEquals(listOf("0:05", "12:07", "2:08:00"), listOf(5L, 727L, 7680L).map(::clockTime))
         assertEquals(listOf("2 h", "45 min", "1 h 1 min"), listOf(7200, 2700, 3660).map(::spokenLength))
+        assertEquals(listOf("-0:00", "-24:40", "-1:23:45"), listOf(600L to 600L, 100L to 1580L, 400L to 5425L).map { (p, l) -> timeLeft(p, l) })
+        assertEquals("-0:00", timeLeft(9000L, 100L))
     }
 }

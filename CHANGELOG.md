@@ -3,6 +3,10 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.32
+
+- The player's time bar now shows the time left on the right, such as **-1:23:45**, instead of the total length.
+
 ## 0.31
 
 - **Keep watching** on the Watch page now includes movies you started on the TV. Tap one to pick up where you left off.

@@ -332,7 +332,7 @@ fun MoviePlayerScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(clockTime(s.position), color = white, fontSize = 20.sp)
                     TimeBar(if (s.length > 0) s.position / s.length.toFloat() else 0f, Modifier.weight(1f).clip(RoundedCornerShape(5.dp)), 10)
-                    Text(clockTime(s.length), color = white, fontSize = 20.sp)
+                    Text(timeLeft(s.position, s.length), color = white, fontSize = 20.sp)
                 }
                 if (menu) {
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {

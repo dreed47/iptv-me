@@ -133,6 +133,9 @@ fun clockTime(seconds: Long): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
+/** The time left in a film, as "-1:23:45", for the right end of the time bar. */
+fun timeLeft(position: Long, length: Long): String = "-" + clockTime((length - position).coerceAtLeast(0))
+
 fun spokenLength(seconds: Int): String {
     val hours = seconds / 3600
     val minutes = seconds / 60 % 60

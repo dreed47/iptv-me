@@ -195,6 +195,7 @@ looks for new episodes every night at 5 AM, every 12 hours, and within 5 minutes
 **Refresh** on IPTV Manager's **Movies and series** page. Your TV doesn't need to be on.
 
 - Left goes back 10 seconds and Right goes forward 30 seconds.
+- The time bar shows how far in you are on the left, and the time left on the right.
 - OK opens a menu with subtitles and Stop watching.
 - When an episode ends, the next one starts after 10 seconds. Press Back to stop it.
 - After three episodes with no button press, the app asks if you're still watching.
