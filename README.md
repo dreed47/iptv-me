@@ -96,6 +96,12 @@ Hold Back on the remote to open an empty search page from anywhere, even while s
 episode keeps its place. The mic button opens an empty search page too, except while something plays. Hold it again to
 say the name. Google's assistant may show up first, because the TV gives it the button before the app.
 
+A remote's spare buttons, such as the ones for streaming apps, can open **Guide**, **My team**, **Search** and
+**Keep watching** from anywhere. You choose the buttons in Button Guard, a separate app. **My team** plays your
+favorite team's live game, or tells you when the next one starts. **Keep watching** picks up the movie or episode
+that you watched last. For other button apps: each action is an exported activity that answers the intent action
+`io.github.dreed47.buttonguard.ACTION`, and its label is the name of the action.
+
 **Cast** answers "What else did they play in?" Choose it on the page of a movie, series or episode, or in
 the menu while you watch: a movie or episode pauses, and live TV keeps playing. Choose a person to see their age and roles, best
 known first. A title with a play mark is one your provider has: press OK to open it, or hold OK to add it to

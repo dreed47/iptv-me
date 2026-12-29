@@ -30,5 +30,18 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- What a button on the remote can start, see Buttons.kt. Button Guard shows these labels. -->
+        <activity-alias android:name=".ButtonGuide" android:targetActivity=".MainActivity" android:exported="true" android:label="Guide">
+            <intent-filter><action android:name="io.github.dreed47.buttonguard.ACTION" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".ButtonTeam" android:targetActivity=".MainActivity" android:exported="true" android:label="My team">
+            <intent-filter><action android:name="io.github.dreed47.buttonguard.ACTION" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".ButtonSearch" android:targetActivity=".MainActivity" android:exported="true" android:label="Search">
+            <intent-filter><action android:name="io.github.dreed47.buttonguard.ACTION" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".ButtonKeepWatching" android:targetActivity=".MainActivity" android:exported="true" android:label="Keep watching">
+            <intent-filter><action android:name="io.github.dreed47.buttonguard.ACTION" /></intent-filter>
+        </activity-alias>
     </application>
 </manifest>

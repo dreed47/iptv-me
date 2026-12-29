@@ -3,6 +3,12 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.27
+
+- Spare buttons on your remote can now open **Guide**, **My team**, **Search** or **Keep watching** from anywhere. You choose the buttons in the Button Guard app.
+- **My team** plays your favorite team's live game. When no game is on, it tells you when the next one starts.
+- **Keep watching** picks up the movie or episode that you watched last, right where you stopped.
+
 ## 0.26
 
 - A series you watch gets a **NEW** badge when a new episode arrives. The badge stays until you watch the episode or mark it as watched. Each profile has its own.

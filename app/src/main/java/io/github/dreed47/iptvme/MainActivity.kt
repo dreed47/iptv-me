@@ -44,7 +44,9 @@ import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import java.io.IOException
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -64,6 +66,7 @@ class MainActivity : ComponentActivity() {
     private var visit by mutableIntStateOf(0)
     private var mic by mutableIntStateOf(0)
     private var held by mutableIntStateOf(0)
+    private var press by mutableStateOf<ButtonPress?>(null)      // waits until someone has said who is watching
     private var swallow = false        // the rest of a long press of Back
     private var left = 0L
 
@@ -71,6 +74,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         readRequest(intent)
+        // The TV can start the app again with the old button press.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) readPress(intent)
         // Keep pictures small in memory: the player needs that room for its cushion.
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
@@ -78,12 +83,13 @@ class MainActivity : ComponentActivity() {
                 .diskCache { DiskCache.Builder().directory(context.cacheDir.resolve("pictures").toOkioPath()).maxSizeBytes(60L * 1024 * 1024).build() }
                 .build()
         }
-        setContent { MaterialTheme(colorScheme = darkColorScheme()) { Household(request, visit, mic, held, onScreen, untouched) } }
+        setContent { MaterialTheme(colorScheme = darkColorScheme()) { Household(request, visit, mic, held, press, { press = null }, onScreen, untouched) } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         readRequest(intent)
+        readPress(intent)
     }
 
     /** After a while away, someone else may be watching, so ask again. A quick look at another app carries on. */
@@ -97,6 +103,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         left = SystemClock.elapsedRealtime()
         onScreen = false
+        press = null
         super.onStop()
     }
 
@@ -127,6 +134,10 @@ class MainActivity : ComponentActivity() {
     private fun readRequest(intent: Intent) {
         intent.getStringExtra("channel")?.let { request = it }
     }
+
+    private fun readPress(intent: Intent) {
+        press = ButtonAction.of(intent.component?.className)?.let { ButtonPress(it) }
+    }
 }
 
 private enum class Screen { HOME, LIVE, SPORTS, GAMES, MOVIES, MOVIE, SERIES, SHOW, EPISODE, SEARCH, UPDATE, NEWS, CAST }
@@ -148,7 +159,9 @@ private const val SEARCH_LETTERS = 2
 
 /** Finds out who is watching, then shows the app for that person. A higher [visit] asks again. */
 @Composable
-private fun Household(request: String?, visit: Int, mic: Int, held: Int, visible: Boolean, untouched: Untouched) {
+private fun Household(
+    request: String?, visit: Int, mic: Int, held: Int, press: ButtonPress?, onPressed: () -> Unit, visible: Boolean, untouched: Untouched,
+) {
     val prefs = LocalContext.current.getSharedPreferences("settings", Context.MODE_PRIVATE)
     var address by remember { mutableStateOf(prefs.getString("server", null) ?: fullAddress(BuildConfig.SERVER)) }
     var changing by remember { mutableStateOf(false) }
@@ -213,7 +226,7 @@ private fun Household(request: String?, visit: Int, mic: Int, held: Int, visible
             }
             p != null -> key(p.id, address, visit) {
                 App(
-                    request, mic, held, visible, untouched, address, p, alone = !p.kids && everyone?.size == 1,
+                    request, mic, held, press, onPressed, visible, untouched, address, p, alone = !p.kids && everyone?.size == 1,
                     onSwitch = { person = null }, onAddress = { changing = true },
                 )
             }
@@ -237,11 +250,12 @@ private const val LEAVE = "Press Back again to close IPTV Me"
 
 /**
  * The app for one [person]. [alone] means that there is nobody to switch to. [mic] counts up with each press of the mic
- * button, and [held] each time Back is held down.
+ * button, and [held] each time Back is held down. [press] is a button that another app passed on, until [onPressed].
  */
 @Composable
 private fun App(
-    request: String?, mic: Int, held: Int, visible: Boolean, untouched: Untouched, address: String, person: Person, alone: Boolean,
+    request: String?, mic: Int, held: Int, press: ButtonPress?, onPressed: () -> Unit, visible: Boolean, untouched: Untouched,
+    address: String, person: Person, alone: Boolean,
     onSwitch: () -> Unit, onAddress: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -278,6 +292,9 @@ private fun App(
     var listening by remember { mutableStateOf(false) }      // the mic button or holding Back asked for an empty text box
     var streaming by remember(server) { mutableStateOf(Streaming()) }
     var note by remember { mutableStateOf("") }              // a short message over whatever is on
+    var noteOnTop by remember { mutableStateOf(false) }      // show it over a player too
+    var jump by remember { mutableIntStateOf(0) }            // counts up to open a list again from a button on the remote
+    var answering by remember { mutableStateOf<Job?>(null) } // what such a button is still looking up
     val scope = rememberCoroutineScope()
     val saves = remember { Mutex() }                         // so two quick presses reach the server in order
 
@@ -643,7 +660,9 @@ private fun App(
     }
     LaunchedEffect(note) {
         delay(4_000)
+        answering?.join()                                    // "Looking for" stays until there is an answer
         note = ""
+        noteOnTop = false
     }
     LaunchedEffect(request, config != null) {
         request?.let { key -> config?.all?.find { it.key == key }?.let { watch(it) } }
@@ -654,6 +673,14 @@ private fun App(
         searched.results = SearchResults()
         picked = null
         screen = Screen.SEARCH
+    }
+    /** Closes whatever plays and any page over it. A movie or an episode keeps its place. */
+    fun stopAll() {
+        playing = null
+        film = null
+        upNext = null
+        book.view = null
+        trail = emptyList()
     }
     // The mic button opens an empty search page. Never while something plays: a slip must not take the show away.
     val micBefore = remember { mic }
@@ -666,13 +693,112 @@ private fun App(
     val heldBefore = remember { held }
     LaunchedEffect(held) {
         if (held == heldBefore || config == null) return@LaunchedEffect
-        playing = null
-        film = null
-        upNext = null
-        book.view = null
-        trail = emptyList()
+        stopAll()
         openSearch()
         listening = true
+    }
+
+    fun say(text: String) {
+        note = text
+        noteOnTop = true
+    }
+    suspend fun <T> tryRead(read: () -> T): T? = try {
+        withContext(Dispatchers.IO) { read() }
+    } catch (e: IOException) {
+        Log.w(LivePlayer.TAG, "button: ${e.message}")
+        null
+    } catch (e: JSONException) {
+        Log.w(LivePlayer.TAG, "button: ${e.message}")
+        null
+    }
+    /** Looks something up for a button, then does [then], unless the viewer went on to something else meanwhile. */
+    fun <T> lookUp(read: suspend () -> T?, then: (T) -> Unit) {
+        fun place() = listOf(screen, playing, film, upNext, book.view)
+        val before = place()
+        answering = scope.launch {
+            val answer = read()
+            if (place() != before) return@launch
+            if (answer == null) say("Can't reach the settings server. Try again.") else then(answer)
+        }
+    }
+    fun openGuide() {
+        if (config?.all.isNullOrEmpty()) return say("No channels for ${person.name}")
+        stopAll()
+        watched = false
+        view = View.GUIDE
+        save("view.${person.id}", view.name)
+        jump++
+        screen = Screen.LIVE
+    }
+    fun openTeam() {
+        if (kids) return say("Games aren't on a kids profile")
+        say("Looking for your team's game")
+        lookUp({
+            coroutineScope { config?.sports.orEmpty().map { s -> async { tryRead { server.games(s) }?.let { s to it } } }.awaitAll() }
+                .filterNotNull().ifEmpty { null }
+        }) { found ->
+            val current = playing?.title
+            val team = teamGame(found, current, Instant.now())
+            if (team == null) return@lookUp say("No game coming up. You choose your teams on the settings page.")
+            val game = team.game
+            if (game.live && game.playable) {
+                note = ""
+                if (game.title == current) return@lookUp say("You're watching ${game.title}")
+                stopAll()
+                screen = Screen.GAMES
+                playing = Playing.game(game)
+            } else {
+                say(if (game.live) "${game.title} is on now, but no channel has it yet" else "Next game: ${game.title}, ${gameTime(game.start, Instant.now())}")
+                if (busy) return@lookUp                  // what plays goes on
+                stopAll()
+                screen = Screen.GAMES
+            }
+            sport = team.sport
+            lastGame = game.id
+            jump++
+        }
+    }
+    fun keepWatching() {
+        if (film != null) {                              // already on, maybe under the cast page
+            book.view = null
+            return
+        }
+        upNext?.let { return start(it.show, it.episode, it.episode.position) }
+        lookUp({
+            val (movies, series) = coroutineScope { listOf(async { tryRead { server.movies() } }, async { tryRead { server.series() } }).awaitAll() }
+            if (movies !is Library || series !is SeriesLibrary) return@lookUp null
+            val t = toResume(movies.movies, series.series)
+            listOf(movies, if (t is Series) tryRead { server.series(t.id) } ?: return@lookUp null else t)
+        }) { (movies, t) ->
+            if (t is Series && t.next != null) {
+                stopAll()
+                openShow(t.id, Screen.HOME)
+                start(t, t.next, t.next.position)
+            } else if (t is Movie) {
+                stopAll()
+                library = movies as Library
+                movieId = t.id
+                movieFrom = Screen.HOME
+                screen = Screen.MOVIE
+                start(Film(t.feature, t.position))
+            } else say("Nothing to carry on with yet")
+        }
+    }
+    // A button on the remote that the viewer set up in another app, such as Button Guard.
+    LaunchedEffect(press, config != null) {
+        if (press == null || config == null) return@LaunchedEffect
+        onPressed()
+        answering?.cancel()
+        when (press.action) {
+            ButtonAction.GUIDE -> openGuide()
+            ButtonAction.TEAM -> openTeam()
+            ButtonAction.SEARCH -> {
+                stopAll()
+                openSearch()
+                listening = true
+            }
+            ButtonAction.RESUME -> keepWatching()
+        }
     }
 
     BackHandler(!busy && screen != Screen.HOME) {
@@ -802,7 +928,7 @@ private fun App(
                         }
                     } }
                 }
-                Screen.LIVE -> if (c != null) LiveTvScreen(
+                Screen.LIVE -> if (c != null) key(jump) { LiveTvScreen(
                     c, guide, source, view, last.takeIf { watched }, small, "No channels yet. Choose them on the settings page: $address",
                     onShow = { from, how ->
                         source = from
@@ -815,7 +941,7 @@ private fun App(
                         save("blocks", if (it) "small" else "large")
                     },
                     onFavorite = if (kids) null else { { favorite(it) } }, onOrder = ::order,
-                ) { watch(it) }
+                ) { watch(it) } }
                 Screen.UPDATE -> offer?.let { UpdateScreen(it) { screen = Screen.HOME } }
                 Screen.NEWS -> news?.let {
                     MenuScreen("What's new in ${it.version}", listOf("OK" to {
@@ -828,10 +954,10 @@ private fun App(
                     val sports = c?.sports ?: listOf(NFL)
                     MenuScreen("Pick a sport", sports.map { it.name to { sport = it; screen = Screen.GAMES } }, start = sports.indexOf(sport).coerceAtLeast(0), top = 8.dp)
                 }
-                Screen.GAMES -> GamesScreen(server, sport, lastGame) { g ->
+                Screen.GAMES -> key(jump) { GamesScreen(server, sport, lastGame) { g ->
                     lastGame = g.id
                     playing = Playing.game(g)
-                }
+                } }
                 Screen.MOVIES -> key(library == null) {
                     TitlesScreen("Movies", library?.mine, library?.ok != false, libraryProblem, spotted, onList = { list(it) }) {
                         spotted = it
@@ -917,7 +1043,7 @@ private fun App(
                 current, within = screen == Screen.GAMES, if (alone) null else ProfileButton(person.name, person.picture?.let { address + it }, onSwitch),
             ) { content() }
         }
-        if (note.isNotEmpty() && (!busy || book.view != null)) Text(
+        if (note.isNotEmpty() && (!busy || book.view != null || noteOnTop)) Text(
             note, Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp)
                 .background(Color(0xF01C2C3A), RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 12.dp),
             white, 20.sp,
