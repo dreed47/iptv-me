@@ -71,8 +71,6 @@ you stop.
 - The container may use 512 MB of memory and one processor core. To change that, set `MEMORY_LIMIT` and `CPU_LIMIT` in `.env`.
 - IPTV Manager sees one more screen, with this server's address. That is why one device can watch at a time.
 - The stream stops 40 seconds after a browser stops asking for video.
-- The channels to show for everyone are in the setting `watch_channels`: `PUT /api/settings` with
-  `{"changes":{"watch_channels":["5","12"]}}`.
 - It is tested with Safari on an iPad. Other browsers may not play live channels, or video in HEVC.
 
 ### Streaming rows

@@ -374,11 +374,6 @@ function options(c, key, antenna, put, reload) {
     s.onchange = () => put({ network: s.value || null });
     box.append(make("label", {}, "Network, used to find games", s));
   }
-  if (!antenna) {
-    const text = "On the Watch page", tick = make("input", { type: "checkbox", checked: settings.watch_channels.includes(key), ariaLabel: `${c.name}: ${text}` });
-    tick.onchange = () => saveSettings({ watch_channels: [...settings.watch_channels.filter(k => k !== key), ...(tick.checked ? [key] : [])] });
-    box.append(make("label", {}, text, tick));
-  }
   people.filter(p => !p.kids).forEach(p => {
     const text = `On ${p.name}’s Home screen`, star = make("input", { type: "checkbox", checked: c.favorites.includes(p.id), ariaLabel: `${c.name}: ${text}` });
     star.onchange = () => put({ favorite: star.checked }, "?person=" + p.id);

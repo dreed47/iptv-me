@@ -208,15 +208,6 @@ class PageTest(unittest.TestCase):
         self.assertEqual(self.get("series/5/77/0.ts").status_code, 503)
         self.assertEqual(self.message(), watching.NO_EPISODE)
 
-    def test_the_channels_on_the_page_are_a_setting(self):
-        def put(value):
-            return self.http.put("/api/settings", json={"changes": {"watch_channels": value}})
-        self.assertEqual(self.http.get("/api/settings").json()["watch_channels"], [])
-        self.assertEqual(put(["18", "3", "18"]).status_code, 200)
-        self.assertEqual(self.http.get("/api/config?person=1").json()["settings"]["watch_channels"], ["18", "3"])
-        for wrong in ("18", [18], [""], ["x" * 21], [str(n) for n in range(31)]):
-            self.assertGreaterEqual(put(wrong).status_code, 400, wrong)
-
     def test_video_is_not_compressed(self):
         self.assertEqual(self.http.get("/watch").headers.get("content-encoding"), "gzip")
         reply = self.get("series/5/77/master.m3u8?person=1")

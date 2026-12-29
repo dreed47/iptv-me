@@ -148,7 +148,6 @@ Everything is also on the web page `$ME`. All calls take and return JSON. Read f
 | Hide a channel | `PUT /api/channels/NUMBER` with `{"shown":false}` |
 | Antenna networks | `PUT /api/channels/ant:8.1` with `{"network":"NBC"}` (`Fox`, `CBS`, `NBC` or `ABC`). Games then offers the free antenna channel first. |
 | Teams | `PUT /api/settings` with `{"changes":{"teams":{"nfl":["CHI"],"nba":["CHI"]}}}`. This replaces the teams of every sport. Get the codes from `GET /api/sports`. |
-| Channels on the Watch page | Only if the user wants to watch on an iPad. `PUT /api/settings` with `{"changes":{"watch_channels":["5","12"]}}`, IPTV channel numbers. News is a good choice. Each profile's favorites show there anyway. |
 | Language | `PUT /api/settings` with `{"changes":{"language":"en"}}` (`en`, `es`, `fr`, `de`, `it`, `pt`, `nl`, `pl` or `tr`) |
 | Hide a streaming service | `PUT /api/settings` with `{"changes":{"hidden_services":["hulu"]}}` |
 | Kids channels | `PUT /api/kids/channel/NUMBER` with `{"allowed":true}` |
