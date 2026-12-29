@@ -161,7 +161,7 @@ class PageTest(unittest.TestCase):
     def test_only_a_grown_up_can_start_something(self):
         kids = self.http.post("/api/people", json={"name": "Little", "kids": True}).json()
         kid = next(p["id"] for p in kids["people"] if p["kids"]) if "people" in kids else kids["id"]
-        for path in ("series/5/77/master.m3u8", "channel/18/live.m3u8"):
+        for path in ("series/5/77/master.m3u8", "channel/18/live.m3u8", "channel/18/ready"):
             self.assertGreaterEqual(self.get(f"{path}?person={kid}").status_code, 400)
         self.assertEqual(self.player.runs, 0)
 
@@ -170,6 +170,7 @@ class PageTest(unittest.TestCase):
         self.assertEqual(self.get("message", "SHOUTING").status_code, 404)
         self.assertEqual(self.get("series/5/x7/master.m3u8?person=1").status_code, 404)
         self.assertEqual(self.get("channel/nope/live.m3u8?person=1").status_code, 404)
+        self.assertEqual(self.get("channel/nope/ready?person=1").status_code, 404)
         self.assertEqual(self.get("series/5/77/0.ts").status_code, 404)       # nothing was started
         self.assertEqual(self.get("series/5/77/master.m3u8?person=1&start=nan").status_code, 200)
 
@@ -264,6 +265,14 @@ class RealTest(unittest.IsolatedAsyncioTestCase):
                 pass
 
             def do_GET(self):
+                if self.path.endswith(".ts"):           # a channel, which never ends
+                    self.send_response(200)
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    self.wfile.write(cls.films[self.path])
+                    self.wfile.flush()
+                    cls.over.wait(30)
+                    return
                 film, wanted = cls.films[self.path], self.headers.get("Range")
                 first, last = (wanted.removeprefix("bytes=").split("-") if wanted else ("0", ""))
                 first, last = int(first), min(int(last or len(film)), len(film) - 1)
@@ -278,16 +287,69 @@ class RealTest(unittest.IsolatedAsyncioTestCase):
                 except OSError:
                     pass
 
+        cls.over = threading.Event()
         server = ThreadingHTTPServer(("127.0.0.1", 0), Films)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         cls.addClassCleanup(server.server_close)
         cls.addClassCleanup(server.shutdown)
+        cls.addClassCleanup(cls.over.set)
         cls.base = f"http://127.0.0.1:{server.server_port}"
 
     def frames(self, path):
         made = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0",
                                str(path)], capture_output=True, text=True, check=True).stdout
         return sorted(float(line.strip(",")) for line in made.split())
+
+    async def test_a_channel_in_hevc_becomes_small_mp4(self):
+        encoders = subprocess.run(["ffmpeg", "-v", "error", "-encoders"], capture_output=True, text=True).stdout
+        if "libx265" not in encoders:
+            self.skipTest("needs libx265")
+        self.addCleanup(self.films.pop, "/hevc.ts", None)
+        self.films["/hevc.ts"] = subprocess.run(
+            ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=24", "-f", "lavfi", "-i", "sine", "-t", "60",
+             "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=none:keyint=48:min-keyint=48",
+             "-pix_fmt", "yuv420p10le", "-c:a", "ac3", "-f", "mpegts", "pipe:1"], capture_output=True, check=True).stdout
+        player, what = watching.Player(room=lambda base: True), ("channel", "9")
+        self.addAsyncCleanup(player.close)
+        ask, shares = (IPAD, what, self.base, self.base + "/hevc.ts"), []
+        while not shares or shares[-1] < 1:
+            shares.append(await player.channel_ready(*ask))
+            self.assertLess(len(shares), 400)
+            await asyncio.sleep(0.05)
+        self.assertEqual(shares, sorted(shares))
+        text = await player.channel(*ask)
+        self.assertIn('#EXT-X-MAP:URI="init.mp4"', text)
+        self.assertEqual(text.count("#EXT-X-MAP"), 1)
+        self.assertIn("#EXT-X-TARGETDURATION:12\n", text)
+        self.assertNotIn(".ts", text)
+        numbers = [int(line[1:-4]) for line in text.splitlines() if line.endswith(".m4s")]
+        self.assertGreaterEqual(len(numbers), 20)        # 40 seconds
+        head, _ = await player.channel_small_mp4(IPAD, what)
+        self.assertIn(b"hvc1", head)
+        self.assertIsNone(await player.channel_small_mp4(IPAD, what, 1))
+        self.assertIsNone(await player.channel_small_mp4(PHONE, what))
+        shown = []
+        for number in numbers[:3]:
+            _, video = await player.channel_small_mp4(IPAD, what, number)
+            path = os.path.join(player.work, "piece.mp4")
+            with open(path, "wb") as out:
+                out.write(head + video)
+            shown += self.frames(path)
+        self.assertEqual(len(shown), 45 + 48 + 48)      # the film itself starts with a piece of 45
+        for one, two in zip(shown, shown[1:]):
+            self.assertAlmostEqual(two - one, 1 / 24, delta=0.01)
+
+    async def test_a_channel_in_h264_stays_as_it_is(self):
+        self.addCleanup(self.films.pop, "/plain.ts", None)
+        self.films["/plain.ts"] = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", "pipe:0", "-map", "0:v", "-map", "0:a", "-c", "copy", "-f", "mpegts", "pipe:1"],
+            input=self.films["/film.mkv"], capture_output=True, check=True).stdout
+        player = watching.Player(room=lambda base: True)
+        self.addAsyncCleanup(player.close)
+        text = await player.channel(IPAD, ("channel", "9"), self.base, self.base + "/plain.ts")
+        self.assertIn(".ts", text)
+        self.assertNotIn("m4s", text)
+        self.assertNotIn("#EXT-X-MAP", text)
 
     async def test_pieces_fit_together_from_any_place(self):
         for name in self.films:

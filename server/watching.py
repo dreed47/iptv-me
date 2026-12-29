@@ -30,6 +30,9 @@ KEEP_BEHIND = 40        # pieces kept for a skip back
 IDLE_SECONDS = 40       # without a request before the provider's stream is let go
 FORGET_SECONDS = 1800   # and before the pieces go too
 WAIT_SECONDS = 40
+LONGEST_PIECE = 12      # seconds, what Safari hears about a channel in HEVC
+HEAD_START = 40         # seconds of such a channel that must be ready before it starts
+SLOWEST_START = 45      # seconds after which it starts with less
 OFFSET = 10             # added to all times: the first frames of a file can come before 0, which a piece can't say
 SUBTITLE_LAG = 0.5      # a piece's last words can arrive just after its picture
 INDEX_MAX_BYTES = 30_000_000
@@ -408,6 +411,57 @@ def split_mp4(data):
     return data[:cut], data[cut:]
 
 
+def is_hevc(data):
+    """Whether the video in an MPEG transport stream is HEVC, from the table that lists its streams."""
+    table = None
+    for at in range(0, len(data) - 187, 188):
+        packet = data[at:at + 188]
+        if packet[0] != 0x47:
+            return False
+        pid, begins = (packet[1] & 0x1F) << 8 | packet[2], packet[1] & 0x40
+        if not begins or pid not in (0, table):
+            continue
+        body = packet[5 + packet[4] if packet[3] & 0x20 else 4:]
+        section = body[1 + body[0]:] if body else b""
+        if len(section) < 12:
+            continue
+        end = min(3 + ((section[1] & 0x0F) << 8 | section[2]) - 4, len(section) - 4)
+        if pid == 0:
+            table = (section[10] & 0x1F) << 8 | section[11]
+            continue
+        entry = 12 + ((section[10] & 0x0F) << 8 | section[11])
+        while entry < end:
+            if section[entry] == 0x24:
+                return True
+            entry += 5 + ((section[entry + 3] & 0x0F) << 8 | section[entry + 4])
+        return False
+    return False
+
+
+def small_pieces(text):
+    """A channel's playlist, with the small MP4 pieces that Safari needs for HEVC.
+
+    These channels often have pieces of 1 to 10 seconds. Safari starts three times the longest piece behind
+    the newest one, so a length that is too short, or that grows later, makes it run out of video.
+    """
+    text = re.sub(r"(?<=#EXT-X-TARGETDURATION:)\d+", lambda found: str(max(int(found[0]), LONGEST_PIECE)), text)
+    text = re.sub(r"^n(\d+)\.ts$", r"n\1.m4s", text, flags=re.M)
+    text = re.sub(r"^#EXT-X-VERSION:\d+$", "#EXT-X-VERSION:7", text, flags=re.M)
+    return text.replace("#EXTINF", '#EXT-X-MAP:URI="init.mp4"\n#EXTINF', 1)
+
+
+async def repack(path, sound=True):
+    """(description, video) of a piece of HEVC, which Safari takes only in an MP4."""
+    process = await asyncio.create_subprocess_exec(
+        "ffmpeg", "-nostdin", "-v", "error", "-copyts", "-i", str(path), "-map", "0", "-c", "copy", "-tag:v", "hvc1",
+        *(["-bsf:a", "aac_adtstoasc"] if sound else []), "-avoid_negative_ts", "disabled",
+        "-use_editlist", "0", "-f", "mp4",
+        "-movflags", "delay_moov+default_base_moof+frag_discont+frag_keyframe", "pipe:1",
+        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    out, _ = await process.communicate()
+    return split_mp4(out)
+
+
 # ---- The one stream this page has open -----------------------------------------------------------
 
 def read_room(base):
@@ -437,6 +491,7 @@ class Player:
         self.done = {}                      # {piece: (file, when it was noticed)}
         self.cues = set()
         self.head = None                    # what a browser needs before the first HEVC piece
+        self.live_hevc = None               # whether the channel is in HEVC, known from its first piece
         self.watcher = None
 
     def running(self):
@@ -648,20 +703,13 @@ class Player:
         raise self._says("The provider is too slow right now. Try again.")
 
     async def small_mp4(self, device, what, number):
-        """(description, video) of a piece of HEVC, which Safari takes only in an MP4."""
+        """(description, video) of a piece of an episode in HEVC."""
         path = await self.piece(device, what, number)
         info = self.current(device, what)
         if path is None or info is None:
             return None
-        process = await asyncio.create_subprocess_exec(
-            "ffmpeg", "-nostdin", "-v", "error", "-copyts", "-i", str(path), "-map", "0", "-c", "copy", "-tag:v", "hvc1",
-            *([] if info["sound"] is None else ["-bsf:a", "aac_adtstoasc"]), "-avoid_negative_ts", "disabled",
-            "-use_editlist", "0", "-f", "mp4",
-            "-movflags", "delay_moov+default_base_moof+frag_discont+frag_keyframe", "pipe:1",
-            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-        out, _ = await process.communicate()
         try:
-            head, video = split_mp4(out)
+            head, video = await repack(path, info["sound"] is not None)
         except ValueError:
             raise self._says(CANT_PLAY)
         if self.current(device, what) is info:
@@ -698,7 +746,7 @@ class Player:
     # Channels
 
     async def channel(self, device, what, base, url):
-        """The playlist of what is on now."""
+        """The playlist of what is on now. Only a channel that just started has to be waited for."""
         async with self.lock:
             if self.current_channel(device, what) and self.running():
                 self.seen = time.monotonic()
@@ -706,22 +754,37 @@ class Player:
                 await self._take(device, what, base)
                 await self._stop()
                 logger.info("Watch page: channel")
+                self.live_hevc, self.live_since = None, time.monotonic()
                 await self._run([
                     "-i", url, "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
                     "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-f", "hls", "-hls_time", "2",
-                    "-hls_list_size", "10", "-hls_start_number_source", "epoch",
+                    "-hls_list_size", "60", "-hls_start_number_source", "epoch",
                     "-hls_flags", "delete_segments+independent_segments+temp_file",
                     "-hls_segment_filename", "n%d.ts", "live.m3u8"])
             folder, process = self.folder, self.process
         made, deadline = folder / "live.m3u8", time.monotonic() + WAIT_SECONDS
         while time.monotonic() < deadline and process.returncode is None:
             if made.exists() and (text := made.read_text()).count("#EXTINF") >= 6:
-                return text
+                if self.live_hevc is None and folder is self.folder:
+                    first = folder / re.search(r"^n\d+\.ts$", text, re.M)[0]
+                    self.live_hevc = is_hevc(first.read_bytes())
+                return small_pieces(text) if self.live_hevc else text
             await asyncio.sleep(0.15)
         async with self.lock:
             if self.process is process:
                 await self._stop()
         raise self._says(NO_CHANNEL)
+
+    async def channel_ready(self, device, what, base, url):
+        """How much of the video that a channel needs to start is there, from 0 to 1.
+
+        The page asks this until it is 1, and only then gives the channel to the video element: Safari gives up
+        on a playlist that takes long, and on one that is too short.
+        """
+        text = await self.channel(device, what, base, url)
+        if not self.live_hevc or time.monotonic() - self.live_since > SLOWEST_START:
+            return 1
+        return min(sum(float(length) for length in re.findall(r"#EXTINF:([\d.]+)", text)) / HEAD_START, 1)
 
     def current_channel(self, device, what):
         return (self.device, self.what) == (device, what) and self.folder is not None
@@ -732,6 +795,18 @@ class Player:
         self.seen = time.monotonic()
         path = self.folder / f"n{number}.ts"
         return path if path.exists() else None
+
+    async def channel_small_mp4(self, device, what, number=None):
+        """(description, video) of a piece of a channel in HEVC. Without a number, of the newest piece."""
+        if number is None and self.current_channel(device, what):
+            number = max((int(path.stem[1:]) for path in self.folder.glob("n*.ts")), default=None)
+        path = number is not None and self.channel_piece(device, what, number)
+        if not path:
+            return None
+        try:
+            return await repack(path)
+        except ValueError:                  # just deleted, or broken: the player goes on with the next one
+            return None
 
 
 # ---- The addresses -------------------------------------------------------------------------------
@@ -833,16 +908,33 @@ def routes(player, grown_up, manager, language, channel_path):
         in_range(number, device, what)
         return _reply(await player.words(device, what, number), VTT)
 
-    @router.get("/channel/{key}/live.m3u8", dependencies=[Depends(grown_up)])
-    async def channel_list(key: str, device: str = Device):
+    async def on_channel(work, device, key):
         base, path = await asyncio.to_thread(lambda: (manager(), channel_path(key)))
         if not path:
             raise HTTPException(404, "No such channel")
-        return _reply(await held(player.channel(device, ("channel", key), base, base + path)), LIST)
+        return await held(work(device, ("channel", key), base, base + path))
+
+    @router.get("/channel/{key}/ready", dependencies=[Depends(grown_up)])
+    async def channel_ready(key: str, device: str = Device):
+        return {"ready": await on_channel(player.channel_ready, device, key)}
+
+    @router.get("/channel/{key}/live.m3u8", dependencies=[Depends(grown_up)])
+    async def channel_list(key: str, device: str = Device):
+        return _reply(await on_channel(player.channel, device, key), LIST)
 
     @router.get("/channel/{key}/n{number}.ts")
     async def channel_piece(key: str, number: int, device: str = Device):
         return _file(player.channel_piece(device, ("channel", key), number))
+
+    @router.get("/channel/{key}/init.mp4")
+    async def channel_opening(key: str, device: str = Device):
+        made = await player.channel_small_mp4(device, ("channel", key))
+        return _reply(made and made[0], MP4)
+
+    @router.get("/channel/{key}/n{number}.m4s")
+    async def channel_small_piece(key: str, number: int, device: str = Device):
+        made = await player.channel_small_mp4(device, ("channel", key), number)
+        return _reply(made and made[1], MP4)
 
     @router.get("/message")
     async def message(device: str = Device):

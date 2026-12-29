@@ -251,7 +251,8 @@ function drawShow() {
       make("small", { className: "plot", textContent: ep.plot ?? "" })))));
 }
 
-// The player. play() must run right in the tap, or Safari refuses the sound.
+// The player. play() or load() must run right in the tap, or Safari refuses the sound. After a load() in the tap,
+// play() may come later.
 
 let now = null, started = false, savedAt = 0, startedAt = 0, pausedAt = 0, retriedAt = 0, alone = 0, asked = 0;
 const live = () => now?.kind === "channel";
@@ -263,8 +264,25 @@ function note(text, button, work) {
 function startAt(position) {
   started = false; pausedAt = 0; asked = Date.now();
   now.wanted = position;
-  const path = live() ? `channel/${encodeURIComponent(now.key)}/live.m3u8` : `series/${now.series.id}/${now.episode.id}/master.m3u8`;
   note("Starting…");
+  if (!live()) return setVideo(`series/${now.series.id}/${now.episode.id}/master.m3u8`, position);
+  v.removeAttribute("src"); v.load();
+  startChannel(now, asked);
+}
+// Shows how far a channel is, and hands it to the player when enough of it is there.
+async function startChannel(mine, tried) {
+  const path = `channel/${encodeURIComponent(mine.key)}/`, same = () => now === mine && asked === tried;
+  while (same()) {
+    let reply, body = {};
+    try { reply = await fetch(`/watch/${device}/${path}ready?person=${person.id}`); body = await reply.json(); } catch {}
+    if (!same()) return;
+    if (!reply?.ok) return note(reply?.status === 503 && body.detail || "This channel doesn't start.", "Try again", () => startAt(0));
+    if (body.ready >= 1) return setVideo(path + "live.m3u8", 0);
+    note(`Getting ready… ${Math.round(body.ready * 100)}%`);
+    await new Promise(done => setTimeout(done, 700));
+  }
+}
+function setVideo(path, position) {
   v.src = `/watch/${device}/${path}?person=${person.id}&start=${position.toFixed(1)}&t=${asked}`;
   v.play().catch(e => { if (e.name === "NotAllowedError") note("Tap the play button on the picture."); });
 }

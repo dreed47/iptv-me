@@ -3,6 +3,10 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.30
+
+- The **Watch** page now shows the picture of every kind of live channel on an iPad. Some channels had only sound.
+
 ## 0.29
 
 - The **Watch** page for an iPad is shorter and all yours. **On now** has only your favorite channels, and the series are only the ones on your watchlist. **Keep watching** still has every series that you started.
