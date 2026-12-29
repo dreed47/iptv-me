@@ -151,6 +151,14 @@ class PageTest(unittest.TestCase):
         self.assertEqual(self.player.runs, 2)
         self.assertEqual(self.get("series/5/77/100.ts").status_code, 404)
 
+    def test_a_movie_plays_from_its_place(self):
+        reply = self.get("movie/11/master.m3u8?person=1&start=100")
+        self.assertEqual(reply.status_code, 200)
+        self.assertEqual(self.player.url, "http://manager.test/api/tv/movies/11/stream")
+        self.assertEqual(self.player.what, ("movie", "11"))
+        self.assertEqual(self.get("movie/11/16.ts").content, b"piece 16")
+        self.assertEqual(self.get("movie/nope/master.m3u8?person=1").status_code, 404)
+
     def test_subtitles(self):
         self.get("series/5/77/master.m3u8?person=1")
         self.assertIn("Hello", self.get("series/5/77/0.vtt").text)
@@ -161,7 +169,7 @@ class PageTest(unittest.TestCase):
     def test_only_a_grown_up_can_start_something(self):
         kids = self.http.post("/api/people", json={"name": "Little", "kids": True}).json()
         kid = next(p["id"] for p in kids["people"] if p["kids"]) if "people" in kids else kids["id"]
-        for path in ("series/5/77/master.m3u8", "channel/18/live.m3u8", "channel/18/ready"):
+        for path in ("series/5/77/master.m3u8", "movie/11/master.m3u8", "channel/18/live.m3u8", "channel/18/ready"):
             self.assertGreaterEqual(self.get(f"{path}?person={kid}").status_code, 400)
         self.assertEqual(self.player.runs, 0)
 

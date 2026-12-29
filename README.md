@@ -206,21 +206,21 @@ The server has a simple page for a browser, made for an iPad: `http://HOST:5110/
 nothing can change by accident. In Safari, choose **Share** and then **Add to Home Screen** to give it its own icon.
 
 1. Choose your profile.
-2. Choose an episode under **Keep watching**, a series on your watchlist, or a channel under **On now**.
+2. Choose a movie or an episode under **Keep watching**, a series on your watchlist, or a channel under **On now**.
 
-The page and the TV share your place in each episode. Subtitles are on when the episode has them in your language.
+The page and the TV share your place in each movie and episode. Subtitles are on when the file has them in your language.
 You can turn them off in the player's menu, and the page remembers that.
 
 **On now** has the profile's favorite IPTV channels. The series are the ones on the profile's watchlist. Change both on
 the TV: hold **OK** on a channel, or open a series and add it to the watchlist. You can also choose favorite channels
-under **Channels** on the settings page. **Keep watching** has every series that the profile started.
+under **Channels** on the settings page. **Keep watching** has movies you have not finished, and every series that the profile started.
 
 What to know:
 
 - One device can watch on this page at a time. TVs don't count.
 - It uses one of your provider's streams. When all are in use, it says so, and never cuts off a TV.
 - An episode can take from a few seconds to half a minute to start the first time.
-- It has no movies, antenna channels or kids profiles. Kids can use the TV app, which has their limits.
+- It has no antenna channels or kids profiles. Kids can use the TV app, which has their limits.
 
 ## Updates
 

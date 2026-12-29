@@ -106,7 +106,7 @@ if (!/^[a-z0-9]{16}$/.test(device ?? "")) {
   device = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, "0")).join("");
   keep.set("watch-device", device);
 }
-let everybody = [], person = null, series = [], show = null, season = null, homeAt = 0, homeTries = 0, saving = Promise.resolve();
+let everybody = [], person = null, series = [], movies = [], show = null, season = null, homeAt = 0, homeTries = 0, saving = Promise.resolve();
 
 function make(tag, props = {}, ...children) {
   const e = Object.assign(document.createElement(tag), props);
@@ -188,24 +188,32 @@ async function openHome() {
   let rows, config, guide;
   try {
     await saving;
-    [rows, config, guide] = await Promise.all([call("/api/series"), call("/api/config"), call("/api/guide").catch(() => ({ channels: {} }))]);
+    [rows, films, config, guide] = await Promise.all([
+      call("/api/series"), call("/api/movies"), call("/api/config"), call("/api/guide").catch(() => ({ channels: {} }))]);
   } catch { if (!homeAt && who === person) problem(openHome); return; }
   if (who !== person) return;
   const first = !homeAt;
-  homeAt = Date.now(); series = rows.series;
+  homeAt = Date.now(); series = rows.series; movies = films.movies;
   drawHome(config, guide.channels);
   if (first && $("show").hidden) view("home");
-  if (rows.loading && homeTries++ < 20) setTimeout(() => { if (!$("home").hidden) openHome(); }, 4000);
+  if ((rows.loading || films.loading) && homeTries++ < 20) setTimeout(() => { if (!$("home").hidden) openHome(); }, 4000);
 }
 function fill(id, cards, empty) {
   $(id).replaceChildren(...(cards.length || !empty ? cards : [make("p", { className: "empty", textContent: empty })]));
   $(id).parentElement.hidden = !cards.length && !empty;
 }
 function drawHome(config, guide) {
-  fill("keep", series.filter(s => s.watched && s.next).sort((a, b) => b.watched - a.watched).slice(0, 20).map(s => make("button", {
-    className: "wide", onclick: () => playEpisode(s, s.next),
-  }, art(s.backdrop || s.next.picture || s.poster, s.title, { part: partOf(s.next), isNew: s.next.new }),
-    make("span", { className: "name", textContent: s.title }), make("small", { textContent: codeOf(s.next) }))));
+  const going = [
+    ...movies.filter(m => m.watched && m.position).map(m => ({ at: m.watched, card: make("button", {
+      className: "wide", onclick: () => playMovie(m),
+    }, art(m.backdrop || m.poster, m.title, { part: partOf(m) }),
+      make("span", { className: "name", textContent: m.title }), make("small", { textContent: "Movie" })) })),
+    ...series.filter(s => s.watched && s.next).map(s => ({ at: s.watched, card: make("button", {
+      className: "wide", onclick: () => playEpisode(s, s.next),
+    }, art(s.backdrop || s.next.picture || s.poster, s.title, { part: partOf(s.next), isNew: s.next.new }),
+      make("span", { className: "name", textContent: s.title }), make("small", { textContent: codeOf(s.next) })) })),
+  ];
+  fill("keep", going.sort((a, b) => b.at - a.at).slice(0, 20).map(row => row.card));
   const poster = s => make("button", { className: "poster", onclick: () => goTo({ view: "show", id: s.id }) },
     art(s.poster, s.title, { isNew: s.new > 0 }), make("span", { className: "name", textContent: s.title }));
   fill("listed", series.filter(s => s.listed).sort((a, b) => b.listed - a.listed).map(poster),
@@ -265,7 +273,8 @@ function startAt(position) {
   started = false; pausedAt = 0; asked = Date.now();
   now.wanted = position;
   note("Starting…");
-  if (!live()) return setVideo(`series/${now.series.id}/${now.episode.id}/master.m3u8`, position);
+  if (!live()) return setVideo(now.kind === "movie"
+    ? `movie/${now.movie.id}/master.m3u8` : `series/${now.series.id}/${now.episode.id}/master.m3u8`, position);
   v.removeAttribute("src"); v.load();
   startChannel(now, asked);
 }
@@ -293,6 +302,10 @@ function openPlayer(what, name, position) {
   startAt(position);
 }
 function playChannel(key, name) { openPlayer({ kind: "channel", key }, name, 0); }
+function playMovie(m) {
+  alone = 0;
+  openPlayer({ kind: "movie", movie: m }, m.title, m.position || 0);
+}
 function playEpisode(s, ep, auto) {
   if (!auto) alone = 0;
   openPlayer({ kind: "episode", series: s, episode: ep }, `${s.title}: ${codeOf(ep)}${ep.name ? ", " + ep.name : ""}`, ep.position || 0);
@@ -317,8 +330,11 @@ function savePlace(ended) {
   if (!now || live() || !started || !isFinite(v.duration) || !(v.duration > 0)) return;
   savedAt = Date.now();
   const position = ended ? v.duration : Math.min(v.currentTime, v.duration);
-  now.episode.position = position < v.duration * 0.95 ? position : 0;
-  saving = fetch(`/api/series/${now.series.id}/episodes/${now.episode.id}/place?person=${person.id}`, { method: "PUT", keepalive: true,
+  const left = position < v.duration * 0.95 ? position : 0;
+  const path = now.kind === "movie"
+    ? `/api/movies/${now.movie.id}/place` : `/api/series/${now.series.id}/episodes/${now.episode.id}/place`;
+  if (now.kind === "movie") now.movie.position = left; else now.episode.position = left;
+  saving = fetch(`${path}?person=${person.id}`, { method: "PUT", keepalive: true,
     headers: { "Content-Type": "application/json" }, body: JSON.stringify({ position, length: v.duration }) }).catch(() => {});
 }
 function goOn(auto) {

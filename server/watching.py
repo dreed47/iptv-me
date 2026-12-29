@@ -1,4 +1,4 @@
-"""Plays an episode or a news channel in a tablet's browser, for the Watch page.
+"""Plays an episode, a movie or a news channel in a tablet's browser, for the Watch page.
 
 The picture is never converted, which would be far too slow on a small server. ffmpeg only repacks it into the short
 pieces that Safari asks for, and turns the sound into stereo AAC when it is anything else.
@@ -610,6 +610,12 @@ class Player:
     def current(self, device, what):
         return self.info if (self.device, self.what) == (device, what) else None
 
+    def _stopped(self):
+        return "This movie isn’t playing right now." if self.what and self.what[0] == "movie" else NO_EPISODE
+
+    def _refused(self):
+        return "This movie doesn’t play in a browser. Watch it on the TV." if self.what and self.what[0] == "movie" else CANT_PLAY
+
     async def _describe(self, url, language):
         if (url, language) in self.known:
             return self.known[url, language]
@@ -620,13 +626,13 @@ class Player:
             info = describe(await self._streams(url), times, length, is_mp4, language)
         except urllib.error.HTTPError as exc:
             logger.warning("Watch page: IPTV Manager answered %d", exc.code)
-            raise self._says(BUSY if exc.code == 429 else NO_EPISODE)
+            raise self._says(BUSY if exc.code == 429 else self._stopped())
         except OSError as exc:
-            logger.warning("Watch page: can't read the episode: %s", type(exc).__name__)
-            raise self._says(NO_EPISODE)
+            logger.warning("Watch page: can't read the %s: %s", self.what[0], type(exc).__name__)
+            raise self._says(self._stopped())
         except (ValueError, KeyError, IndexError, struct.error) as exc:
-            logger.warning("Watch page: can't play this episode: %s", exc)
-            raise self._says(CANT_PLAY)
+            logger.warning("Watch page: can't play this %s: %s", self.what[0], exc)
+            raise self._says(self._refused())
         logger.info("Watch page: read the index in %.1f s, %d pieces", time.monotonic() - began, len(info["starts"]))
         while len(self.known) >= KNOWN_MAX:
             self.known.pop(next(iter(self.known)))
@@ -639,7 +645,7 @@ class Player:
 
     def _collect(self):
         """Note the finished pieces: one is finished when the next one exists or ffmpeg ended well."""
-        if self.what is None or self.what[0] != "episode" or self.folder is None:
+        if self.what is None or self.what[0] == "channel" or self.folder is None:
             return
         made = sorted(int(path.stem) for path in self.folder.glob("*.ts"))
         if made and not (self.process and self.process.returncode == 0):
@@ -660,7 +666,7 @@ class Player:
     async def _start(self, number):
         await self._stop()
         info, start = self.info, self.info["starts"][number]
-        logger.info("Watch page: episode from %d s", start)
+        logger.info("Watch page: %s from %d s", self.what[0], start)
         self.first = self.last = number
         sound = ["-an"] if info["sound"] is None else [
             "-map", f"0:{info['sound']}", *(["-c:a", "copy"] if info["aac"] else ["-c:a", "aac", "-b:a", "192k", "-ac", "2"])]
@@ -696,7 +702,7 @@ class Player:
                         self.failures += 1
                         logger.warning("Watch page: ffmpeg ended with %d", ended)
                         if self.failures > 3:
-                            raise self._says(NO_EPISODE)
+                            raise self._says(self._stopped())
                         await asyncio.sleep(1)
                     await self._start(number)
             await asyncio.sleep(0.15)
@@ -711,7 +717,7 @@ class Player:
         try:
             head, video = await repack(path, info["sound"] is not None)
         except ValueError:
-            raise self._says(CANT_PLAY)
+            raise self._says(self._refused())
         if self.current(device, what) is info:
             self.head = self.head or head
         return head, video
@@ -850,13 +856,18 @@ def routes(player, grown_up, manager, language, channel_path):
             raise HTTPException(404, "No such device")
         return device
 
-    def episode(series: str, episode: str):
-        if not (DIGITS.fullmatch(series) and DIGITS.fullmatch(episode)):
-            raise HTTPException(404, "No such episode")
-        return "episode", series, episode
+    def digits(*parts):
+        if not all(DIGITS.fullmatch(part) for part in parts):
+            raise HTTPException(404, "Nothing here")
+        return parts
 
-    Device, Episode = Depends(known_device), Depends(episode)
-    title = "/series/{series}/{episode}"
+    def episode(series: str, episode: str):
+        return ("episode", *digits(series, episode))
+
+    def movie(movie: str):
+        return ("movie", *digits(movie))
+
+    Device = Depends(known_device)
 
     async def held(work):
         """The video element only learns that it failed. The page then asks for the message."""
@@ -865,48 +876,60 @@ def routes(player, grown_up, manager, language, channel_path):
         except CantWatch as exc:
             raise HTTPException(503, str(exc))
 
-    @router.get(title + "/master.m3u8", dependencies=[Depends(grown_up)])
-    async def episode_master(device: str = Device, what: tuple = Episode, start: float = 0):
-        base, (code, name) = await asyncio.to_thread(lambda: (manager(), language()))
-        start = min(max(start, 0), _START_MAX) if start == start else 0
-        url = f"{base}/api/tv/series/{what[1]}/episodes/{what[2]}/stream"
-        info = await held(player.episode(device, what, base, url, code, start))
-        return _reply(master(info, start if start < info["length"] - 5 else 0, code, name), LIST)
+    def add_file(name, path, depend, stream):
+        """The same player addresses for an episode and for a movie. stream(base, what) is IPTV Manager's file."""
 
-    @router.get(title + "/video.m3u8")
-    async def episode_video(device: str = Device, what: tuple = Episode, start: float = 0):
-        info = player.current(device, what)
-        return _reply(info and playlist(info, start), LIST)
+        async def open_master(device: str = Device, what: tuple = Depends(depend), start: float = 0):
+            base, (code, spoken) = await asyncio.to_thread(lambda: (manager(), language()))
+            start = min(max(start, 0), _START_MAX) if start == start else 0
+            info = await held(player.episode(device, what, base, stream(base, what), code, start))
+            return _reply(master(info, start if start < info["length"] - 5 else 0, code, spoken), LIST)
 
-    @router.get(title + "/words.m3u8")
-    async def episode_words(device: str = Device, what: tuple = Episode):
-        info = player.current(device, what)
-        return _reply(info and playlist(info, words=True), LIST)
+        async def video(device: str = Device, what: tuple = Depends(depend), start: float = 0):
+            info = player.current(device, what)
+            return _reply(info and playlist(info, start), LIST)
 
-    def in_range(number, device, what):
-        info = player.current(device, what)
-        if info is None or not 0 <= number < len(info["starts"]):
-            raise HTTPException(404, "Nothing here")
+        async def words_list(device: str = Device, what: tuple = Depends(depend)):
+            info = player.current(device, what)
+            return _reply(info and playlist(info, words=True), LIST)
 
-    @router.get(title + "/init.mp4")
-    async def episode_opening(device: str = Device, what: tuple = Episode):
-        return _reply(await held(player.opening(device, what)), MP4)
+        def in_range(number, device, what):
+            info = player.current(device, what)
+            if info is None or not 0 <= number < len(info["starts"]):
+                raise HTTPException(404, "Nothing here")
 
-    @router.get(title + "/{number}.ts")
-    async def episode_piece(number: int, device: str = Device, what: tuple = Episode):
-        in_range(number, device, what)
-        return _file(await held(player.piece(device, what, number)))
+        async def opening(device: str = Device, what: tuple = Depends(depend)):
+            return _reply(await held(player.opening(device, what)), MP4)
 
-    @router.get(title + "/{number}.m4s")
-    async def episode_small_mp4(number: int, device: str = Device, what: tuple = Episode):
-        in_range(number, device, what)
-        made = await held(player.small_mp4(device, what, number))
-        return _reply(made and made[1], MP4)
+        async def piece(number: int, device: str = Device, what: tuple = Depends(depend)):
+            in_range(number, device, what)
+            return _file(await held(player.piece(device, what, number)))
 
-    @router.get(title + "/{number}.vtt")
-    async def episode_cues(number: int, device: str = Device, what: tuple = Episode):
-        in_range(number, device, what)
-        return _reply(await player.words(device, what, number), VTT)
+        async def small(number: int, device: str = Device, what: tuple = Depends(depend)):
+            in_range(number, device, what)
+            made = await held(player.small_mp4(device, what, number))
+            return _reply(made and made[1], MP4)
+
+        async def cues(number: int, device: str = Device, what: tuple = Depends(depend)):
+            in_range(number, device, what)
+            return _reply(await player.words(device, what, number), VTT)
+
+        for suffix, endpoint, extra in (
+            ("/master.m3u8", open_master, {"dependencies": [Depends(grown_up)]}),
+            ("/video.m3u8", video, {}),
+            ("/words.m3u8", words_list, {}),
+            ("/init.mp4", opening, {}),
+            ("/{number}.ts", piece, {}),
+            ("/{number}.m4s", small, {}),
+            ("/{number}.vtt", cues, {}),
+        ):
+            endpoint.__name__ = name + "_" + suffix.strip("/").replace(".", "_").replace("{", "").replace("}", "")
+            router.add_api_route(path + suffix, endpoint, methods=["GET"], **extra)
+
+    add_file("episode", "/series/{series}/{episode}", episode,
+             lambda base, what: f"{base}/api/tv/series/{what[1]}/episodes/{what[2]}/stream")
+    add_file("movie", "/movie/{movie}", movie,
+             lambda base, what: f"{base}/api/tv/movies/{what[1]}/stream")
 
     async def on_channel(work, device, key):
         base, path = await asyncio.to_thread(lambda: (manager(), channel_path(key)))
