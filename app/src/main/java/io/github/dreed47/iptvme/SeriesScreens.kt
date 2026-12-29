@@ -89,6 +89,7 @@ fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: ((
                     Column(Modifier.width(620.dp), Arrangement.spacedBy(10.dp)) {
                         Text(show.title, color = white, fontSize = 32.sp, lineHeight = 38.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (show.facts.isNotEmpty()) Text(show.facts, color = quiet, fontSize = 17.sp)
+                        show.latest()?.let { Text("Latest episode: ${airDate(it)}", color = quiet, fontSize = 17.sp) }
                         if (show.plot.isNotEmpty()) Text(show.plot, color = white, fontSize = 17.sp, lineHeight = 23.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         val next = show.next
                         val first = show.episodes.firstOrNull()
@@ -133,7 +134,10 @@ fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: ((
                     }
                     if (e.new) NewBadge(Modifier.padding(horizontal = 14.dp))
                     if (e.watched) Text("✓ Watched", Modifier.padding(horizontal = 14.dp), fontSize = 16.sp)
-                    if (e.seconds >= 60) Text(spokenLength(e.seconds), Modifier.padding(start = 12.dp, end = 12.dp), fontSize = 16.sp)
+                    if (e.aired != null || e.seconds >= 60) Column(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(4.dp), Alignment.End) {
+                        e.aired?.let { Text(airDate(it), fontSize = 16.sp) }
+                        if (e.seconds >= 60) Text(spokenLength(e.seconds), fontSize = 16.sp)
+                    }
                 }
             }
             if (like.titles.isNotEmpty()) item(key = "like") { LikeRow(like, button, likeRow) }
@@ -174,7 +178,7 @@ fun EpisodeScreen(show: Series, e: Episode, onCast: (() -> Unit)?, onPlay: (star
         Column(Modifier.weight(1f), Arrangement.spacedBy(14.dp)) {
             Text(show.title, color = quiet, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(e.name.ifEmpty { e.code }, color = white, fontSize = 34.sp, lineHeight = 40.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(e.code, if (e.seconds >= 60) spokenLength(e.seconds) else null, if (e.watched) "✓ Watched" else null).joinToString("  ·  "), color = quiet, fontSize = 18.sp)
+            Text(listOfNotNull(e.code, e.aired?.let(::airDate), if (e.seconds >= 60) spokenLength(e.seconds) else null, if (e.watched) "✓ Watched" else null).joinToString("  ·  "), color = quiet, fontSize = 18.sp)
             if (e.plot.isNotEmpty()) Text(e.plot, color = white, fontSize = 19.sp, lineHeight = 26.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
             Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(16.dp)) {
                 Button({ onPlay(e.position) }, button.focusRequester(focus)) {

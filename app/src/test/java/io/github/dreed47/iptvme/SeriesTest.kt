@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class SeriesTest {
     private fun episode(season: Int, number: Int, name: String = "", seconds: Int = 0, position: Int = 0) =
@@ -16,12 +17,12 @@ class SeriesTest {
         val l = parseSeriesLibrary("""{"ok":true,"loading":true,"series":[
             {"id":"7","title":"Boats","year":"2005","is_4k":false,"added":"2026-12-01","plot":"P","genres":["Comedy"],"rating":"8.6",
              "poster":"http://p","backdrop":null,"seasons":2,"episode_count":30,"watched":12.75,
-             "next":{"id":"70","season":2,"number":4,"name":"Oars","plot":"","seconds":1200,"aired":"","picture":null,"position":300,"watched":false,"new":true},"new":2},
+             "next":{"id":"70","season":2,"number":4,"name":"Oars","plot":"","seconds":1200,"aired":"2026-12-10","picture":null,"position":300,"watched":false,"new":true},"new":2},
             {"id":"8","title":"New","year":null,"seasons":1,"episode_count":1,"next":null,"watched":0}]}""")
         assertTrue(l.loading)
         val (boats, new) = l.series
         assertEquals("2005  ·  2 seasons  ·  30 episodes  ·  Comedy  ·  Rated 8.6", boats.facts)
-        assertEquals(Episode("70", 2, 4, "Oars", seconds = 1200, position = 300, new = true), boats.next)
+        assertEquals(Episode("70", 2, 4, "Oars", seconds = 1200, position = 300, new = true, aired = LocalDate.of(2026, 12, 10)), boats.next)
         assertEquals(listOf(true, false), listOf(boats.new, new.new))
         assertEquals(listOf("S2 E4", 12L, 0.25f), listOf(boats.badge, boats.watched, boats.part))
         assertEquals("1 season  ·  1 episode", new.facts)
@@ -35,6 +36,20 @@ class SeriesTest {
         assertEquals(listOf("1.  Start", "3.  Episode 3"), s.episodes.map { it.line })
         assertEquals(listOf(true, false), s.episodes.map { it.watched })
         assertEquals(listOf(1, 0), s.seasons)
+    }
+
+    @Test fun readsAirDates() {
+        val s = parseSeries("""{"id":"7","title":"Boats","next":null,"episodes":[
+            {"id":"1","season":1,"number":1,"aired":"2026-12-10"},{"id":"2","season":1,"number":2,"aired":""},
+            {"id":"3","season":1,"number":3,"aired":"0000-00-00"},{"id":"4","season":1,"number":4,"aired":null},
+            {"id":"5","season":1,"number":5,"aired":"2027-01-07"},{"id":"6","season":0,"number":1,"aired":"2026-12-24"}]}""")
+        assertEquals(listOf("Thu, Dec 10, 2026", null, null, null, "Thu, Jan 7, 2027", "Thu, Dec 24, 2026"), s.episodes.map { it.aired?.let(::airDate) })
+        val today = LocalDate.of(2026, 12, 29)
+        assertNull("a later episode without a date hides it", s.latest(today))
+        assertEquals(LocalDate.of(2026, 12, 10), s.copy(episodes = s.episodes.filter { it.aired != null }).latest(today))
+        assertEquals("an earlier gap does not", LocalDate.of(2027, 1, 7), s.latest(LocalDate.of(2027, 1, 8)))
+        assertEquals(LocalDate.of(2026, 12, 24), s.copy(episodes = s.episodes.filter { it.season == 0 }).latest(today))
+        assertNull(show.latest(today))
     }
 
     @Test fun nextFollowsSeasonsButNotIntoSpecials() {

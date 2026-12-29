@@ -200,6 +200,8 @@ looks for new episodes every night at 5 AM, every 12 hours, and within 5 minutes
 - When an episode ends, the next one starts after 10 seconds. Press Back to stop it.
 - After three episodes with no button press, the app asks if you're still watching.
 - To mark an episode watched or not watched, open it from the list.
+- Each episode shows the day it aired, and the top of the page shows the date of the latest one. An episode has no
+  date when your provider doesn't send one, and the top line hides when the newest episode has none.
 
 ## Watch on an iPad
 

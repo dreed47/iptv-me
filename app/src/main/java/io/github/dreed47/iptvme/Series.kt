@@ -2,12 +2,15 @@ package io.github.dreed47.iptvme
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** One episode. Season 0 holds the specials. [position] is where it was left, in seconds, or 0. */
 data class Episode(
     val id: String, val season: Int, val number: Int, val name: String = "", val plot: String = "", val seconds: Int = 0,
     val picture: String? = null, val position: Int = 0, val watched: Boolean = false,
-    val new: Boolean = false,
+    val new: Boolean = false, val aired: LocalDate? = null,
 ) {
     /** "S2 E4", or "Special 4" */
     val code get() = if (season == 0) "Special $number" else "S$season E$number"
@@ -26,6 +29,17 @@ data class Series(
 ) : Title {
     override val part get() = next?.takeIf { it.seconds > 0 }?.let { it.position / it.seconds.toFloat() } ?: 0f
     override val badge get() = if (watched > 0) next?.code else if (is4k) "4K" else null
+
+    /**
+     * When the newest episode aired. Specials only count when there is nothing else, and dates still to come never do.
+     * Null when a later episode has no date, because an older date would then be wrong.
+     */
+    fun latest(today: LocalDate = LocalDate.now()): LocalDate? {
+        val all = episodes.filter { it.season != 0 }.ifEmpty { episodes }
+        val last = all.indexOfLast { it.aired != null && it.aired <= today }
+        if (last < 0 || all.drop(last + 1).any { it.aired == null }) return null
+        return all.mapNotNull { it.aired }.filter { it <= today }.maxOrNull()
+    }
 
     /** Regular seasons in order, then 0 for the specials. */
     val seasons get() = episodes.map { it.season }.distinct()
@@ -78,6 +92,9 @@ class Untouched {
     }
 }
 
+/** "Thu, Dec 10, 2026" */
+fun airDate(day: LocalDate): String = day.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.US))
+
 private fun counted(count: Int, noun: String) = if (count > 0) "$count $noun${if (count == 1) "" else "s"}" else null
 
 fun parseSeriesLibrary(json: String): SeriesLibrary {
@@ -98,4 +115,5 @@ fun series(o: JSONObject) = Series(
 private fun episode(o: JSONObject) = Episode(
     o.getString("id"), o.optInt("season"), o.optInt("number"), o.words("name"), o.words("plot"), o.optInt("seconds"),
     o.words("picture").ifEmpty { null }, o.optInt("position"), o.optBoolean("watched"), o.optBoolean("new"),
+    runCatching { LocalDate.parse(o.words("aired").take(10)) }.getOrNull(),       // providers leave it out, or send junk
 )

@@ -3,6 +3,10 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.33
+
+- A series now shows when each episode aired, such as **Thu, Dec 10, 2026**, and the date of its latest episode at the top.
+
 ## 0.32
 
 - The player's time bar now shows the time left on the right, such as **-1:23:45**, instead of the total length.
