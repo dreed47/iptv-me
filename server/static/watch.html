@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Watch</title>
+<meta name="theme-color" content="#16203F">
+<meta name="apple-mobile-web-app-title" content="Watch">
+<link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v=2">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32x32.png?v=2">
+<link rel="manifest" href="/static/watch.webmanifest?v=1">
+<style>
+:root { color-scheme: dark; --bg: #10162b; --card: #1d2747; --ink: #f1f3f9; --soft: #aeb8d3; --go: #ffc857; --on-go: #1d1503; --bad: #ffa08f; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 19px/1.4 system-ui, sans-serif; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:active { opacity: .7; }
+:focus-visible { outline: 3px solid var(--go); outline-offset: 3px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px;
+  padding: calc(env(safe-area-inset-top) + 10px) 24px 6px; }
+h1 { font-size: 30px; margin: 0; }
+h2 { font-size: 23px; margin: 26px 0 12px; }
+main { padding: 0 24px calc(env(safe-area-inset-bottom) + 50px); max-width: 1300px; margin: 0 auto; }
+#who { display: flex; align-items: center; gap: 10px; min-height: 52px; }
+.face { width: 46px; height: 46px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #2f6fb0; font-weight: 700; flex: none; }
+.face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#people { display: flex; flex-wrap: wrap; justify-content: center; gap: 44px; padding-top: 10vh; }
+#people button { text-align: center; font-size: 24px; }
+#people .face { width: 170px; height: 170px; font-size: 70px; margin: 0 auto 12px; }
+.strip { display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; margin: 0 -24px; padding: 4px 24px 8px; scroll-padding: 24px; scrollbar-width: none; }
+.strip::-webkit-scrollbar { display: none; }
+.strip > * { flex: none; }
+.wide { width: 290px; } .poster { width: 156px; } .channel { width: 220px; }
+#all { display: grid; align-items: start; grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); gap: 20px 16px; }
+#all .poster { width: auto; }
+.art { position: relative; display: block; background: var(--card); border-radius: 12px; overflow: hidden; }
+.art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.wide .art, .episode .art { aspect-ratio: 16/9; } .poster .art { aspect-ratio: 2/3; }
+.channel .art { aspect-ratio: 16/9; } .channel .art img { object-fit: contain; padding: 18px; }
+.art span { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 10px; font-weight: 700; color: var(--soft); overflow: hidden; }
+.bar { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: #0009; }
+.bar i { display: block; height: 100%; background: var(--go); }
+.new { position: absolute; top: 8px; left: 8px; background: var(--go); color: var(--on-go); border-radius: 6px; padding: 1px 8px; font-size: 15px; font-weight: 800; }
+.name { display: block; margin-top: 8px; font-weight: 600; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+small { display: block; color: var(--soft); font-size: 16px; line-height: 1.3; }
+.go { background: var(--go); color: var(--on-go); font-weight: 700; border-radius: 12px; min-height: 56px; padding: 10px 26px; }
+.plain { background: var(--card); border-radius: 12px; min-height: 52px; padding: 8px 20px; font-weight: 600; }
+#top { display: flex; gap: 26px; align-items: flex-start; margin-top: 18px; }
+#top .poster { width: 190px; flex: none; }
+#top p { color: var(--soft); margin: 8px 0 18px; max-width: 65ch; }
+#showName { font-size: 30px; margin: 0; }
+#seasons { display: flex; flex-wrap: wrap; gap: 10px; margin: 26px 0 8px; }
+#seasons [aria-pressed=true] { background: var(--go); color: var(--on-go); }
+.episode { display: flex; gap: 18px; align-items: center; width: 100%; padding: 10px 0; }
+.episode .art { width: 200px; flex: none; }
+.episode .name { margin: 0; }
+.episode .plot { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; margin-top: 4px; }
+.say { text-align: center; padding: 14vh 0; color: var(--soft); }
+.say button { margin-top: 16px; }
+#play { position: fixed; inset: 0; z-index: 5; background: #000; display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#playBar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; }
+#playName { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#stage { position: relative; flex: 1; min-height: 0; }
+video { width: 100%; height: 100%; background: #000; display: block; }
+#note { position: absolute; left: 50%; top: 14%; transform: translateX(-50%); width: max-content; max-width: 86%; text-align: center; background: #10162bee; border-radius: 14px; padding: 16px 24px; }
+#note button { margin-top: 12px; }
+@media (max-width: 600px) { #top { display: block; } #top .poster { width: 130px; margin-bottom: 14px; } .episode .art { width: 130px; } .plot { display: none !important; } h1 { font-size: 25px; } #people .face { width: 120px; height: 120px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Watch</h1>
+  <button id="back" class="plain" hidden>‹ Back</button>
+  <button id="who" hidden></button>
+</header>
+<main>
+  <div id="say" class="say" role="status">One moment…</div>
+  <div id="people" hidden></div>
+  <div id="home" hidden>
+    <section><h2>Keep watching</h2><div id="keep" class="strip"></div></section>
+    <section><h2>Your watchlist</h2><div id="listed" class="strip"></div></section>
+    <section><h2>On now</h2><div id="live" class="strip"></div></section>
+    <section><h2>All series</h2><div id="all"></div></section>
+  </div>
+  <div id="show" hidden>
+    <div id="top"></div>
+    <div id="seasons"></div>
+    <div id="episodes"></div>
+  </div>
+</main>
+<div id="play" role="dialog" aria-label="Player" hidden>
+  <div id="playBar"><button id="close" class="plain">‹ Back</button><div id="playName"></div><button id="next" class="plain" hidden>Next episode</button></div>
+  <div id="stage"><video id="v" controls playsinline preload="none"></video><div id="note" role="status" hidden></div></div>
+</div>
+<script>
+const $ = id => document.getElementById(id), v = $("v");
+const FACES = ["#2f6fb0", "#9a4f9e", "#b5572b", "#3c7f4c", "#7a6a1e", "#8c3a4b"];
+const SAVE_EVERY = 10000, IN_A_ROW = 3, LIVE_PAUSE = 20000;
+const keep = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, x) => { try { localStorage.setItem(k, x); } catch {} } };
+let device = keep.get("watch-device");
+if (!/^[a-z0-9]{16}$/.test(device ?? "")) {
+  // randomUUID() needs https, which a server at home rarely has.
+  device = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, "0")).join("");
+  keep.set("watch-device", device);
+}
+let everybody = [], person = null, series = [], show = null, season = null, homeAt = 0, homeTries = 0, saving = Promise.resolve();
+
+function make(tag, props = {}, ...children) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children.filter(Boolean));
+  return e;
+}
+async function call(path) {
+  const r = await fetch(path + (path.includes("?") ? "&" : "?") + "person=" + person.id);
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+function face(p) {
+  const f = make("div", { className: "face" });
+  if (p.picture) f.append(make("img", { src: p.picture, alt: "" }));
+  else { f.style.background = FACES[everybody.indexOf(p) % FACES.length]; f.textContent = [...p.name][0].toUpperCase(); }
+  return f;
+}
+function art(url, words, extra = {}) {
+  const box = make("div", { className: "art" }, make("span", { textContent: words }));
+  if (url) {
+    const img = make("img", { src: url, alt: "", loading: "lazy" });
+    img.onload = () => box.firstChild.remove();
+    img.onerror = () => img.remove();
+    box.append(img);
+  }
+  if (extra.isNew) box.append(make("div", { className: "new", textContent: "NEW" }));
+  if (extra.part > 0) { const i = make("i"); i.style.width = Math.min(100, extra.part * 100) + "%"; box.append(make("div", { className: "bar" }, i)); }
+  return box;
+}
+const codeOf = ep => (ep.season ? `Season ${ep.season}, episode ${ep.number}` : `Special ${ep.number}`);
+const partOf = ep => (ep.position && ep.seconds ? ep.position / ep.seconds : 0);
+
+// Pages. The browser's own Back, also a swipe from the edge, goes from the player to the series to the start.
+
+function view(name) {
+  for (const id of ["say", "people", "home", "show"]) $(id).hidden = id !== name;
+  $("back").hidden = name !== "show"; $("title").hidden = name === "show";
+  $("who").hidden = !person || name === "people";
+}
+function problem(again) {
+  $("say").replaceChildren("Can’t reach the server.", make("br"), make("button", { className: "go", textContent: "Try again", onclick: again }));
+  view("say");
+}
+const goTo = state => { history.pushState(state, ""); arrive(state); };
+function arrive(state) {
+  if (state?.view !== "play" && !$("play").hidden) shut();
+  if (state?.view === "play") { history.back(); return; }     // Forward, to a player that is gone
+  if (!person) choose();
+  else if (state?.view === "show") openShow(state.id);
+  else openHome();
+}
+onpopstate = e => arrive(e.state);
+$("back").onclick = $("close").onclick = () => history.back();
+
+async function begin() {
+  try { everybody = (await (await fetch("/api/people")).json()).people; } catch { return problem(begin); }
+  const grown = everybody.filter(p => !p.kids), saved = keep.get("watch-person");
+  person = grown.find(p => String(p.id) === saved) ?? (grown.length === 1 ? grown[0] : null);
+  history.replaceState({ view: "home" }, "");
+  arrive(history.state);
+}
+function choose() {
+  person = null;
+  $("title").textContent = "Who’s watching?";
+  $("people").replaceChildren(...everybody.filter(p => !p.kids).map(p => make("button", {
+    onclick: () => { person = p; keep.set("watch-person", p.id); homeAt = 0; openHome(); },
+  }, face(p), p.name)));
+  view("people");
+}
+$("who").onclick = () => { history.replaceState({ view: "home" }, ""); choose(); };
+
+// The start page
+
+async function openHome() {
+  $("title").textContent = "Watch";
+  $("who").replaceChildren(face(person), person.name);
+  if (homeAt) view("home"); else { $("say").textContent = "One moment…"; view("say"); }
+  const who = person;
+  let rows, config, guide;
+  try {
+    await saving;
+    [rows, config, guide] = await Promise.all([call("/api/series"), call("/api/config"), call("/api/guide").catch(() => ({ channels: {} }))]);
+  } catch { if (!homeAt && who === person) problem(openHome); return; }
+  if (who !== person) return;
+  const first = !homeAt;
+  homeAt = Date.now(); series = rows.series;
+  drawHome(config, guide.channels);
+  if (first && $("show").hidden) view("home");
+  if (rows.loading && homeTries++ < 20) setTimeout(() => { if (!$("home").hidden) openHome(); }, 4000);
+}
+function fill(id, cards) { $(id).replaceChildren(...cards); $(id).parentElement.hidden = !cards.length; }
+function drawHome(config, guide) {
+  fill("keep", series.filter(s => s.watched && s.next).sort((a, b) => b.watched - a.watched).slice(0, 20).map(s => make("button", {
+    className: "wide", onclick: () => playEpisode(s, s.next),
+  }, art(s.backdrop || s.next.picture || s.poster, s.title, { part: partOf(s.next), isNew: s.next.new }),
+    make("span", { className: "name", textContent: s.title }), make("small", { textContent: codeOf(s.next) }))));
+  const poster = s => make("button", { className: "poster", onclick: () => goTo({ view: "show", id: s.id }) },
+    art(s.poster, s.title, { isNew: s.new > 0 }), make("span", { className: "name", textContent: s.title }));
+  fill("listed", series.filter(s => s.listed).sort((a, b) => b.listed - a.listed).map(poster));
+  fill("all", series.map(poster));
+  const byKey = new Map(config.channels.map(c => [c.key ?? c.number, c]));
+  const wanted = [...new Set([...(config.settings.watch_channels ?? []), ...config.favorites])].filter(k => byKey.has(k));
+  const now = Date.now() / 1000;
+  fill("live", wanted.map(k => {
+    const c = byKey.get(k), on = (guide[k] ?? []).find(s => s.start <= now && now < s.end);
+    return make("button", { className: "channel", onclick: () => playChannel(k, c.name) },
+      art(c.image, c.name), make("span", { className: "name", textContent: c.name }), on && make("small", { textContent: on.title }));
+  }));
+}
+
+// A series
+
+async function openShow(id) {
+  if (show?.id !== id) { show = null; season = null; $("say").textContent = "One moment…"; view("say"); $("back").hidden = false; $("title").hidden = true; }
+  else view("show");
+  let found;
+  try { await saving; found = await call("/api/series/" + encodeURIComponent(id)); } catch { if (!show) { problem(() => openShow(id)); $("back").hidden = false; } return; }
+  if (history.state?.view !== "show" || history.state.id !== id) return;
+  const first = !show;
+  show = found; season ??= show.next?.season ?? show.episodes[0]?.season ?? 1;
+  drawShow(); view("show");
+  if (first) scrollTo(0, 0);
+}
+function drawShow() {
+  const next = show.next, started = show.watched > 0;
+  $("top").replaceChildren(make("div", { className: "poster" }, art(show.poster, show.title)), make("div", {},
+    make("h2", { id: "showName", textContent: show.title }), make("small", { textContent: [show.year, ...(show.genres ?? [])].filter(Boolean).join(" · ") }),
+    make("p", { textContent: show.plot ?? "" }),
+    next && make("button", { className: "go", onclick: () => playEpisode(show, next),
+      textContent: `▶ ${next.position ? "Resume" : started ? "Play next" : "Play"}: ${codeOf(next)}` })));
+  const seasons = [...new Set(show.episodes.map(ep => ep.season))].sort((a, b) => (a || 1e6) - (b || 1e6));
+  $("seasons").hidden = seasons.length < 2;
+  $("seasons").replaceChildren(...seasons.map(n => make("button", { className: "plain", textContent: n ? "Season " + n : "Specials", ariaPressed: String(n === season),
+    onclick: () => { season = n; drawShow(); } })));
+  $("episodes").replaceChildren(...show.episodes.filter(ep => ep.season === season).map(ep => make("button", { className: "episode", onclick: () => playEpisode(show, ep) },
+    art(ep.picture, String(ep.number), { part: ep.watched && !ep.position ? 1 : partOf(ep), isNew: ep.new }),
+    make("div", {}, make("span", { className: "name", textContent: `${ep.number}. ${ep.name || "Episode " + ep.number}` }),
+      make("small", { textContent: [ep.seconds && Math.round(ep.seconds / 60) + " min", ep.watched && !ep.position && "Watched"].filter(Boolean).join(" · ") }),
+      make("small", { className: "plot", textContent: ep.plot ?? "" })))));
+}
+
+// The player. play() must run right in the tap, or Safari refuses the sound.
+
+let now = null, started = false, savedAt = 0, startedAt = 0, pausedAt = 0, retriedAt = 0, alone = 0, asked = 0;
+const live = () => now?.kind === "channel";
+
+function note(text, button, work) {
+  $("note").hidden = !text;
+  $("note").replaceChildren(text || "", ...(button ? [make("br"), make("button", { className: "go", textContent: button, onclick: work })] : []));
+}
+function startAt(position) {
+  started = false; pausedAt = 0; asked = Date.now();
+  now.wanted = position;
+  const path = live() ? `channel/${encodeURIComponent(now.key)}/live.m3u8` : `series/${now.series.id}/${now.episode.id}/master.m3u8`;
+  note("Starting…");
+  v.src = `/watch/${device}/${path}?person=${person.id}&start=${position.toFixed(1)}&t=${asked}`;
+  v.play().catch(e => { if (e.name === "NotAllowedError") note("Tap the play button on the picture."); });
+}
+function openPlayer(what, name, position) {
+  if ($("play").hidden) { history.pushState({ view: "play" }, ""); $("play").hidden = false; document.body.style.overflow = "hidden"; }
+  now = what; retriedAt = 0;
+  $("playName").textContent = name; $("next").hidden = true;
+  startAt(position);
+}
+function playChannel(key, name) { openPlayer({ kind: "channel", key }, name, 0); }
+function playEpisode(s, ep, auto) {
+  if (!auto) alone = 0;
+  openPlayer({ kind: "episode", series: s, episode: ep }, `${s.title}: ${codeOf(ep)}${ep.name ? ", " + ep.name : ""}`, ep.position || 0);
+  const mine = now;
+  (s.episodes ? Promise.resolve(s) : call("/api/series/" + s.id)).then(all => {
+    if (now !== mine) return;
+    now.series = { ...s, episodes: all.episodes };
+    const at = all.episodes.findIndex(x => x.id === ep.id);
+    now.next = at < 0 ? null : all.episodes.slice(at + 1).find(x => !x.season === !ep.season);     // specials are a run of their own
+    $("next").hidden = !now.next;
+  }).catch(() => {});
+}
+function shut() {
+  savePlace(); now = null;
+  v.pause(); v.removeAttribute("src"); v.load();
+  if (v.webkitDisplayingFullscreen) v.webkitExitFullscreen();
+  $("play").hidden = true; document.body.style.overflow = ""; note("");
+  letGo();
+}
+const letGo = () => { navigator.sendBeacon(`/watch/${device}/stop`); };
+function savePlace(ended) {
+  if (!now || live() || !started || !isFinite(v.duration) || !(v.duration > 0)) return;
+  savedAt = Date.now();
+  const position = ended ? v.duration : Math.min(v.currentTime, v.duration);
+  now.episode.position = position < v.duration * 0.95 ? position : 0;
+  saving = fetch(`/api/series/${now.series.id}/episodes/${now.episode.id}/place?person=${person.id}`, { method: "PUT", keepalive: true,
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ position, length: v.duration }) }).catch(() => {});
+}
+function goOn(auto) {
+  const { series: s, next } = now;
+  if (auto && ++alone >= IN_A_ROW) return note("Still watching?", "Next episode", () => playEpisode(s, { ...next, position: 0 }));
+  playEpisode(s, { ...next, position: auto || next.watched ? 0 : next.position }, auto);
+}
+$("next").onclick = () => { savePlace(); alone = 0; goOn(false); };
+$("play").addEventListener("pointerdown", () => { alone = 0; });
+
+v.onplaying = () => {
+  if (!now) return;
+  note("");
+  if (started) return;
+  // Safari starts at the place the playlist names. This is for a browser that doesn't.
+  if (!live() && now.wanted > 5 && v.currentTime < now.wanted - 15) v.currentTime = now.wanted;
+  started = true; startedAt = savedAt = Date.now();
+  captions();
+};
+v.ontimeupdate = () => { if (started && !v.paused && !v.seeking && Date.now() - savedAt > SAVE_EVERY) savePlace(); };
+v.onpause = () => { pausedAt = Date.now(); if (!v.ended) savePlace(); };
+v.onplay = () => { if (live() && started && pausedAt && Date.now() - pausedAt > LIVE_PAUSE) startAt(0); };
+v.onended = () => {
+  if (!now) return;
+  if (live()) return startAt(0);
+  savePlace(true);
+  if (now.next) goOn(true); else history.back();
+};
+v.onerror = async () => {
+  if (!now) return;
+  const mine = now, tried = asked, position = started && !live() ? v.currentTime : now.wanted;
+  let message = "";
+  try { message = (await (await fetch(`/watch/${device}/message`)).json()).message; } catch {}
+  if (now !== mine || tried !== asked) return;
+  if (!message && Date.now() - retriedAt > 60000) { retriedAt = Date.now(); return startAt(position); }
+  note(message || "It stopped.", "Try again", () => startAt(position));
+};
+
+// Subtitles are on when the episode has them, until this person turns them off in the player's menu.
+
+const words = () => [...v.textTracks].filter(t => t.kind === "subtitles" || t.kind === "captions");
+const offKey = () => "watch-words-off-" + person.id;
+function captions() {
+  const tracks = words();
+  if (!tracks.length || live()) return;
+  if (keep.get(offKey()) === "yes") tracks.forEach(t => { t.mode = "disabled"; });
+  else if (!tracks.some(t => t.mode === "showing")) tracks[0].mode = "showing";
+}
+v.textTracks.addEventListener("addtrack", () => { if (now) captions(); });
+v.textTracks.addEventListener("change", () => {
+  if (!now || live() || !started || Date.now() - startedAt < 3000 || !words().length) return;
+  keep.set(offKey(), words().some(t => t.mode === "showing") ? "no" : "yes");
+});
+
+addEventListener("pagehide", () => { if (now) { savePlace(); letGo(); } });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) savePlace();
+  else if (person && !now && !$("home").hidden && Date.now() - homeAt > 60000) openHome();
+});
+begin();
+</script>
+</body>
+</html>

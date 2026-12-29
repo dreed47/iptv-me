@@ -3,6 +3,12 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.28
+
+- Watch on an **iPad**: open the new **Watch** page in its browser. Choose your profile, and continue a series where you stopped on the TV. The TV also knows where you stopped on the iPad.
+- **Watch** has your watchlist, all series in the library, and live channels: your favorites, and the ones that you choose under **Channels** on the settings page.
+- Subtitles are on when an episode has them in your language. One device can use the page at a time, and it never cuts off a TV.
+
 ## 0.27
 
 - Spare buttons on your remote can now open **Guide**, **My team**, **Search** or **Keep watching** from anywhere. You choose the buttons in the Button Guard app.

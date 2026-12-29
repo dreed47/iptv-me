@@ -200,6 +200,27 @@ looks for new episodes every night at 5 AM, every 12 hours, and within 5 minutes
 - After three episodes with no button press, the app asks if you're still watching.
 - To mark an episode watched or not watched, open it from the list.
 
+## Watch on an iPad
+
+The server has a simple page for a browser, made for an iPad: `http://HOST:5110/watch`. It has no settings, so
+nothing can change by accident. In Safari, choose **Share** and then **Add to Home Screen** to give it its own icon.
+
+1. Choose your profile.
+2. Choose an episode under **Keep watching**, a series on your watchlist or in the library, or a channel under **On now**.
+
+The page and the TV share your place in each episode. Subtitles are on when the episode has them in your language.
+You can turn them off in the player's menu, and the page remembers that.
+
+**On now** shows the IPTV channels that you choose for it, then the profile's favorites. To choose channels, open
+**Channels** on the settings page, select **⋯** next to a channel, and tick **On the Watch page**.
+
+What to know:
+
+- One device can watch on this page at a time. TVs don't count.
+- It uses one of your provider's streams. When all are in use, it says so, and never cuts off a TV.
+- An episode can take from a few seconds to half a minute to start the first time.
+- It has no movies, antenna channels or kids profiles. Kids can use the TV app, which has their limits.
+
 ## Updates
 
 **On the TV:** when a new version is ready, Home has the button **Update to** with its number. It shows

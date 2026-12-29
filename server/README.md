@@ -3,9 +3,11 @@
 Settings for the IPTV Me TV app, and the web page that edits them. It reads the
 channel lists from IPTV Manager and an optional HDHomeRun. The only thing it
 changes there is the library, when you add or remove a title from the TV. Video goes
-straight from those to the TV, so playback continues if this container is down.
+straight from those to the TV, so playback on the TV continues if this container is down.
+Only video for the Watch page goes through this server.
 
 - Web page: `http://HOST:5110/`
+- Watch page, for an iPad: `http://HOST:5110/watch`. See [Watch page](#watch-page)
 - TV app reads: `GET /api/config`
 - TV app reports viewing: `POST /api/sessions`
 - TV app lists games: `GET /api/games/SPORT` (`nfl`, `ncaaf`,
@@ -58,6 +60,21 @@ It gets the newest version, builds it, and restarts the server. Your settings st
 fails, the running copy stays up. To never ask GitHub, set `UPDATE_CHECK=off` in `.env` and run
 `docker compose up -d`.
 
+### Watch page
+
+`/watch` plays series and live IPTV channels in a browser. A browser can't play what most providers send, so
+`ffmpeg` repackages it into short pieces (HLS) while you watch. The picture isn't converted, so this needs
+little processor time. The pieces are in the container's temporary folder, and are deleted while you watch and when
+you stop.
+
+- `ffmpeg` makes the image about 600 MB. The first build takes a few minutes longer.
+- The container may use 512 MB of memory and one processor core. To change that, set `MEMORY_LIMIT` and `CPU_LIMIT` in `.env`.
+- IPTV Manager sees one more screen, with this server's address. That is why one device can watch at a time.
+- The stream stops 40 seconds after a browser stops asking for video.
+- The channels to show for everyone are in the setting `watch_channels`: `PUT /api/settings` with
+  `{"changes":{"watch_channels":["5","12"]}}`.
+- It is tested with Safari on an iPad. Other browsers may not play live channels, or video in HEVC.
+
 ### Streaming rows
 
 Optional. They need a free API key from [themoviedb.org](https://www.themoviedb.org/settings/api).
@@ -80,3 +97,5 @@ home network. Don't open it to the internet.
 ```bash
 uv run --with fastapi --with httpx --with tzdata python -m unittest discover -s tests
 ```
+
+The tests that make real video need `ffmpeg`, and are skipped without it.

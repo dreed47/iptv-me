@@ -42,7 +42,8 @@ Set them up in this order:
 What depends on what:
 
 - The TV gets video straight from IPTV Manager and the HDHomeRun, not from the IPTV Me server. So
-  the TV must be able to reach all of them on the home network.
+  the TV must be able to reach all of them on the home network. Only the page for an iPad, `/watch`, gets
+  its video through the IPTV Me server.
 - IPTV Manager must run with `STREAM_ENGINE=engine`, and be new enough to answer
   `/api/tv/channels`.
 - Channels are added in IPTV Manager, never here. That lineup is shared with Plex, Jellyfin and
@@ -147,6 +148,7 @@ Everything is also on the web page `$ME`. All calls take and return JSON. Read f
 | Hide a channel | `PUT /api/channels/NUMBER` with `{"shown":false}` |
 | Antenna networks | `PUT /api/channels/ant:8.1` with `{"network":"NBC"}` (`Fox`, `CBS`, `NBC` or `ABC`). Games then offers the free antenna channel first. |
 | Teams | `PUT /api/settings` with `{"changes":{"teams":{"nfl":["CHI"],"nba":["CHI"]}}}`. This replaces the teams of every sport. Get the codes from `GET /api/sports`. |
+| Channels on the Watch page | Only if the user wants to watch on an iPad. `PUT /api/settings` with `{"changes":{"watch_channels":["5","12"]}}`, IPTV channel numbers. News is a good choice. Each profile's favorites show there anyway. |
 | Language | `PUT /api/settings` with `{"changes":{"language":"en"}}` (`en`, `es`, `fr`, `de`, `it`, `pt`, `nl`, `pl` or `tr`) |
 | Hide a streaming service | `PUT /api/settings` with `{"changes":{"hidden_services":["hulu"]}}` |
 | Kids channels | `PUT /api/kids/channel/NUMBER` with `{"allowed":true}` |
@@ -215,6 +217,7 @@ Tell the user, in a few lines:
 
 - the two web pages: IPTV Manager for channels, movies and series; IPTV Me for favorites, profiles,
   teams and playback
+- to watch series and live channels on an iPad: open `$ME/watch` in Safari, then choose **Share** and **Add to Home Screen**. One device at a time
 - on the TV: hold OK on a channel to make it a favorite, and hold OK on a favorite to move or remove it; while watching, press Left for the channel list and OK for options; hold Back from anywhere to search
 - how many people can watch at once
 - how to update the app: Home on the TV shows a button when a new version is ready. The first time, the TV
@@ -233,6 +236,7 @@ Tell the user, in a few lines:
 | A channel is missing | Add it to the lineup in IPTV Manager. |
 | No guide for a channel | Choose its guide in IPTV Manager, at `/epg/channel-map`. |
 | The app says that it needs a newer server | Run `iptv-me/server/update.sh` when nobody is watching. |
+| The Watch page says that another device is watching | One device can use it at a time. Stop the other one, or wait 40 seconds after it is closed. |
 | No streaming rows | Check `TMDB_KEY`. The first build of the rows takes a while. |
 | **Movies** or **Series** is empty | That page shows only the library. Pick titles on IPTV Manager's `/library` page, or search for a title in the app and play it. |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The app on the TV was built by hand, so it has another signing key. Remove it and install the published one. Ask first: this erases what is stored on the TV, such as the server address and captions choice. |

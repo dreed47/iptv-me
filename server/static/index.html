@@ -129,6 +129,7 @@ a { color: var(--go); }
     </div>
     <input type="search" id="find" placeholder="Find by name or number" aria-label="Find a channel">
     <p class="tip">Untick a channel to hide it on the TV. Select ⋯ to change its picture mode or make it a favorite.</p>
+    <p class="tip">Watch series and news in a browser, for example on an iPad: <a href="/watch">open the Watch page</a>.</p>
     <div id="channels"></div>
     <button id="all" class="wide" hidden></button>
   </section>
@@ -372,6 +373,11 @@ function options(c, key, antenna, put, reload) {
     s.value = c.choice === c.guess || (c.choice === "none" && !c.guess) ? "" : c.choice ?? "";
     s.onchange = () => put({ network: s.value || null });
     box.append(make("label", {}, "Network, used to find games", s));
+  }
+  if (!antenna) {
+    const text = "On the Watch page", tick = make("input", { type: "checkbox", checked: settings.watch_channels.includes(key), ariaLabel: `${c.name}: ${text}` });
+    tick.onchange = () => saveSettings({ watch_channels: [...settings.watch_channels.filter(k => k !== key), ...(tick.checked ? [key] : [])] });
+    box.append(make("label", {}, text, tick));
   }
   people.filter(p => !p.kids).forEach(p => {
     const text = `On ${p.name}’s Home screen`, star = make("input", { type: "checkbox", checked: c.favorites.includes(p.id), ariaLabel: `${c.name}: ${text}` });

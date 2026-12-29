@@ -59,8 +59,11 @@ DEFAULTS = {
     "retry_seconds": 1,         # first wait before reconnecting; the app backs off from here
     "teams": {sport: [] for sport in SPORTS},
     "hidden_services": [],      # streaming services left off the home screen, so a new one starts as shown
+    "watch_channels": [],       # IPTV channels offered to everybody on the Watch page, by number
     "kids_youtube": False,      # a button to the YouTube app, which has its own profiles, on the kids' home screen
 }
+
+WATCH_CHANNELS_MAX = 30
 
 _INTS = {
     "fast_seconds": (1, 60), "balanced_seconds": (1, 60), "smooth_seconds": (1, 60),
@@ -120,6 +123,11 @@ def check(key, value):
                     raise ValueError(f"Unknown team: {code}")
             clean[sport] = list(dict.fromkeys(codes))
         return clean
+    if key == "watch_channels":
+        if (not isinstance(value, list) or len(value) > WATCH_CHANNELS_MAX
+                or any(not isinstance(number, str) or not 0 < len(number) <= 20 for number in value)):
+            raise ValueError(f"watch_channels must be a list of at most {WATCH_CHANNELS_MAX} channel numbers")
+        return list(dict.fromkeys(value))
     if key == "hidden_services":
         known = [service for service, _, _ in SERVICES]
         if not isinstance(value, list) or any(service not in known for service in value):
@@ -280,11 +288,11 @@ class Store:
         return self.settings()
 
     def reset_settings(self):
-        """Back to normal playback. The language, sources, teams, streaming services, what kids see, channels and history stay."""
+        """Back to normal playback. The language, sources, teams, streaming services, Watch page, what kids see, channels and history stay."""
         with self._db() as con:
             con.execute(
                 """DELETE FROM settings
-                   WHERE key NOT IN ('language', 'teams', 'hidden_services', 'kids_youtube', 'manager_url', 'antenna_url', 'pin')"""
+                   WHERE key NOT IN ('language', 'teams', 'hidden_services', 'watch_channels', 'kids_youtube', 'manager_url', 'antenna_url', 'pin')"""
             )
         return self.settings()
 

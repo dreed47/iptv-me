@@ -10,10 +10,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
-from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -26,9 +26,10 @@ from guide import Guide
 from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, pick_title, fetch_movie, fetch_movies
 from playing import Playing
 from series import Series, fetch_series, fetch_series_list
-from store import ANTENNA, CHARACTERS, FEED, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, character_address, check_address
+from store import ANTENNA, CHARACTERS, FEED, LANGUAGES, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, character_address, check_address
 from streaming import CREDIT, KidsStreaming, Streaming, fetch_tmdb, find_titles, with_library
 from updates import Updates
+from watching import Player, SmallReplies, routes
 
 logger = logging.getLogger("uvicorn.error")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -299,9 +300,16 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
                movies=fetch_movies, movie=fetch_movie, movie_pause=DETAILS_PAUSE_SECONDS,
                series_list=fetch_series_list, series=fetch_series, watch=0,
                tmdb_key="", tmdb=fetch_tmdb, find=find_titles, pick=pick_title,
-               found=fetch_found, updates=None):
-    app = FastAPI(title="IPTV Me", docs_url=None, redoc_url=None)
-    app.add_middleware(GZipMiddleware, minimum_size=10_000)     # a day of listings is large, and mostly repeats
+               found=fetch_found, updates=None, player=None):
+    player = player or Player()
+
+    @asynccontextmanager
+    async def lifespan(_):
+        yield
+        await player.close()                    # stop ffmpeg and remove its files
+
+    app = FastAPI(title="IPTV Me", docs_url=None, redoc_url=None, lifespan=lifespan)
+    app.add_middleware(SmallReplies, minimum_size=10_000)     # a day of listings is large, and mostly repeats
     store = Store(os.path.join(data_dir, "iptv-me.db"))
     games = Games(store, schedule, search)
     pictures = Pictures(store, pictures)
@@ -440,6 +448,21 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     @app.get("/", include_in_schema=False)
     def page():
         return FileResponse(os.path.join(HERE, "static", "index.html"), headers={"Cache-Control": "no-cache"})
+
+    @app.get("/watch", include_in_schema=False)
+    def watch_page():
+        return FileResponse(os.path.join(HERE, "static", "watch.html"), headers={"Cache-Control": "no-cache"})
+
+    def channel_path(key):
+        """Where IPTV Manager serves a channel of the lineup. The Watch page has no antenna channels."""
+        row = next((r for r in lineup()[0] if r.get("key", r["number"]) == key), None)
+        return row and (row.get("path") or "/auto/v" + urllib.parse.quote(row["number"], safe="."))
+
+    def spoken():
+        code = store.settings()["language"]
+        return code, LANGUAGES[code]
+
+    app.include_router(routes(player, grown_up, lambda: sources["manager"].address(), spoken, channel_path))
 
     @app.get("/health")
     def health():

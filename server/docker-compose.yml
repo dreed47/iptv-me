@@ -1,6 +1,7 @@
 services:
   app:
     build: .
+    init: true
     container_name: ${CONTAINER_NAME:-iptv-me}
     env_file:
       - .env
@@ -11,8 +12,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: ${MEMORY_LIMIT:-256m}
-          cpus: '${CPU_LIMIT:-0.5}'
+          memory: ${MEMORY_LIMIT:-512m}
+          cpus: '${CPU_LIMIT:-1.0}'
     restart: ${RESTART_POLICY:-unless-stopped}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5110/health', timeout=4)"]
