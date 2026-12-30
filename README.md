@@ -34,9 +34,12 @@ The profiles, channels, movies, series and game schedule in these pictures are m
 ## What you need
 
 - An Android TV or Google TV with Android 9 or later.
-- A recent [IPTV Manager](https://github.com/dreed47/iptv-manager), set up with your own provider
-  and running with `STREAM_ENGINE=engine`.
-- A computer that runs Docker, for the settings server.
+- [IPTV Manager](https://github.com/dreed47/iptv-manager#get-started), set up with your own provider.
+  Install it first. Its setup takes you from your provider's login to a channel that plays, and its last
+  page brings you here with the address you need. A new install works as it is. An older one needs
+  `STREAM_ENGINE=engine` in its `.env`.
+- A computer that stays on and runs Docker, for the settings server. It can be the one that runs IPTV
+  Manager.
 - Optional: an HDHomeRun tuner for antenna channels.
 - Optional: a free TMDB key for the streaming rows, **Cast**, suggestions of similar titles, and
   episode names and descriptions that your provider leaves out.
@@ -56,7 +59,17 @@ and set up IPTV Me for me. Ask me what you need to know first.
 ```
 
 It sets up IPTV Manager first if you don't have it, then the settings server, your channels and
-favorites, and the TV app. See [agent.md](agent.md). To do it by hand, read on.
+favorites, and the TV app. See [agent.md](agent.md).
+
+## Set up by hand
+
+1. Set up [IPTV Manager](https://github.com/dreed47/iptv-manager#get-started). You don't need to pick
+   channels there: you can find and add them on the TV.
+2. Install the server: see [server/README.md](server/README.md#run). Open its page at
+   `http://<this computer's address>:5110`, and enter IPTV Manager's address under **Sources**.
+3. Put the app on the TV: see [Install it on the TV](agent.md#step-6-install-it-on-the-tv).
+4. Open **IPTV Me** on the TV, and type the server's address, such as `192.168.1.50:5110`.
+5. Choose **Search**, and play a channel, a movie or a series.
 
 ## Server
 

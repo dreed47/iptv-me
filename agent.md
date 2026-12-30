@@ -86,8 +86,9 @@ list with your suggested answers:
 ## Step 2: IPTV Manager
 
 If it's not running, do all of its
-[agent.md](https://raw.githubusercontent.com/dreed47/iptv-manager/master/agent.md) now, with the
-starter channels, then come back. Don't ask the same questions twice.
+[agent.md](https://raw.githubusercontent.com/dreed47/iptv-manager/master/agent.md) now, then
+come back. Don't ask the same questions twice. Picking channels there is optional, because the user can
+add them on the TV.
 
 If it's running, check it. `$MANAGER` is its LAN address, such as `http://192.168.1.50:5005`.
 
@@ -100,7 +101,9 @@ curl -s "$MANAGER/lineup.json" | python3 -c 'import json,sys; print(len(json.loa
   still building its index. 404 means that it has no provider yet, or is too old. If the second
   command lists channels, it's too old: offer to update it with its `update.sh` when nobody is
   watching.
-- 0 channels: build the lineup with step 4 of its `agent.md`.
+- 0 channels is fine if they watch only in IPTV Me. To fill the list, send the user to
+  `$MANAGER/setup/channels`, or see step 4 of its `agent.md`. If the page doesn't exist, IPTV Manager is
+  older: use step 4.
 - Check that its `.env` has `STREAM_ENGINE=engine`. If not, tell the user what it changes (Plex,
   Jellyfin and Emby use the same engine), get a yes, add it, and run `docker compose up -d` there.
 
