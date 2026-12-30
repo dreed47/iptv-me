@@ -74,7 +74,7 @@ fun rememberNow(): Long {
 @Composable
 fun GuideScreen(all: List<Channel>, guide: Guide, last: String?, inside: Boolean, onLeave: () -> Unit, onFavorite: ((Channel) -> Unit)?, onPick: (Channel) -> Unit) {
     // Favorites come first, in the viewer's order. Of the others, those without listings go last, so they don't break up the ones that have some.
-    val channels = remember(all, guide) { all.sortedBy { it.key !in guide }.favoritesFirst() }
+    val channels = remember(all, guide) { all.sortedBy { guide[it.key].isNullOrEmpty() }.favoritesFirst() }
     val now = rememberNow()
     var picked by remember { mutableStateOf(Spot.start(channels.indexOfFirst { it.key == last }.coerceAtLeast(0), now)) }
     var top by remember { mutableIntStateOf(picked.row - ROWS / 2) }
@@ -158,7 +158,8 @@ fun GuideScreen(all: List<Channel>, guide: Guide, last: String?, inside: Boolean
                     Row(Modifier.width(nameWidth).fillMaxHeight().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         ChannelPicture(c, 70.dp, 48.dp, c.favorite)
                         Column(Modifier.padding(start = 8.dp)) {
-                            Text("${c.number}", color = white, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+                            val top = c.number.ifEmpty { c.tag ?: "" }
+                            if (top.isNotEmpty()) Text(top, color = white, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text(c.name, color = quiet, fontSize = 14.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }

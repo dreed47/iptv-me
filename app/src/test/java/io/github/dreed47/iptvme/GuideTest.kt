@@ -22,6 +22,13 @@ class GuideTest {
         assertEquals(mapOf("ant:8.1" to listOf(Show(10, 20, "A", "", "B"))), g)
     }
 
+    @Test fun saysNoGuideOnlyOnceThatIsKnown() {
+        val c = Channel("", "Garden", "", key = "feed:7", tag = "US")
+        assertEquals("US", c.underName(emptyMap()))                 // still on its way
+        assertEquals("US · No guide", c.underName(mapOf("feed:7" to emptyList())))
+        assertEquals("", Channel("9", "News", "").underName(mapOf("9" to emptyList())))
+    }
+
     @Test fun findsNowAndNext() {
         fun titles(at: Long) = shows.nowAndNext(at).let { (a, b) -> a?.title to b?.title }
         assertEquals("Movie" to "Short", titles(now))

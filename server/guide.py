@@ -75,7 +75,7 @@ class Guide:
         if not base:
             return {}
         with self.lock:
-            due = self.saved.get("base") != base or not 0 <= time.time() - self.saved["at"] < self.fresh
+            due = self.saved.get("base") != base or not 0 <= time.time() - self.saved["at"] < self.fresh or self.lacking()
             waited = self.tried is None or self.tried[0] != base or time.monotonic() - self.tried[1] > RETRY_SECONDS
             if due and waited and not (self.worker and self.worker.is_alive()):
                 self.tried = base, time.monotonic()
@@ -87,13 +87,49 @@ class Guide:
         saved = self.saved
         return saved["shows"] if saved.get("base") == base else {}
 
+    def lacking(self):
+        """Whether something is missing from the saved listings, however new they are."""
+        return False
+
+    def read(self, base):
+        shows = parse_guide(self.fetch(base), time.time())
+        if not shows:
+            raise ValueError("no listings")
+        return {"shows": shows}
+
     def load(self, base):
         try:
-            shows = parse_guide(self.fetch(base), time.time())
-            if not shows:
-                raise ValueError("no listings")
-            saved = {"base": base, "at": time.time(), "shows": shows}
+            saved = {"base": base, "at": time.time(), **self.read(base)}
             self.store.cache_put(self.cache, saved)
             self.saved = saved
+            self.tried = None           # only a failure has to wait before the next try
         except Exception as exc:
             logger.warning("Listings (%s) failed: %s", self.cache, type(exc).__name__)   # the full error can hold a key
+
+
+class AddedGuide(Guide):
+    """Listings of the channels people added. They come by channel, as these are not in IPTV Manager's own guide."""
+
+    def __init__(self, store, fetch, wanted, fresh_seconds):
+        super().__init__(store, "added", fetch, fresh_seconds)
+        self.wanted = wanted
+
+    def lacking(self):
+        return not self.names() <= set(self.saved.get("asked", ()))
+
+    def names(self):
+        return {channel["provider_name"] for channel in self.store.added_channels().values()}
+
+    def shows(self, base, wait=False):
+        """By the provider's name of a channel, which stays when its number changes. One without listings has an empty list,
+        and one nobody asked about yet isn't there."""
+        return super().shows(base, wait) if self.names() else {}
+
+    def read(self, base):
+        asked = self.wanted(self.store.added_channels())
+        answer = self.fetch(base, asked)
+        if len(answer) != len(asked):
+            raise ValueError("another number of channels")
+        # No listings for any of them is an answer too.
+        return {"asked": [c["name"] for c in asked],
+                "shows": {c["name"]: in_order(shows) for c, shows in zip(asked, answer)}}

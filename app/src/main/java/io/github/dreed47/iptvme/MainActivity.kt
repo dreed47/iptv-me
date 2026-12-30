@@ -397,6 +397,24 @@ private fun App(
         }
     }
 
+    // The server looks up the listings of a channel after someone adds it. That can take a minute or two.
+    val awaited = guide?.let { g -> config?.all?.filter { it.added && it.key !in g }?.map { it.key } }.orEmpty()
+    LaunchedEffect(server, visible, awaited) {
+        if (!visible || awaited.isEmpty()) return@LaunchedEffect
+        var wait = 5_000L
+        while (wait < GUIDE_FRESH_MILLIS) {
+            delay(wait)
+            wait *= 2
+            try {
+                guide = withContext(Dispatchers.IO) { server.guide() }
+            } catch (e: IOException) {
+                Log.w(LivePlayer.TAG, "listings: ${e.message}")
+            } catch (e: JSONException) {
+                Log.w(LivePlayer.TAG, "listings: ${e.message}")
+            }
+        }
+    }
+
     // Fresh each time Home or the movie list opens. Pictures and plots trickle in after new picks.
     val moviesOn = screen.takeIf { !busy && (it == Screen.HOME || it == Screen.MOVIES || it == Screen.SEARCH) }
     LaunchedEffect(server, visible, moviesOn) {

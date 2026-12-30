@@ -18,12 +18,12 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from adding import Adding, fetch_channels, fetch_current
+from adding import Adding, fetch_channels, fetch_current, fetch_kept_guide, wanted
 from because import Because
 from cast import Cast, blank, filled, grouped
 from finding import Finder, fetch_found
 from games import REGIONAL_SPORTS, Games, fetch_schedule, fetch_search, station_network
-from guide import Guide
+from guide import AddedGuide, Guide
 from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, pick_title, fetch_movie, fetch_movies
 from playing import Playing
 from series import Series, fetch_series, fetch_series_list
@@ -308,7 +308,8 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
                movies=fetch_movies, movie=fetch_movie, movie_pause=DETAILS_PAUSE_SECONDS,
                series_list=fetch_series_list, series=fetch_series, watch=0,
                tmdb_key="", tmdb=fetch_tmdb, find=find_titles, pick=pick_title,
-               found=fetch_found, find_channels=fetch_channels, current_channels=fetch_current, updates=None, player=None):
+               found=fetch_found, find_channels=fetch_channels, current_channels=fetch_current, added_guide=fetch_kept_guide,
+               updates=None, player=None):
     player = player or Player()
 
     @asynccontextmanager
@@ -345,6 +346,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         "manager": Guide(store, "manager", manager_guide, MANAGER_GUIDE_FRESH_SECONDS),
         "antenna": Guide(store, "antenna", antenna_guide, ANTENNA_GUIDE_FRESH_SECONDS),
     }
+    added_listings = AddedGuide(store, added_guide, wanted, MANAGER_GUIDE_FRESH_SECONDS)
     sources = {
         "manager": Source(store, "manager", "IPTV Manager", fetch, manager_url),
         "antenna": Source(store, "antenna", "an HDHomeRun", antenna),
@@ -357,6 +359,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         while True:
             try:
                 adding.refresh(sources["manager"].address())
+                added_listings.shows(sources["manager"].address())
             except Exception as exc:
                 logger.warning("The check of the added channels failed: %s", type(exc).__name__)
             for kind in (library, shows):
@@ -675,18 +678,31 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             "text": person["text"],
         }
 
+    def listings_of_added():
+        """{"feed:123": [show, ...]} for the channels people added, except new ones whose listings are on their way."""
+        listings = added_listings.shows(sources["manager"].address())
+        return {key: listings[c["provider_name"]] for key, c in store.added_channels().items() if c["provider_name"] in listings}
+
     @app.get("/api/guide")
     def guide(person: Viewer):
-        """Listings by channel key ("9" or "ant:8.1"), from what is on now to a day ahead. No listings, no key."""
+        """Listings by channel key ("9", "ant:8.1" or "feed:123"), from what is on now to a day ahead. No listings, no key,
+        except that an added channel gets an empty list once it is known to have none."""
         now = time.time()
         out = {}
+
+        def coming(listed):
+            return [s for s in listed if s["end"] > now and s["start"] < now + GUIDE_HOURS * 3600]
+
         for kind, rows in (("antenna", stations()[0]), ("manager", store.merge(lineup()[0]))):
             shown = kids_channels(rows) if person["kids"] else [r for r in rows if r["shown"]]
             listings = guides[kind].shows(sources[kind].address()) if shown else {}
             for r in shown:
-                coming = [s for s in listings.get(r["number"], ()) if s["end"] > now and s["start"] < now + GUIDE_HOURS * 3600]
-                if coming:
-                    out[r.get("key", r["number"])] = coming
+                if soon := coming(listings.get(r["number"], ())):
+                    out[r.get("key", r["number"])] = soon
+        added = [] if person["kids"] else adding.of(person["id"], store.merge(lineup()[0]))[0]
+        if added:
+            listings = listings_of_added()
+            out.update((r["key"], coming(listings[r["key"]])) for r in added if r["key"] in listings)
         return {"channels": out}
 
     @app.get("/api/source/{kind}")
@@ -928,6 +944,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         if favorite and number.startswith(FEED):
             if not adding.add(person["id"], number):
                 raise HTTPException(404, "Search for the channel again")
+            added_listings.shows(sources["manager"].address())      # start on its listings now
         elif favorite:
             store.save_favorite(person["id"], number, True)
         elif favorite is not None:
@@ -967,15 +984,18 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
 
     def on_channel(person, key, start=None):
         """A channel and its show that started then, or else the one on now. Without listings there is no show."""
+        def show_of(listed):
+            now = time.time()
+            show = next((s for s in listed if s["start"] == start), None)
+            return show or next((s for s in listed if s["start"] <= now < s["end"]), None)
+
         for kind, rows in (("antenna", stations()[0]), ("manager", store.merge(lineup()[0]))):
             rows = kids_channels(rows) if person["kids"] else rows
             channel = next((r for r in rows if r.get("key", r["number"]) == key), None)
             if channel:
-                listed = guides[kind].shows(sources[kind].address(), wait=False).get(channel["number"], ())
-                now = time.time()
-                show = next((s for s in listed if s["start"] == start), None)
-                return channel, show or next((s for s in listed if s["start"] <= now < s["end"]), None)
-        return (None if person["kids"] else adding.row(key)), None
+                return channel, show_of(guides[kind].shows(sources[kind].address(), wait=False).get(channel["number"], ()))
+        channel = None if person["kids"] else adding.row(key)
+        return channel, show_of(listings_of_added().get(key, ())) if channel else None
 
     def cast_on_air(show):
         return from_tmdb(cast.on_air, show) if show else []

@@ -9,7 +9,7 @@ import java.util.Locale
 /** One listing. Times are seconds since 1970. */
 data class Show(val start: Long, val end: Long, val title: String, val episode: String = "", val about: String = "")
 
-/** Listings by [Channel.key], in time order and never overlapping. A channel without listings has no entry. */
+/** Listings by [Channel.key], in time order and never overlapping. A channel without listings has no entry, or an empty one. */
 typealias Guide = Map<String, List<Show>>
 
 fun parseGuide(json: String): Guide {

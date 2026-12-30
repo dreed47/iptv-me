@@ -9,6 +9,8 @@ import urllib.request
 from store import FEED
 
 ANSWER_MAX_BYTES = 2_000_000
+GUIDE_MAX_BYTES = 40_000_000
+GUIDE_TIMEOUT_SECONDS = 600     # the first time, IPTV Manager downloads large guides
 FIND_TIMEOUT_SECONDS = 30       # the first search after a playlist refresh is slow
 KEEP = 1000                     # found channels to remember, so one can be added
 SHORTEST = 2
@@ -31,6 +33,24 @@ def fetch_current(base, wanted):
                                      {"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=FIND_TIMEOUT_SECONDS) as response:
         return json.loads(response.read(ANSWER_MAX_BYTES))["channels"]
+
+
+def fetch_kept_guide(base, wanted):
+    """The coming shows of these channels, in the same order."""
+    request = urllib.request.Request(f"{base}/api/tv/channels/guide", json.dumps({"channels": wanted}).encode(),
+                                     {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=GUIDE_TIMEOUT_SECONDS) as response:
+            return json.loads(response.read(GUIDE_MAX_BYTES))["channels"]
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:     # an IPTV Manager from before it could do this
+            return [[] for _ in wanted]
+        raise
+
+
+def wanted(added):
+    """How IPTV Manager wants to be asked about added channels."""
+    return [{"id": key.removeprefix(FEED), "name": channel["provider_name"]} for key, channel in added.items()]
 
 
 def as_row(key, title, tag):
@@ -112,7 +132,7 @@ class Adding:
         if not base or not added:
             return
         keys = list(added)
-        now = self.current(base, [{"id": k.removeprefix(FEED), "name": added[k]["provider_name"]} for k in keys])
+        now = self.current(base, wanted(added))
         moved = {key: f"{FEED}{c['id']}" for key, c in zip(keys, now) if c and f"{FEED}{c['id']}" != key}
         if moved:
             self.store.move_channels(moved)

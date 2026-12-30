@@ -249,6 +249,9 @@ fun gridStart(start: Int, favorites: Int, all: Int, columns: Int): Int {
     return (item - 1).coerceAtLeast(0)
 }
 
+/** What a tile says when nothing is known to be on. An added channel whose listings are still on their way has no entry in the guide. */
+fun Channel.underName(guide: Guide) = listOfNotNull(tag, "No guide".takeIf { added && guide[key]?.isEmpty() == true }).joinToString(" · ")
+
 /** One channel: its picture, and what is on now and next. A star marks a favorite. */
 @Composable
 fun ChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold: (() -> Unit)?, onPick: () -> Unit) {
@@ -266,7 +269,7 @@ fun ChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold:
                 if (show != null) {
                     Text(show.title, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Until ${clock(show.end)}", fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1)
-                } else if (c.tag != null) Text(c.tag, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else if (c.underName(guide).isNotEmpty()) Text(c.underName(guide), fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (next != null) {
                     // With nothing on now, there is no "Until" above to say when this starts.
                     val at = if (show?.end == next.start) "" else " at ${clock(next.start)}"

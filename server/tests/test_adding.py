@@ -1,6 +1,8 @@
 import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -22,7 +24,7 @@ class AddingTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.tmp.cleanup)
-        self.house, self.asked, self.broken = list(HOUSE), [], None
+        self.house, self.asked, self.broken, self.listed = list(HOUSE), [], None, []
         self.offered = [channel("100", "US", "News One"), channel("101", "UK", "News One"), channel("102", "US", "Garden")]
         self.start()
         self.client.post("/api/people", json={"name": "Other", "kids": False})
@@ -32,13 +34,26 @@ class AddingTest(unittest.TestCase):
     def start(self):
         self.client = TestClient(main.create_app(
             self.tmp.name, "http://manager.test", fetch=lambda base: main.parse_lineup(self.house),
-            find_channels=self.find, movie_pause=0))
+            manager_guide=lambda base: "<tv/>", find_channels=self.find, added_guide=self.listings, movie_pause=0))
 
     def find(self, base, text, language):
         if self.broken:
             raise self.broken
         self.asked.append((base, text, language))
         return self.offered
+
+    def listings(self, base, wanted):
+        """"Garden" always has a show on. Nothing is known about the others."""
+        self.listed.append([c["id"] for c in wanted])
+        now = int(time.time())
+        show = {"start": now - 600, "end": now + 600, "title": "Roses", "episode": "", "about": ""}
+        return [[show, {**show, "start": now + 90000, "end": now + 90600}] if "Garden" in c["name"] else [] for c in wanted]
+
+    def guide(self, who="Me"):
+        for thread in threading.enumerate():
+            if getattr(getattr(thread, "_target", None), "__name__", "") == "load":
+                thread.join(5)
+        return self.client.get("/api/guide", params=self.by(who)).json()["channels"]
 
     def search(self, text="news", who="Me"):
         return self.client.get("/api/channels/find", params={"q": text, **self.by(who)})
@@ -89,6 +104,20 @@ class AddingTest(unittest.TestCase):
         self.assertEqual(len(self.config("Other")["channels"]), 3)
         self.client.delete(f"/api/people/{self.people['Other']}")
         self.assertEqual(Store(os.path.join(self.tmp.name, "iptv-me.db")).added_channels(), {})
+
+    def test_added_channels_get_listings_soon_after(self):
+        self.search()
+        self.assertEqual(self.guide(), {})
+        self.assertEqual(self.listed, [])
+        self.favorite("feed:102")
+        self.assertEqual([s["title"] for s in self.guide()["feed:102"]], ["Roses"])      # a day ahead, no further
+        self.favorite("feed:101")                                   # one more, right after that
+        self.assertEqual(self.guide()["feed:101"], [])              # known to have none
+        self.assertEqual(self.listed, [["102"], ["102", "101"]])
+        self.assertEqual((self.guide("Other"), self.guide("Small")), ({}, {}))
+        self.start()                                                # and they are saved
+        self.assertEqual(sorted(self.client.get("/api/guide").json()["channels"]), ["feed:101", "feed:102"])
+        self.assertEqual(len(self.listed), 2)
 
     def test_the_house_copy_stands_in_for_an_added_channel(self):
         self.search()

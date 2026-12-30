@@ -3,6 +3,11 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.35
+
+- Channels you add from **Search** now have listings: what is on now and next, and a row in the guide. The first time, they take a minute or two to appear.
+- An added channel that has no listings anywhere says **No guide**. It still plays.
+
 ## 0.34
 
 - **Search** now finds every channel your provider has, under **More channels**. Press OK to watch one.

@@ -94,7 +94,10 @@ A kids profile finds only what it is allowed to see.
 
 **More channels** are the ones that aren't in IPTV Manager's list. Press OK to watch one. Hold OK to add it
 to your own channels: it gets a star, and shows on **Home** and in **Live TV** for your profile only. Take the star
-off and it leaves. Adding one doesn't change IPTV Manager's list, Plex or Jellyfin. Added channels have no guide yet.
+off and it leaves. Adding one doesn't change IPTV Manager's list, Plex or Jellyfin.
+
+IPTV Manager finds the listings of added channels by itself, by their name. The first time, that takes a minute or
+two. A channel that has no match in any TV guide says **No guide**, and still plays.
 
 Hold Back on the remote to open an empty search page from anywhere, even while something plays. A movie or an
 episode keeps its place. The mic button opens an empty search page too, except while something plays. Hold it again to
