@@ -1,6 +1,7 @@
 package io.github.dreed47.iptvme
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,7 +50,6 @@ private val nameWidth = 200.dp
 private val rowHeight = 62.dp
 private val halfHourWidth = 232.dp
 private val onNow = Color(0xFF2B4257)
-private val waiting = Color(0xFF4F7396)     // the chosen show while the focus is in the menus above
 private val later = Color(0xFF1A2835)
 private val dark = Color(0xFF0B1620)
 
@@ -182,10 +182,12 @@ fun GuideScreen(all: List<Channel>, guide: Guide, last: String?, inside: Boolean
 @Composable
 private fun ShowBox(cell: Cell, from: Long, selected: Boolean, focused: Boolean, now: Long) {
     fun width(seconds: Long) = halfHourWidth * (seconds.toFloat() / Spot.HALF_HOUR)
-    val fill = if (selected) (if (focused) white else waiting) else if (cell.show != null && now in cell.start until cell.end) onNow else later
+    val fill = if (selected && focused) white else if (cell.show != null && now in cell.start until cell.end) onNow else later
     Box(
         Modifier.offset(x = width(cell.start - from)).width(width(cell.end - cell.start)).fillMaxHeight()
-            .padding(end = 4.dp).background(fill, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp),
+            .padding(end = 4.dp).background(fill, RoundedCornerShape(8.dp))
+            // The chosen show keeps an outline while the focus is in the menus above.
+            .then(if (selected && !focused) Modifier.border(2.dp, accent, RoundedCornerShape(8.dp)) else Modifier).padding(horizontal = 10.dp),
         Alignment.CenterStart,
     ) {
         if (width(cell.end - cell.start) < 56.dp) return@Box     // too narrow to read: Details has the title

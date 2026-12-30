@@ -118,7 +118,7 @@ private fun ViewMenu(view: View, onClose: () -> Unit, onPick: (View) -> Unit) {
             Arrangement.spacedBy(6.dp),
         ) {
             View.entries.forEach {
-                ChoiceButton(it.label, false, Modifier.width(170.dp).then(if (it == view) Modifier.focusRequester(focus) else Modifier), 20.sp) {
+                ChoiceButton(if (it == view) "✓ ${it.label}" else it.label, false, Modifier.width(170.dp).then(if (it == view) Modifier.focusRequester(focus) else Modifier), 20.sp) {
                     onClose()
                     onPick(it)
                 }

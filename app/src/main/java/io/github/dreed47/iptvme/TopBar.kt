@@ -28,6 +28,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -39,10 +40,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -93,18 +96,36 @@ class Bar {
 /** Null on a page that has the whole screen. */
 val LocalBar = staticCompositionLocalOf<Bar?> { null }
 
-/** A button that is one of several choices. The one that is [on] stays blue. The one with the focus is white. */
+/**
+ * A blue line under a button's text: this is the page or list that is open. It stays when the focus
+ * moves on, so the only filled button on a page is always the one with the focus.
+ */
+@Composable
+fun Modifier.underlined(on: Boolean): Modifier {
+    if (!on) return this
+    val color = if (LocalContentColor.current.luminance() < 0.5f) chosen else accent
+    return drawBehind {
+        drawRoundRect(color, Offset(0f, size.height + 0.5.dp.toPx()), Size(size.width, 3.dp.toPx()), CornerRadius(1.5.dp.toPx()))
+    }
+}
+
+/** The weight of a choice's text: bold for the one that is [on]. */
+fun weight(on: Boolean) = if (on) FontWeight.Bold else FontWeight.Normal
+
+/** A button that opens a page or list. The one that is [on] has a blue line. The one with the focus is white. */
 @Composable
 fun ChoiceButton(label: String, on: Boolean, modifier: Modifier = Modifier, size: TextUnit = 18.sp, onPick: () -> Unit) {
-    ChoiceButton(on, modifier, size, onPick) { Text(label, fontSize = size, maxLines = 1) }
+    ChoiceButton(modifier, size, onPick) {
+        Text(label, Modifier.underlined(on), fontSize = size, fontWeight = weight(on), maxLines = 1)
+    }
 }
 
 /** A choice of block size: a picture of [columns] blocks side by side. */
 @Composable
 fun BlocksButton(label: String, columns: Int, on: Boolean, onPick: () -> Unit) {
-    ChoiceButton(on, Modifier.semantics { contentDescription = label }, 18.sp, onPick) {
+    ChoiceButton(Modifier.semantics { contentDescription = label }, 18.sp, onPick) {
         val color = LocalContentColor.current
-        Canvas(Modifier.size(26.dp, 18.dp)) {
+        Canvas(Modifier.underlined(on).padding(bottom = 2.dp).size(26.dp, 18.dp)) {
             val gap = 2.5.dp.toPx()
             val rows = if (columns > 2) 3 else 2
             val block = Size((size.width - gap * (columns - 1)) / columns, (size.height - gap * (rows - 1)) / rows)
@@ -120,9 +141,9 @@ fun BlocksButton(label: String, columns: Int, on: Boolean, onPick: () -> Unit) {
 /** The tab for the search page: a magnifying glass. */
 @Composable
 private fun SearchButton(on: Boolean, modifier: Modifier, onPick: () -> Unit) {
-    ChoiceButton(on, modifier.semantics { contentDescription = SEARCH }, 20.sp, onPick) {
+    ChoiceButton(modifier.semantics { contentDescription = SEARCH }, 20.sp, onPick) {
         val color = LocalContentColor.current
-        Canvas(Modifier.size(22.dp)) {
+        Canvas(Modifier.underlined(on).padding(bottom = 1.dp).size(22.dp)) {
             val line = 2.8.dp.toPx()
             val radius = size.width * 0.33f
             val middle = Offset(radius + line / 2, radius + line / 2)
@@ -134,12 +155,12 @@ private fun SearchButton(on: Boolean, modifier: Modifier, onPick: () -> Unit) {
 }
 
 @Composable
-private fun ChoiceButton(on: Boolean, modifier: Modifier, size: TextUnit, onPick: () -> Unit, content: @Composable () -> Unit) {
+private fun ChoiceButton(modifier: Modifier, size: TextUnit, onPick: () -> Unit, content: @Composable () -> Unit) {
     Button(
         onPick, modifier.height(if (size > 18.sp) 40.dp else 34.dp),
         scale = ButtonDefaults.scale(focusedScale = 1.04f),
         colors = ButtonDefaults.colors(
-            containerColor = if (on) chosen else Color.Transparent, contentColor = white,
+            containerColor = Color.Transparent, contentColor = white,
             focusedContainerColor = white, focusedContentColor = page,
         ),
         contentPadding = PaddingValues(horizontal = 16.dp),

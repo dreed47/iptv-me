@@ -94,7 +94,8 @@ While you watch a channel:
 Captions show only when the channel carries them, and stay on or off for every channel until you
 change them. Change everything else on the settings server's web page.
 
-The menu bar at the top is on every main page, and the page you are on is blue. **Live TV** has
+The menu bar at the top is on every main page, and the page you are on has a
+blue line under its name. The white button is always the one you are pointing at. **Live TV** has
 all channels: choose **Antenna** or **IPTV**, then **Channels** or **Guide** in the small menu that opens.
 Press Down to go to the list. The app remembers your choice for each profile. With only an antenna, or
 only IPTV, you see just **Channels** and **Guide**. To switch profiles, choose your name at

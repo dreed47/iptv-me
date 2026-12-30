@@ -114,10 +114,9 @@ fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: ((
             if (episodes.isNotEmpty()) item(key = "seasons") {
                 LazyRow(state = rememberLazyListState((seasons.indexOf(season) - 2).coerceAtLeast(0)), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp)) {
                     items(seasons, key = { it }) { s ->
-                        Button(
-                            { season = s }, button,
-                            colors = if (s == season) ButtonDefaults.colors(containerColor = accent, contentColor = page) else ButtonDefaults.colors(),
-                        ) { Text(seasonName(s), fontSize = 18.sp) }
+                        Button({ season = s }, button) {
+                            Text(seasonName(s), Modifier.underlined(s == season), fontSize = 18.sp, fontWeight = weight(s == season))
+                        }
                     }
                 }
             }

@@ -3,6 +3,10 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.38
+
+- It is easier to see where you are. The white button is always the one you are pointing at, and no other button is filled in. The page you are on has a blue line under its name, and a setting you chose has a check mark. Both stay put when you move.
+
 ## 0.37
 
 - Channels you find and add from **Search** now show their own logo, instead of a letter. For channels you added earlier, it can take a few hours to appear. Needs a current IPTV Manager.

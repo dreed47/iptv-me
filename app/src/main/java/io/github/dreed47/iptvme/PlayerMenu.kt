@@ -45,17 +45,17 @@ fun PlayerPanel(modifier: Modifier, content: @Composable ColumnScope.() -> Unit)
     Arrangement.spacedBy(14.dp), content = content,
 )
 
-/** The [on] choice is blue. The button with the focus is white. */
+/** The [on] choice has a check mark. The button with the focus is white. */
 @Composable
 fun PlayerButton(label: String, modifier: Modifier = Modifier, on: Boolean = false, onPick: () -> Unit) = Button(
     onPick, modifier.height(tall(44)),
     scale = ButtonDefaults.scale(focusedScale = 1.04f),
     colors = ButtonDefaults.colors(
-        containerColor = if (on) chosen else Color(0x29FFFFFF), contentColor = white,
+        containerColor = Color(0x29FFFFFF), contentColor = white,
         focusedContainerColor = white, focusedContentColor = page,
     ),
     contentPadding = PaddingValues(horizontal = 20.dp),
-) { Text(label, Modifier.fillMaxHeight().wrapContentHeight(), fontSize = 20.sp, maxLines = 1) }
+) { Text(if (on) "✓ $label" else label, Modifier.fillMaxHeight().wrapContentHeight(), fontSize = 20.sp, fontWeight = weight(on), maxLines = 1) }
 
 /** The channels next to the one playing: its own source, with the favorites at the top. */
 fun Config.beside(c: Channel) = listOf(c).favoritesFirst()
@@ -96,7 +96,7 @@ private fun ChannelLine(c: Channel, guide: Guide, now: Long, playing: Boolean, m
     shape = ButtonDefaults.shape(RoundedCornerShape(10.dp)),
     scale = ButtonDefaults.scale(focusedScale = 1.02f),
     colors = ButtonDefaults.colors(
-        containerColor = if (playing) chosen else Color.Transparent, contentColor = white,
+        containerColor = Color.Transparent, contentColor = white,
         focusedContainerColor = white, focusedContentColor = page,
     ),
     contentPadding = PaddingValues(6.dp),
@@ -105,7 +105,7 @@ private fun ChannelLine(c: Channel, guide: Guide, now: Long, playing: Boolean, m
         ChannelPicture(c, 72.dp, 52.dp)
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             val (show, next) = (guide[c.key] ?: emptyList()).nowAndNext(now)
-            Text(if (playing) "${c.label}  (watching)" else c.label, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (playing) "✓ ${c.label}  (watching)" else c.label, fontWeight = weight(playing), fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (show != null) Text(show.title, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (next != null) Text("${clock(next.start)}  ${next.title}", fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

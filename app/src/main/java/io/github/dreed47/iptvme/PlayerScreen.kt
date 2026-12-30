@@ -181,7 +181,7 @@ private fun MoreButtons(preset: Preset, s: Status, onPreset: (Preset) -> Unit, o
     val focus = remember { FocusRequester() }
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Preset.entries.forEach { p ->
-            PlayerButton(if (p == preset) "✓ ${p.label}" else p.label, if (p == preset) Modifier.focusRequester(focus) else Modifier, p == preset) { onPreset(p) }
+            PlayerButton(p.label, if (p == preset) Modifier.focusRequester(focus) else Modifier, p == preset) { onPreset(p) }
         }
         PlayerButton("Restart stream", onPick = onRestart)
     }
