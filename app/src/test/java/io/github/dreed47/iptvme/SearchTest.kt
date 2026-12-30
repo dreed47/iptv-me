@@ -21,6 +21,12 @@ class SearchTest {
         assertTrue(found("ews").isEmpty())
     }
 
+    @Test fun foundChannelsAreNarrowedWhileTyping() {
+        val found = listOf(news, movies)
+        assertEquals(listOf(news), searchChannels(found, news.name))
+        assertEquals(emptyList<Channel>(), searchChannels(found, "zebra"))
+    }
+
     @Test fun showsAreOnNowOrLaterToday() {
         val guide = mapOf(
             "ant:5.1" to listOf(Show(0, 100, "Quiz"), Show(200, 300, "Quiz Night", "Big Final"), Show(300, 400, "Quiz Night"), Show(900, 999, "Quiz")),

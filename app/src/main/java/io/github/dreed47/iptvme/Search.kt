@@ -74,10 +74,16 @@ private val nearly = { typed: String, word: String -> word.startsWith(typed) || 
 /** Every typed word must start a word in the title, or in the year. Titles that start with the text come first. */
 fun <T : Title> searchTitles(titles: List<T>, typed: String): List<T> = split(titles).matching(wordsOf(typed), fits = starts)
 
+/** The channels that fit what was typed. */
+fun searchChannels(channels: List<Channel>, typed: String): List<Channel> =
+    Split(channels) { listOf(it.name) }.matching(wordsOf(typed), fits = starts)
+
 /** What a search for [words] found. */
 data class SearchResults(
     val words: String = "", val channels: List<Channel> = emptyList(), val airings: List<Airing> = emptyList(),
     val movies: List<Movie> = emptyList(), val series: List<Series> = emptyList(),
+    /** Channels from outside the house list. */
+    val more: List<Channel> = emptyList(),
 ) {
     val empty get() = channels.isEmpty() && airings.isEmpty() && movies.isEmpty() && series.isEmpty()
 }

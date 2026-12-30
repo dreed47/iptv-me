@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from adding import Adding, fetch_channels, fetch_current
 from because import Because
 from cast import Cast, blank, filled, grouped
 from finding import Finder, fetch_found
@@ -54,6 +55,12 @@ def clean_name(raw):
     return re.sub("[\u1d2c-\u1d6a]+", "", name).strip() or raw
 
 
+def country_tag(raw):
+    """The "US" of "US: MOTORTREND HD", or nothing."""
+    tag = re.match(r"([A-Z]{2}): ", raw)
+    return tag[1] if tag else ""
+
+
 def get_lineup(base):
     with urllib.request.urlopen(f"{base}/lineup.json", timeout=8) as response:
         return json.loads(response.read(LINEUP_MAX_BYTES))
@@ -66,7 +73,8 @@ def fetch_lineup(base):
 def parse_lineup(rows):
     """ImageURL already has the pictures chosen on IPTV Manager's Logos page."""
     return [
-        {"number": str(r["GuideNumber"]), "name": clean_name(r["GuideName"]), "image": web_address(r.get("ImageURL"))}
+        {"number": str(r["GuideNumber"]), "name": clean_name(r["GuideName"]), "image": web_address(r.get("ImageURL")),
+         "tag": country_tag(r["GuideName"])}
         for r in rows
     ]
 
@@ -181,7 +189,7 @@ class Source:
             raise ValueError("Nothing answered at that address")
         except Exception:
             raise ValueError(wrong)
-        if not rows:
+        if not rows and self.kind != "manager":     # with no list in IPTV Manager, people can still search and add
             raise ValueError("It answered, but its channel list is empty")
         return rows
 
@@ -189,7 +197,7 @@ class Source:
         with self.lock:
             self.store.save_address(self.kind, address)
             self.store.cache_put(self.cache, rows)
-            self.at, self.ok = time.monotonic(), bool(rows)
+            self.at, self.ok = time.monotonic(), bool(address)
 
 
 class Settings(BaseModel):
@@ -300,7 +308,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
                movies=fetch_movies, movie=fetch_movie, movie_pause=DETAILS_PAUSE_SECONDS,
                series_list=fetch_series_list, series=fetch_series, watch=0,
                tmdb_key="", tmdb=fetch_tmdb, find=find_titles, pick=pick_title,
-               found=fetch_found, updates=None, player=None):
+               found=fetch_found, find_channels=fetch_channels, current_channels=fetch_current, updates=None, player=None):
     player = player or Player()
 
     @asynccontextmanager
@@ -316,6 +324,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     streaming = Streaming(store, tmdb_key, tmdb, find)
     kids_rows = KidsStreaming(store, tmdb_key, tmdb, find)
     finder = Finder(store, found)
+    adding = Adding(store, same_name, find_channels, current_channels)
     cast = Cast(store, tmdb_key, tmdb, find)
     asking = ThreadPoolExecutor(4, "episodes")
     pin_check = PinCheck(store)
@@ -346,6 +355,10 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     def look_for_changes():
         """Keep movies and series up to date while no TV is asking for them."""
         while True:
+            try:
+                adding.refresh(sources["manager"].address())
+            except Exception as exc:
+                logger.warning("The check of the added channels failed: %s", type(exc).__name__)
             for kind in (library, shows):
                 try:
                     kind.picked(sources["manager"].address())
@@ -455,7 +468,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
 
     def channel_path(key):
         """Where IPTV Manager serves a channel of the lineup. The Watch page has no antenna channels."""
-        row = next((r for r in lineup()[0] if r.get("key", r["number"]) == key), None)
+        row = next((r for r in lineup()[0] if r.get("key", r["number"]) == key), None) or adding.row(key)
         return row and (row.get("path") or "/auto/v" + urllib.parse.quote(row["number"], safe="."))
 
     def spoken():
@@ -573,6 +586,23 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         ), key=lambda t: t["title"].lower())
         return out
 
+    @app.get("/api/channels/find")
+    def find_channels_to_add(person: GrownUp, q: str = Query(max_length=100)):
+        """Channels the provider has that aren't in the house list. Each one can be played, or added as a favorite."""
+        rows = store.merge(lineup()[0])
+        try:
+            found = adding.search(sources["manager"].address(), q, rows)
+        except Exception as exc:
+            logger.warning("Search for channels failed: %s", type(exc).__name__)
+            raise HTTPException(502, "IPTV Manager did not answer")
+        mine = set(store.favorites(person["id"]))
+        return {"channels": [{**r, "favorite": r["key"] in mine} for r in with_pictures(found, rows)]}
+
+    def with_pictures(added, house):
+        """An added channel borrows the picture of the house channel of the same name."""
+        images = {same_name(r["name"]): r.get("image") for r in house}
+        return [{**r, "image": images.get(same_name(r["name"]))} for r in added]
+
     @app.get("/api/kids/find")
     def find_for_kids(q: str = Query(min_length=2, max_length=100)):
         """Channels anywhere in the provider's feed, to allow for the kids."""
@@ -617,13 +647,15 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         else:
             channels = [r for r in merged if r["shown"]]
             antenna_rows = [r for r in antenna_rows if r["shown"]]
-            favorites = store.favorites(person["id"])
+            added, favorites = adding.of(person["id"], merged)
+            channels += with_pictures(store.merge(added), rows)
+            favorites = list(favorites)
         return {
             "version": updates.version,         # the TV app says so when it needs a newer server
             "manager_url": sources["manager"].address(),
             "settings": store.settings(),
             "channels": [
-                {**{k: r[k] for k in ("key", "path") if k in r}, "number": r["number"], "name": r["name"], "preset": r["preset"],
+                {**{k: r[k] for k in ("key", "path", "tag") if r.get(k) and (k != "tag" or "path" in r)}, "number": r["number"], "name": r["name"], "preset": r["preset"],
                  "favorite": r.get("key", r["number"]) in favorites, "image": r.get("image")}
                 for r in channels
             ],
@@ -862,7 +894,8 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
 
     def with_fans(rows):
         """Channels with who has each one on their home screen. The kids have all of theirs there."""
-        fans = {person["id"]: store.favorites(person["id"]) for person in store.people() if not person["kids"]}
+        house = store.merge(lineup()[0])
+        fans = {person["id"]: adding.of(person["id"], house)[1] for person in store.people() if not person["kids"]}
         return [{**r, "favorites": [person for person, has in fans.items() if r.get("key", r["number"]) in has]} for r in rows]
 
     @app.get("/api/channels")
@@ -874,6 +907,11 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     def antenna_channels():
         rows, fresh = stations()
         return {"channels": with_fans(rows), "ok": fresh}
+
+    def saved_keys(person, numbers):
+        """What is saved behind these favorites. A house channel can stand in for one that the person added."""
+        behind = adding.of(person["id"], store.merge(lineup()[0]))[1]
+        return [key for number in numbers for key in behind.get(number, [number])]
 
     @app.put("/api/channels/{number}")
     def channel(number: str, body: ChannelChange, person: Viewer):
@@ -887,20 +925,28 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             raise HTTPException(403, "Not for kids")
         if changes:
             checked(store.save_channel, number, changes)
-        if favorite is not None:
-            store.save_favorite(person["id"], number, favorite)
+        if favorite and number.startswith(FEED):
+            if not adding.add(person["id"], number):
+                raise HTTPException(404, "Search for the channel again")
+        elif favorite:
+            store.save_favorite(person["id"], number, True)
+        elif favorite is not None:
+            for key in saved_keys(person, [number]):
+                store.save_favorite(person["id"], key, False)
         return {"ok": True}
 
     @app.get("/api/favorites")
     def favorites(person: GrownUp):
         """This person's favorites in their order, without the hidden channels."""
-        rows = {r.get("key", r["number"]): r for r in stations()[0] + store.merge(lineup()[0]) if r["shown"]}
+        house = store.merge(lineup()[0])
+        added, mine = adding.of(person["id"], house)
+        rows = {r.get("key", r["number"]): r for r in stations()[0] + house if r["shown"]} | {r["key"]: r for r in added}
         return {"channels": [{"key": key, "number": rows[key]["number"], "name": rows[key]["name"], "antenna": key.startswith("ant:")}
-                             for key in store.favorites(person["id"]) if key in rows]}
+                             for key in mine if key in rows]}
 
     @app.put("/api/favorites")
     def order_favorites(body: FavoriteOrder, person: GrownUp):
-        store.order_favorites(person["id"], body.channels)
+        store.order_favorites(person["id"], saved_keys(person, body.channels))
         return {"ok": True}
 
     @app.post("/api/sessions")
@@ -929,7 +975,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
                 now = time.time()
                 show = next((s for s in listed if s["start"] == start), None)
                 return channel, show or next((s for s in listed if s["start"] <= now < s["end"]), None)
-        return None, None
+        return (None if person["kids"] else adding.row(key)), None
 
     def cast_on_air(show):
         return from_tmdb(cast.on_air, show) if show else []

@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 PRESETS = ("FAST", "BALANCED", "SMOOTH")
 ANTENNA = "ant:"            # antenna channels are saved as "ant:8.1", so they never mix with IPTV numbers
-FEED = "feed:"              # a kids' channel straight from the provider's feed, by its number there
+FEED = "feed:"              # a kids' channel, or one that a person added, straight from the provider's feed, by its number there
 NO_NETWORK = "none"
 MOST_PEOPLE = 12
 TEXT_SIZES = ("normal", "large", "xlarge")
@@ -169,6 +169,12 @@ class Store:
                     number TEXT NOT NULL,
                     place INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (person, number)
+                );
+                CREATE TABLE IF NOT EXISTS added_channels (
+                    key TEXT PRIMARY KEY,
+                    provider_name TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    tag TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS watchlist (
                     person INTEGER NOT NULL,
@@ -376,6 +382,7 @@ class Store:
             con.execute("DELETE FROM people WHERE id = ?", (person,))
             for table in ("favorites", "watchlist", "movie_places", "episode_places", "photos"):
                 con.execute(f"DELETE FROM {table} WHERE person = ?", (person,))
+            self._forget_channels(con)
 
     def _pin(self):
         with self._db() as con:
@@ -443,16 +450,48 @@ class Store:
             con.executemany("UPDATE favorites SET place = ? WHERE person = ? AND number = ?",
                             [(place, person, next(left) if n in named else n) for place, n in enumerate(now, 1)])
 
+    @staticmethod
+    def _save_favorite(con, person, number):
+        con.execute(
+            """INSERT OR IGNORE INTO favorites (person, number, place)
+               SELECT ?, ?, COALESCE(MAX(place), 0) + 1 FROM favorites WHERE person = ?""",
+            (person, number, person),
+        )
+
     def save_favorite(self, person, number, favorite):
         with self._db() as con:
             if favorite:
-                con.execute(
-                    """INSERT OR IGNORE INTO favorites (person, number, place)
-                       SELECT ?, ?, COALESCE(MAX(place), 0) + 1 FROM favorites WHERE person = ?""",
-                    (person, number, person),
-                )
+                self._save_favorite(con, person, number)
             else:
                 con.execute("DELETE FROM favorites WHERE person = ? AND number = ?", (person, number))
+                self._forget_channels(con)
+
+    def added_channels(self):
+        """Channels from the provider that are somebody's favorite, with the provider's name to find each one again."""
+        with self._db() as con:
+            return {r["key"]: {"provider_name": r["provider_name"], "title": r["title"], "tag": r["tag"]}
+                    for r in con.execute("SELECT * FROM added_channels")}
+
+    def add_channel(self, person, key, channel):
+        with self._db() as con:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute("INSERT OR REPLACE INTO added_channels (key, provider_name, title, tag) VALUES (?, ?, ?, ?)",
+                        (key, channel["provider_name"], channel["title"], channel["tag"]))
+            self._save_favorite(con, person, key)
+
+    def move_channels(self, moved):
+        """The provider gave these channels other numbers: {old key: new key}. Two can trade places."""
+        with self._db() as con:
+            con.execute("BEGIN IMMEDIATE")
+            for table, column in (("added_channels", "key"), ("favorites", "number"), ("channels", "number")):
+                for old in moved:
+                    con.execute(f"UPDATE {table} SET {column} = ? WHERE {column} = ?", (f"moving {old}", old))
+                for old, new in moved.items():
+                    con.execute(f"UPDATE OR REPLACE {table} SET {column} = ? WHERE {column} = ?", (new, f"moving {old}"))
+
+    @staticmethod
+    def _forget_channels(con):
+        con.execute("DELETE FROM added_channels WHERE key NOT IN (SELECT number FROM favorites)")
 
     def channel_choices(self):
         with self._db() as con:

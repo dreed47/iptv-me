@@ -14,6 +14,8 @@ class HomeTest {
 
     private fun keys(last: String?, c: Config = config) = homeChannels(c, last).map { it.key }
 
+    private fun channel(key: String) = config.all.first { it.key == key }
+
     @Test fun lastChannelComesFirstUnlessItIsAFavorite() {
         assertEquals(listOf("ant:3", "3"), keys(null))
         assertEquals(listOf("9", "ant:3", "3"), keys("9"))
@@ -22,20 +24,31 @@ class HomeTest {
     }
 
     @Test fun removedFavoriteLeavesRightAway() {
-        val less = config.withFavorite("3", false)
+        val less = config.withFavorite(channel("3"), false)
         assertEquals(listOf("ant:3"), keys(null, less))
-        assertEquals(config, less.withFavorite("3", true))
+        assertEquals(config, less.withFavorite(channel("3"), true))
+    }
+
+    @Test fun aFoundChannelComesAndGoesWithItsStar() {
+        val found = parseChannels("""{"channels":[{"number":"","key":"feed:7","name":"Example","tag":"US HD","path":"/api/tv/channels/7/stream","favorite":false,"image":null}]}""")[0]
+        assertEquals(true to "US HD", found.added to found.tag)
+        val more = config.withFavorite(found, true)
+        assertEquals(listOf("ant:3", "3", "feed:7"), keys(null, more))
+        assertEquals(more, more.withFavorite(found, true))
+        assertEquals(config, more.withFavorite(found, false))
+        assertEquals(config, config.withFavorite(found, false))
+        assertEquals("http://tv.example/api/tv/channels/7/stream?cushion=3", found.url("http://tv.example", 3))
     }
 
     @Test fun favoritesKeepTheViewersOrder() {
         val mine = config.withFavoriteOrder(listOf("3", "ant:3"))
         assertEquals(listOf("3", "ant:3"), keys(null, mine))
-        assertEquals(listOf("3", "ant:3", "ant:4"), keys(null, mine.withFavorite("ant:4", true)))     // a new one goes to the end
-        assertEquals(mine, mine.withFavorite("3", true))                                              // already one: it stays
+        assertEquals(listOf("3", "ant:3", "ant:4"), keys(null, mine.withFavorite(channel("ant:4"), true)))     // a new one goes to the end
+        assertEquals(mine, mine.withFavorite(channel("3"), true))                                              // already one: it stays
     }
 
     @Test fun anOrderForSomeFavoritesLeavesTheOthersInPlace() {
-        val four = config.withFavorite("9", true).withFavorite("ant:4", true)
+        val four = config.withFavorite(channel("9"), true).withFavorite(channel("ant:4"), true)
         assertEquals(listOf("ant:3", "3", "9", "ant:4"), keys(null, four))
         assertEquals(listOf("ant:4", "3", "9", "ant:3"), keys(null, four.withFavoriteOrder(listOf("ant:4", "ant:3"))))
         assertEquals(listOf("ant:3", "9", "3", "ant:4"), keys(null, four.withFavoriteOrder(listOf("9", "gone", "9", "3"))))

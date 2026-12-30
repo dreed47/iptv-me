@@ -66,41 +66,57 @@ private const val ASSISTANT_MILLIS = 500L
 /** What the last search found. It outlives the page, so coming back shows the same results at once. */
 class SearchMemory {
     var results by mutableStateOf(SearchResults())
+
+    /** Added channels that lost their star in this search. They stay in sight, so the star can go back on. */
+    var dropped by mutableStateOf(emptyList<Channel>())
+
+    fun clear() {
+        results = SearchResults()
+        dropped = emptyList()
+    }
 }
 
 private class Results(val name: String, val keys: List<String>, val tile: @Composable (Int, Modifier) -> Unit)
 
 /**
  * One search for everything: channels, what is on them, movies and series. [movies] and [series] are the viewer's own titles,
- * [others] is what the provider has for the words [othersFor], and [status] says how that search is going. [typed] follows the
+ * [others] is what the provider has for the words [othersFor], and [status] says how that search is going. [more] and [moreFor]
+ * are the same for channels from outside the house list. [onFavorite] is null for kids. [typed] follows the
  * text box after a short pause. [last] is the result that was open, so coming back lands on it. [onPick] gets the key of a
  * result before it opens. [listen] empties the text box and opens the keyboard, where the mic button types what it hears.
  */
 @Composable
 fun SearchScreen(
     channels: List<Channel>, guide: Guide, movies: List<Movie>, series: List<Series>, others: List<Title>, othersFor: String?,
-    memory: SearchMemory, status: String, typed: String, last: String?, listen: Boolean, onListening: () -> Unit, onType: (String) -> Unit, onPick: (String) -> Unit, onList: (Title) -> Unit,
+    more: List<Channel>, moreFor: String?, onFavorite: ((Channel) -> Unit)?, memory: SearchMemory, status: String, typed: String, last: String?, listen: Boolean, onListening: () -> Unit, onType: (String) -> Unit, onPick: (String) -> Unit, onList: (Title) -> Unit,
     onChannel: (Channel) -> Unit, onTitle: (Title) -> Unit,
 ) {
     val now = rememberNow()
     var text by remember { mutableStateOf(typed) }
     val words = typed.trim()
     var index by remember { mutableStateOf<SearchIndex?>(null) }
-    LaunchedEffect(channels, guide, movies, series) {
-        index = withContext(Dispatchers.Default) { SearchIndex(channels, guide, movies, series) }
+    LaunchedEffect(channels, memory.dropped, guide, movies, series) {
+        val all = channels + memory.dropped.filter { d -> channels.none { it.key == d.key } }
+        index = withContext(Dispatchers.Default) { SearchIndex(all, guide, movies, series) }
     }
-    LaunchedEffect(index, words, others, othersFor, now) {
+    LaunchedEffect(index, words, others, othersFor, more, moreFor, now) {
         val from = index ?: return@LaunchedEffect
         memory.results = withContext(Dispatchers.Default) {
             val own = from.search(words, now)
             // Until the provider answers, what it had for the words before is still good where it fits.
-            val more = if (othersFor == words) others else searchTitles(others, words)
-            own.copy(movies = withFound(own.movies, more.filterIsInstance<Movie>()), series = withFound(own.series, more.filterIsInstance<Series>()))
+            val titles = if (othersFor == words) others else searchTitles(others, words)
+            val beyond = if (moreFor == words) more else searchChannels(more, words)
+            val there = beyond.map { it.key }.toSet()           // one that was just added stays where it is
+            own.copy(
+                channels = own.channels.filter { it.key !in there }, more = beyond,
+                movies = withFound(own.movies, titles.filterIsInstance<Movie>()), series = withFound(own.series, titles.filterIsInstance<Series>()),
+            )
         }
     }
     LaunchedEffect(text) {
         if (text == typed) return@LaunchedEffect
         delay(TYPING_PAUSE_MILLIS)
+        memory.dropped = emptyList()
         onType(text)
     }
     val results = memory.results
@@ -113,14 +129,22 @@ fun SearchScreen(
             onTitle(t)
         }
     }
-    val rows = listOf(
-        Results("Channels", results.channels.map { "c:" + it.key }) { i, modifier ->
-            val c = results.channels[i]
-            ChannelTile(c, guide, now, modifier.width(350.dp), null) {
-                onPick("c:" + c.key)
-                onChannel(c)
+    fun channels(name: String, found: List<Channel>) = Results(name, found.map { "c:" + it.key }) { i, modifier ->
+        // The star follows the viewer's own list, which changes before the results do.
+        val c = channels.find { it.key == found[i].key } ?: found[i].copy(favorite = false)
+        val hold = onFavorite?.let { change ->
+            {
+                if (c.added && c.favorite) memory.dropped = memory.dropped.filter { it.key != c.key } + c.copy(favorite = false)
+                change(c)
             }
-        },
+        }
+        ChannelTile(c, guide, now, modifier.width(350.dp), hold) {
+            onPick("c:" + c.key)
+            onChannel(c)
+        }
+    }
+    val rows = listOf(
+        channels("Channels", results.channels), channels("More channels", results.more),
         Results("On now or later today", airings.map { it.key }) { i, modifier ->
             val a = airings[i]
             AiringTile(a, now, modifier.width(350.dp)) {

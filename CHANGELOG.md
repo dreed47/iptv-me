@@ -3,6 +3,12 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.34
+
+- **Search** now finds every channel your provider has, under **More channels**. Press OK to watch one.
+- Hold OK on a found channel to add it to your own channels. Hold OK on it again to take it off. Other profiles don't see it.
+- An added channel keeps working when your provider gives it another number.
+
 ## 0.33
 
 - A series now shows when each episode aired, such as **Thu, Dec 10, 2026**, and the date of its latest episode at the top.

@@ -395,7 +395,7 @@ function drawChannels() {
   const cut = !want && !showAll && rows.length > FIRST + 5;
   $("channels").replaceChildren(...(cut ? rows.slice(0, FIRST) : rows).flatMap(c => channelRow(c, antenna)));
   $("all").hidden = !cut; $("all").textContent = `Show all ${rows.length} channels`;
-  if (!rows.length) $("channels").textContent = all.length ? "No channels found." : "No channels yet. Set the address in Sources.";
+  if (!rows.length) $("channels").textContent = all.length ? "No channels found." : "No channels yet. Check the address in Sources, or search for a channel on the TV.";
 }
 async function loadPeople() {
   const p = await call("api/people"); people = p.people; hasPin = p.pin;

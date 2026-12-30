@@ -142,12 +142,19 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.http.put("/api/channels/72", json={"shown": None}).status_code, 422)
         self.assertEqual(len(self.http.get("/api/channels").json()["channels"]), 3)
 
-    def test_manager_down_or_empty_keeps_the_last_channel_list(self):
+    def test_manager_down_keeps_the_last_channel_list(self):
         self.assertEqual(len(self.numbers()), 3)
-        for rows in (None, []):
-            self.rows = rows
-            body = self.client().get("/api/config").json()
-            self.assertEqual((len(body["channels"]), body["manager_ok"]), (3, False))
+        self.rows = None
+        body = self.client().get("/api/config").json()
+        self.assertEqual((len(body["channels"]), body["manager_ok"]), (3, False))
+
+    def test_a_manager_without_channels_is_fine(self):
+        self.rows = []
+        r = self.http.put("/api/source/manager", json={"address": "http://10.0.0.5:5102"})
+        self.assertEqual(r.json(), {"address": "http://10.0.0.5:5102", "ok": True, "channels": 0})
+        self.assertEqual(self.http.get("/api/source/manager").json(), r.json())
+        body = self.client().get("/api/config").json()
+        self.assertEqual((body["channels"], body["manager_ok"]), ([], True))
 
     def test_viewing_updates_one_row_and_ranks_the_worst_channel_first(self):
         def send(id, number, watched, stops):
@@ -171,7 +178,7 @@ class ServerTest(unittest.TestCase):
         put = lambda a: self.http.put("/api/source/manager", json={"address": a})
         self.assertEqual(self.http.get("/api/source/manager").json(), {"address": "http://manager.test", "ok": True, "channels": 3})
         for failure, words in ((OSError("x"), "Nothing answered"), (KeyError("x"), "isn\u2019t IPTV Manager"),
-                               (HTTPError("u", 404, "m", {}, None), "isn\u2019t IPTV Manager"), ([], "empty")):
+                               (HTTPError("u", 404, "m", {}, None), "isn\u2019t IPTV Manager")):
             self.rows = failure
             r = put("http://10.0.0.5:5102")
             self.assertEqual(r.status_code, 422)

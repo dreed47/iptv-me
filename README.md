@@ -89,8 +89,12 @@ the end of the bar.
 
 The magnifying glass at the end of the menu is **Search**. Type part of a name to find channels, shows that
 are on now or later today, movies and series. A show that starts later opens its channel. Movies and series
-include everything your IPTV provider has. A wrong letter or two still finds the title, and "and" finds "&".
+include everything your IPTV provider has, and so does **More channels**. A wrong letter or two still finds the title, and "and" finds "&".
 A kids profile finds only what it is allowed to see.
+
+**More channels** are the ones that aren't in IPTV Manager's list. Press OK to watch one. Hold OK to add it
+to your own channels: it gets a star, and shows on **Home** and in **Live TV** for your profile only. Take the star
+off and it leaves. Adding one doesn't change IPTV Manager's list, Plex or Jellyfin. Added channels have no guide yet.
 
 Hold Back on the remote to open an empty search page from anywhere, even while something plays. A movie or an
 episode keeps its place. The mic button opens an empty search page too, except while something plays. Hold it again to
@@ -162,6 +166,7 @@ There are three ways to get to a movie or series:
 | | What it holds | Whose it is |
 | --- | --- | --- |
 | **Search** | Everything your IPTV provider has in your language, except adult titles | Everyone's. A kids profile finds only what it is allowed to see |
+| **Live TV** | The channels in IPTV Manager's list, and the ones you added from **Search** | The list is everyone's, except the kids'. Channels you added are only yours |
 | **Movies** and **Series** | Your library: the titles you picked | Everyone's, and shared with each media server that uses it |
 | **Your watchlist** | Titles you want to watch | One profile's. It stays in this app |
 

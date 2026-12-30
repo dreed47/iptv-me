@@ -46,7 +46,8 @@ What depends on what:
   its video through the IPTV Me server.
 - IPTV Manager must run with `STREAM_ENGINE=engine`, and be new enough to answer
   `/api/tv/channels`.
-- Channels are added in IPTV Manager, never here. That lineup is shared with Plex, Jellyfin and
+- The house list of channels is made in IPTV Manager, never here. Each adult can also add channels for
+  themselves, from Search on the TV. Those stay in IPTV Me. The house list is shared with Plex, Jellyfin and
   Emby. IPTV Me can hide channels and mark favorites without touching the others.
 - Movies and series need no picking: search in the app finds and plays everything the provider has.
   The **Movies** and **Series** pages show only the library, which is the short list picked on IPTV
@@ -217,7 +218,7 @@ Tell the user, in a few lines:
 - the two web pages: IPTV Manager for channels, movies and series; IPTV Me for favorites, profiles,
   teams and playback
 - to watch movies, series and live channels on an iPad: open `$ME/watch` in Safari, then choose **Share** and **Add to Home Screen**. One device at a time
-- on the TV: hold OK on a channel to make it a favorite, and hold OK on a favorite to move or remove it; while watching, press Left for the channel list and OK for options; hold Back from anywhere to search
+- on the TV: hold OK on a channel to make it a favorite, and hold OK on a favorite to move or remove it; while watching, press Left for the channel list and OK for options; hold Back from anywhere to search, and hold OK on a channel under **More channels** to add it
 - how many people can watch at once
 - how to update the app: Home on the TV shows a button when a new version is ready. The first time, the TV
   asks if IPTV Me may install apps
@@ -232,7 +233,7 @@ Tell the user, in a few lines:
 | Channels are listed but don't play | Test IPTV Manager from step 2: `STREAM_ENGINE=engine`, the stream limit, and that `$MANAGER` is a LAN address. |
 | "Needs STREAM_ENGINE=engine" | Add it to IPTV Manager's `.env` and run `docker compose up -d` there. |
 | A channel stops often | Set it to `SMOOTH`, or choose another copy of it in IPTV Manager. |
-| A channel is missing | Add it to the lineup in IPTV Manager. |
+| A channel is missing | Search for it on the TV and hold OK to add it for one profile, or add it to the lineup in IPTV Manager for everyone. |
 | No guide for a channel | Choose its guide in IPTV Manager, at `/epg/channel-map`. |
 | The app says that it needs a newer server | Run `iptv-me/server/update.sh` when nobody is watching. |
 | The Watch page says that another device is watching | One device can use it at a time. Stop the other one, or wait 40 seconds after it is closed. |

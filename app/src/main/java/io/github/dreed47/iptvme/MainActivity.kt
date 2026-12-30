@@ -312,6 +312,10 @@ private fun App(
     var foundFor by remember(server) { mutableStateOf<String?>(null) }
     var found by remember(server) { mutableStateOf(Streaming()) }
     var searching by remember(server) { mutableStateOf("") }
+    // The same for channels from outside the house list.
+    var moreFor by remember(server) { mutableStateOf<String?>(null) }
+    var more by remember(server) { mutableStateOf(emptyList<Channel>()) }
+    var moreSearching by remember(server) { mutableStateOf("") }
     val searched = remember(server) { SearchMemory() }
     val kidsTitles = remember(streaming, kids) { if (kids) streaming.rows.flatMap { it.titles } else emptyList() }
     val book = remember(server) { CastBook() }
@@ -479,6 +483,37 @@ private fun App(
         }
     }
 
+    // On its own, so a slow or failed search for titles never holds up the channels.
+    LaunchedEffect(server, visible, searchOn, wanted) {
+        if (!visible || !searchOn) return@LaunchedEffect
+        if (moreFor == wanted || wanted.length < SEARCH_LETTERS || kids) {
+            if (moreFor != wanted) {
+                moreFor = null
+                more = emptyList()
+            }
+            moreSearching = ""
+            return@LaunchedEffect
+        }
+        moreSearching = "Searching channels"
+        while (true) {
+            val answer = try {
+                withContext(Dispatchers.IO) { server.findChannels(wanted) }
+            } catch (e: IOException) {
+                null
+            } catch (e: JSONException) {
+                null
+            }
+            if (answer != null) {
+                more = answer.filter { a -> config?.all?.any { it.key == a.key } != true }      // the viewer's own are in the row above
+                moreFor = wanted
+                moreSearching = ""
+                break
+            }
+            moreSearching = "Can't search all channels right now. Still trying."
+            delay(5_000)
+        }
+    }
+
     // A search and a person's page know only the name and picture of a movie, so get the rest when it opens.
     val opened = movieId.takeIf { !busy && screen == Screen.MOVIE && (movieFrom == Screen.SEARCH || movieFrom == Screen.CAST) }
     LaunchedEffect(server, visible, opened) {
@@ -593,8 +628,12 @@ private fun App(
     }
     fun favorite(c: Channel) {
         val on = config?.all?.find { it.key == c.key }?.favorite != true
-        config = config?.withFavorite(c.key, on)
-        if (!busy) note = if (on) "Added ${c.name} to the end of your favorites" else "Took ${c.name} off your favorites"
+        config = config?.withFavorite(c, on)
+        if (!busy) note = when {
+            c.added -> if (on) "Added ${c.name} to your channels" else "Took ${c.name} off your channels"
+            on -> "Added ${c.name} to the end of your favorites"
+            else -> "Took ${c.name} off your favorites"
+        }
         server.saveFavorite(c.key, on)
     }
     fun order(keys: List<String>) {
@@ -670,7 +709,7 @@ private fun App(
 
     fun openSearch() {
         typed = ""
-        searched.results = SearchResults()
+        searched.clear()
         picked = null
         screen = Screen.SEARCH
     }
@@ -873,6 +912,8 @@ private fun App(
                         if (channel.number == Playing.GAME) {
                             gamePreset = p
                             save("preset.games", p.name)
+                        } else if (c.all.none { it.key == channel.key }) {      // found, not added: only for now
+                            playing = Playing.channel(channel.copy(preset = p))
                         } else {
                             config = c.withPreset(channel.key, p)
                             server.savePreset(channel.key, p)
@@ -969,7 +1010,8 @@ private fun App(
                 Screen.SEARCH -> if (c != null) SearchScreen(
                     c.all, guide ?: emptyMap(), withFound(library?.mine.orEmpty(), kidsTitles.filterIsInstance<Movie>()),
                     withFound(seriesLibrary?.mine.orEmpty(), kidsTitles.filterIsInstance<Series>()),
-                    if (kids) emptyList() else found.rows.flatMap { it.titles }, foundFor, searched, searching, typed, picked, listening, onListening = { listening = false },
+                    if (kids) emptyList() else found.rows.flatMap { it.titles }, foundFor,
+                    more, moreFor, if (kids) null else { { favorite(it) } }, searched, searching.ifEmpty { moreSearching }, typed, picked, listening, onListening = { listening = false },
                     onType = { typed = it }, onPick = { picked = it }, onList = { list(it) }, onChannel = { watch(it) },
                 ) {
                     if (it is Series) openShow(it.id, Screen.SEARCH)

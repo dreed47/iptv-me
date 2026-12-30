@@ -50,6 +50,13 @@ class Server(val address: String, private val person: String? = null) {
     fun search(kind: String, typed: String): Streaming =
         parseFound(request("GET", "/api/search?kind=$kind&q=${URLEncoder.encode(typed, "UTF-8")}", null, 90_000))
 
+    /** Channels the provider has that aren't in the house list. A settings server from before this has none. */
+    fun findChannels(typed: String): List<Channel> = try {
+        parseChannels(request("GET", "/api/channels/find?q=${URLEncoder.encode(typed, "UTF-8")}", null, 40_000))
+    } catch (e: ServerSaid) {
+        if (e.code == 404 || e.code == 405) emptyList() else throw e
+    }
+
     /** Titles that the provider has and that are like this one. The first time is as slow as the first search. */
     fun like(series: Boolean, id: String): List<Title> =
         parseFound(request("GET", "/api/like/${if (series) "series" else "movie"}/$id", null, 90_000)).rows.first().titles

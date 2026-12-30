@@ -24,7 +24,11 @@ data class Channel(
     val network: String? = null,
     val favorite: Boolean = false,
     val place: Int = 0,                    // where a favorite stands among the favorites
+    val tag: String? = null,               // which copy a found or added channel is: "US 4K"
 ) {
+    /** True for a channel from outside the house list. A viewer has it only while it is a favorite. */
+    val added get() = key.startsWith("feed:")
+
     val label get() = if (number.isEmpty()) name else "$number  $name"
 
     /** What to show when there is no picture: "NBC", or the first letter of the name. */
@@ -82,10 +86,12 @@ data class Config(
     /** All favorites, in the viewer's order. */
     val favorites get() = all.filter { it.favorite }.sortedBy { it.place }
 
-    /** A new favorite goes to the end. */
-    fun withFavorite(key: String, on: Boolean): Config {
+    /** A new favorite goes to the end. A channel from outside the house list comes and goes with its star. */
+    fun withFavorite(c: Channel, on: Boolean): Config {
+        if (c.added && !on) return copy(channels = channels.filter { it.key != c.key })
         val place = if (on) (favorites.lastOrNull()?.place ?: -1) + 1 else 0
-        fun List<Channel>.set() = map { if (it.key == key && it.favorite != on) it.copy(favorite = on, place = place) else it }
+        if (c.added && all.none { it.key == c.key }) return copy(channels = channels + c.copy(favorite = true, place = place))
+        fun List<Channel>.set() = map { if (it.key == c.key && it.favorite != on) it.copy(favorite = on, place = place) else it }
         return copy(channels = channels.set(), antenna = antenna.set())
     }
 
@@ -152,12 +158,7 @@ fun parseConfig(json: String): Config {
             language = s.optString("language", d.language),
             kidsYouTube = s.optBoolean("kids_youtube", d.kidsYouTube),
         ),
-        channels = o.getJSONArray("channels").objects().map {
-            val number = it.getString("number")
-            // Kids can have channels from outside the lineup. Those have a key and a path, and no number.
-            Channel(number, cleanName(it.getString("name")), it.optString("path").ifEmpty { "/auto/v$number" }, preset(it.optString("preset")),
-                it.optString("key").ifEmpty { number }, image = it.text("image"), favorite = it.optBoolean("favorite"))
-        },
+        channels = channels(o),
         antenna = antennaChannels(o),
         // A settings server from before other sports leaves the list out.
         sports = o.optJSONArray("sports")?.objects()?.map { Sport(it.getString("key"), it.getString("name")) } ?: listOf(NFL),
@@ -173,6 +174,16 @@ fun parseConfig(json: String): Config {
     fun List<Channel>.placed() = map { if (it.favorite) it.copy(place = place[it.key] ?: place.size) else it }
     return config.copy(channels = config.channels.placed(), antenna = config.antenna.placed())
 }
+
+/** Channels from outside the house list have a key and a path, and no number. */
+private fun channels(o: JSONObject): List<Channel> = o.getJSONArray("channels").objects().map {
+    val number = it.getString("number")
+    Channel(number, cleanName(it.getString("name")), it.optString("path").ifEmpty { "/auto/v$number" }, preset(it.optString("preset")),
+        it.optString("key").ifEmpty { number }, image = it.text("image"), favorite = it.optBoolean("favorite"), tag = it.text("tag")?.ifEmpty { null })
+}
+
+/** What the provider has for a channel search. */
+fun parseChannels(json: String): List<Channel> = channels(JSONObject(json))
 
 /** A settings server from before antennas leaves the list out. */
 private fun antennaChannels(o: JSONObject): List<Channel> = (o.optJSONArray("antenna") ?: JSONArray()).objects().map {

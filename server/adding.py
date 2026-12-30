@@ -1,0 +1,118 @@
+"""Channels a person adds from everything the provider has. IPTV Manager's own list stays as it is."""
+
+import json
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from store import FEED
+
+ANSWER_MAX_BYTES = 2_000_000
+FIND_TIMEOUT_SECONDS = 30       # the first search after a playlist refresh is slow
+KEEP = 1000                     # found channels to remember, so one can be added
+SHORTEST = 2
+
+
+def fetch_channels(base, text, language):
+    query = urllib.parse.urlencode({"q": text, "language": language})
+    try:
+        with urllib.request.urlopen(f"{base}/api/tv/channels/find?{query}", timeout=FIND_TIMEOUT_SECONDS) as response:
+            return json.loads(response.read(ANSWER_MAX_BYTES))["channels"]
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:     # an IPTV Manager from before it could do this
+            return []
+        raise
+
+
+def fetch_current(base, wanted):
+    """Where these channels are now, in the same order, with None for one that is gone."""
+    request = urllib.request.Request(f"{base}/api/tv/channels/current", json.dumps({"channels": wanted}).encode(),
+                                     {"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=FIND_TIMEOUT_SECONDS) as response:
+        return json.loads(response.read(ANSWER_MAX_BYTES))["channels"]
+
+
+def as_row(key, title, tag):
+    return {"number": "", "key": key, "name": title, "tag": tag, "path": f"/api/tv/channels/{key.removeprefix(FEED)}/stream"}
+
+
+class Adding:
+    def __init__(self, store, same_name, find=fetch_channels, current=fetch_current):
+        self.store, self.same_name, self.find, self.current = store, same_name, find, current
+        self.lock = threading.Lock()
+        self.found = {}
+
+    def in_house(self, house):
+        """A test: the house list's own copy of a channel, or None. A UK channel is not the US one of the same name."""
+        by_name = {}
+        for r in house:
+            if r["shown"]:
+                by_name.setdefault(self.same_name(r["name"]), []).append(r)
+
+        def copy_of(row):
+            return next((r for r in by_name.get(self.same_name(row["name"]), ())
+                         if not r.get("tag") or not row["tag"] or r["tag"] == row["tag"]), None)
+
+        return copy_of
+
+    def search(self, base, text, house):
+        """Channels that fit, best first, without the ones in the house list. Raises when IPTV Manager doesn't answer."""
+        text = " ".join(text.split())
+        if not base or len(text) < SHORTEST:
+            return []
+        copy_of, rows = self.in_house(house), []
+        for c in self.find(base, text, self.store.settings()["language"]):
+            row = as_row(f"{FEED}{c['id']}", c["title"], c["tag"])
+            with self.lock:
+                self.found.pop(row["key"], None)            # the newest go last
+                self.found[row["key"]] = {"provider_name": c["name"], "title": c["title"], "tag": c["tag"]}
+                for old in list(self.found)[:-KEEP]:
+                    del self.found[old]
+            if not copy_of(row):
+                rows.append(row)
+        return rows
+
+    def known(self, key):
+        """A found or added channel, or None."""
+        with self.lock:
+            found = self.found.get(key)
+        return found or self.store.added_channels().get(key)
+
+    def row(self, key):
+        channel = self.known(key)
+        return channel and as_row(key, channel["title"], channel["tag"])
+
+    def add(self, person, key):
+        channel = self.known(key)
+        if not channel:
+            return False
+        self.store.add_channel(person, key, channel)
+        return True
+
+    def of(self, person, house):
+        """The rows this person added, and all their favorites in order. A channel that is in both lists shows once,
+        as the house's copy. Also says which saved keys stand behind each favorite."""
+        added, copy_of = self.store.added_channels(), self.in_house(house)
+        rows, behind = [], {}
+        for key in self.store.favorites(person):
+            if key in added:
+                row = as_row(key, added[key]["title"], added[key]["tag"])
+                copy = copy_of(row)
+                if copy:
+                    behind.setdefault(copy.get("key", copy["number"]), []).append(key)
+                    continue
+                rows.append(row)
+            behind.setdefault(key, []).append(key)
+        return rows, behind
+
+    def refresh(self, base):
+        """Follow channels the provider gave another number. One that is gone stays saved, as it may come back."""
+        added = self.store.added_channels()
+        if not base or not added:
+            return
+        keys = list(added)
+        now = self.current(base, [{"id": k.removeprefix(FEED), "name": added[k]["provider_name"]} for k in keys])
+        moved = {key: f"{FEED}{c['id']}" for key, c in zip(keys, now) if c and f"{FEED}{c['id']}" != key}
+        if moved:
+            self.store.move_channels(moved)
