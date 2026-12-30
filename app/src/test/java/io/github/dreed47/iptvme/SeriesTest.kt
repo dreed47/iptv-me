@@ -79,4 +79,23 @@ class SeriesTest {
         u.touched()
         assertEquals(listOf(false, false, true), List(3) { u.episodeEnded() })
     }
+
+    @Test fun countsTheEpisodesOfASeason() {
+        val s = Series(
+            "7", "Boats", episodes = listOf(episode(1, 1), episode(1, 2), episode(2, 1), episode(3, 1), episode(4, 12), episode(5, 1), episode(6, 1)),
+            sizes = mapOf(1 to SeasonSize(2, 2), 2 to SeasonSize(3, 2), 3 to SeasonSize(2, 1), 4 to SeasonSize(10, 10), 6 to SeasonSize(3, 3)),
+        )
+        assertEquals(listOf("2", "1 of 3", "1 of 2", "1", "1", "1 of 3"), (1..6).map { s.count(it) })
+        assertEquals("All episodes of this season are here.", s.missing(1))
+        assertEquals("1 episode is missing at the provider.  1 hasn't aired yet.", s.missing(2))
+        assertEquals("All episodes so far are here.  1 hasn't aired yet.", s.missing(3))
+        assertNull(s.missing(4))        // numbered in another way
+        assertNull(s.missing(5))
+        assertEquals("2 episodes are missing at the provider.", s.missing(6))
+    }
+
+    @Test fun readsTheSizesOfTheSeasons() {
+        val s = parseSeries("""{"id":"7","title":"Boats","sizes":[{"season":1,"total":10,"aired":4}]}""")
+        assertEquals(mapOf(1 to SeasonSize(10, 4)), s.sizes)
+    }
 }

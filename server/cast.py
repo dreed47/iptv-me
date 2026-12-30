@@ -279,6 +279,22 @@ class Cast:
             known.update(self._seasons(number, seasons[start:start + SEASONS_AT_ONCE]))
         return known
 
+    def season_sizes(self, title):
+        """How many episodes each regular season has in all, and how many of them have aired."""
+        number = self._number("series", title)
+        show = self._ask(f"tv/{number}") if number else {}
+        last = show.get("last_episode_to_air") or {}
+        sizes = []
+        for one in show.get("seasons") or []:
+            season, total = one.get("season_number"), one.get("episode_count")
+            if not season or not total:
+                continue
+            aired = total
+            if last.get("season_number") is not None and season >= last["season_number"]:
+                aired = min(total, last.get("episode_number") or 0) if season == last["season_number"] else 0
+            sizes.append({"season": season, "total": total, "aired": aired})
+        return sizes
+
     def _seasons(self, number, seasons):
         language = self.store.settings()["language"]
         parts = [f"season/{season}" for season in seasons]

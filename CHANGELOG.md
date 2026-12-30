@@ -3,6 +3,10 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.39
+
+- The page of a series shows how many episodes each season has. When some are not there, you see how many, such as **(8 of 10)**, and whether they are missing or haven't aired yet. The full count needs a TMDB key on the settings server.
+
 ## 0.38
 
 - It is easier to see where you are. The white button is always the one you are pointing at, and no other button is filled in. The page you are on has a blue line under its name, and a setting you chose has a check mark. Both stay put when you move.

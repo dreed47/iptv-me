@@ -861,17 +861,27 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         return with_words(found)
 
     def with_words(show):
-        """The series with TMDB's episode names and plots where the provider has none. Never waits long for them."""
+        """
+        The series with what TMDB knows: the size of each season, and episode names and plots where the
+        provider has none. Never waits long for them.
+        """
+        if not tmdb_key or not show["episodes"]:
+            return show
         seasons = {ep["season"] for ep in show["episodes"] if blank(ep)}
-        if not tmdb_key or not seasons:
-            return show
-        try:
-            known = asking.submit(cast.episodes, show, seasons).result(EPISODES_WAIT_SECONDS)
-        except Exception as exc:
-            logger.warning("Asking TMDB for episodes failed: %s", type(exc).__name__)
-            return show
-        coming = show["next"]
-        return {**show, "episodes": [filled(ep, known) for ep in show["episodes"]], "next": filled(coming, known) if coming else None}
+        sizes = asking.submit(cast.season_sizes, show)
+        words = asking.submit(cast.episodes, show, seasons) if seasons else None
+        until = time.monotonic() + EPISODES_WAIT_SECONDS
+
+        def answer(job, nothing):
+            try:
+                return job.result(max(0, until - time.monotonic())) if job else nothing
+            except Exception as exc:
+                logger.warning("Asking TMDB for episodes failed: %s", type(exc).__name__)
+                return nothing
+
+        known, coming = answer(words, {}), show["next"]
+        return {**show, "sizes": answer(sizes, []), "episodes": [filled(ep, known) for ep in show["episodes"]],
+                "next": filled(coming, known) if coming else None}
 
     @app.put("/api/series/{number}/episodes/{episode}/place")
     def episode_place(number: str, episode: str, body: Place, person: Viewer):

@@ -19,13 +19,17 @@ data class Episode(
     val line get() = "$number.  ${name.ifEmpty { "Episode $number" }}"
 }
 
-/** One series. Only a series read on its own has its [episodes]. */
+/** How many episodes a season has in all, and how many of them have [aired]. */
+data class SeasonSize(val total: Int, val aired: Int)
+
+/** One series. Only a series read on its own has its [episodes], and the [sizes] of its seasons when they are known. */
 data class Series(
     override val id: String, override val title: String, override val year: String? = null, val is4k: Boolean = false,
     override val added: String = "", override val plot: String = "", override val genres: List<String> = emptyList(), val rating: String = "",
     override val poster: String? = null, override val backdrop: String? = null, val seasonCount: Int = 0, val episodeCount: Int = 0,
     val next: Episode? = null, override val watched: Long = 0, val episodes: List<Episode> = emptyList(),
     override val picked: Boolean = true, override val listed: Long = 0, override val new: Boolean = false,
+    val sizes: Map<Int, SeasonSize> = emptyMap(),
 ) : Title {
     override val part get() = next?.takeIf { it.seconds > 0 }?.let { it.position / it.seconds.toFloat() } ?: 0f
     override val badge get() = if (watched > 0) next?.code else if (is4k) "4K" else null
@@ -43,6 +47,31 @@ data class Series(
 
     /** Regular seasons in order, then 0 for the specials. */
     val seasons get() = episodes.map { it.season }.distinct()
+
+    private fun have(season: Int) = episodes.filter { it.season == season }.map { it.number }.distinct()
+
+    /** Null when it isn't known, or when the provider counts the episodes in another way. */
+    private fun size(season: Int) = sizes[season]?.takeIf { size -> have(season).all { it in 1..size.total } }
+
+    /** "10", or "8 of 10" when some are not here. */
+    fun count(season: Int): String {
+        val have = have(season).size
+        val total = size(season)?.total ?: have
+        return if (have < total) "$have of $total" else "$have"
+    }
+
+    /** What is not here, and why. Null when the size of the season isn't known. */
+    fun missing(season: Int): String? {
+        val size = size(season) ?: return null
+        val have = have(season)
+        if (have.size == size.total) return "All episodes of this season are here."
+        val coming = (size.aired + 1..size.total).count { it !in have }
+        val gone = size.total - have.size - coming
+        return listOfNotNull(
+            if (gone > 0) "${counted(gone, "episode")} ${if (gone == 1) "is" else "are"} missing at the provider." else "All episodes so far are here.",
+            if (coming > 0) "$coming ${if (coming == 1) "hasn't" else "haven't"} aired yet." else null,
+        ).joinToString("  ")
+    }
 
     /** "2005  ·  9 seasons  ·  186 episodes  ·  Comedy  ·  Rated 8.6" */
     override val facts get() = listOfNotNull(
@@ -110,6 +139,7 @@ fun series(o: JSONObject) = Series(
     o.optInt("seasons"), o.optInt("episode_count"), o.optJSONObject("next")?.let(::episode), o.optLong("watched"),
     (o.optJSONArray("episodes") ?: JSONArray()).objects().map(::episode).distinctBy { it.id },
     o.optBoolean("picked", true), o.optLong("listed"), o.optInt("new") > 0,
+    (o.optJSONArray("sizes") ?: JSONArray()).objects().associate { it.optInt("season") to SeasonSize(it.optInt("total"), it.optInt("aired")) },
 )
 
 private fun episode(o: JSONObject) = Episode(

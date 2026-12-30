@@ -112,12 +112,18 @@ fun SeriesScreen(show: Series, last: Episode?, onList: () -> Unit, onLibrary: ((
                 }
             }
             if (episodes.isNotEmpty()) item(key = "seasons") {
-                LazyRow(state = rememberLazyListState((seasons.indexOf(season) - 2).coerceAtLeast(0)), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp)) {
-                    items(seasons, key = { it }) { s ->
-                        Button({ season = s }, button) {
-                            Text(seasonName(s), Modifier.underlined(s == season), fontSize = 18.sp, fontWeight = weight(s == season))
+                Column {
+                    LazyRow(state = rememberLazyListState((seasons.indexOf(season) - 2).coerceAtLeast(0)), modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp)) {
+                        items(seasons, key = { it }) { s ->
+                            // Without this, Right on the last season jumps up to the buttons above.
+                            val end = if (s == seasons.last()) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier
+                            Button({ season = s }, button.then(end), scale = ButtonDefaults.scale(focusedScale = 1.04f)) {
+                                Text(seasonName(s), Modifier.underlined(s == season), fontSize = 18.sp, fontWeight = weight(s == season))
+                                Text("(${show.count(s)})", Modifier.padding(start = 8.dp).alpha(0.75f), fontSize = 13.sp)
+                            }
                         }
                     }
+                    show.missing(season)?.let { Text(it, Modifier.padding(start = 4.dp, bottom = 4.dp), quiet, 16.sp) }
                 }
             }
             items(episodes, key = { it.id }) { e ->

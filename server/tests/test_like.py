@@ -118,8 +118,17 @@ class LikeTest(unittest.TestCase):
         self.assertEqual([(e["name"], e.get("plot", "")) for e in show["episodes"]],
                          [("One", "Ours"), ("The Trip", "Plot 2"), ("Three", "Plot 3"), ("", "")])
         self.assertTrue(show["episodes"][1]["picture"].endswith("/2.jpg"))
+        asked = len(self.asked)
         self.client.get("/api/series/21")
-        self.assertEqual(self.asked.count("tv/9"), 1)
+        self.assertEqual(len(self.asked), asked)
+
+    def test_a_series_tells_the_size_of_its_seasons(self):
+        self.answers["tv/9"] = {
+            "seasons": [{"season_number": n, "episode_count": count} for n, count in ((0, 30), (1, 10), (2, 8), (3, 6))],
+            "last_episode_to_air": {"season_number": 2, "episode_number": 5}}
+        self.assertEqual(self.client.get("/api/series/21").json()["sizes"], [
+            {"season": 1, "total": 10, "aired": 10}, {"season": 2, "total": 8, "aired": 5}, {"season": 3, "total": 6, "aired": 0}])
+        del self.answers["tv/9"]["last_episode_to_air"]
 
     def test_a_series_opens_when_tmdb_does_not_answer(self):
         self.broken = OSError("no")

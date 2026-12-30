@@ -42,7 +42,7 @@ The profiles, channels, movies, series and game schedule in these pictures are m
   Manager.
 - Optional: an HDHomeRun tuner for antenna channels.
 - Optional: a free TMDB key for the streaming rows, **Cast**, suggestions of similar titles, and
-  episode names and descriptions that your provider leaves out.
+  episode names and descriptions that your provider leaves out, and how many episodes a season has in all.
 
 This project contains no channels, streams, provider addresses or logins, and can't supply them.
 Use it only with content you have the right to watch.
