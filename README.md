@@ -132,7 +132,8 @@ the next 24 hours: use the arrow keys to move, and press OK on a show that is on
 watch it. Listings come from IPTV Manager's EPG and HDHomeRun's online guide. Channels
 without listings are at the end of the guide.
 
-Channel pictures come from IPTV Manager, including any you choose on its Logos page.
+Channel pictures come from IPTV Manager, including any you choose on its Logos page. A channel that you
+added from **Search** uses the picture of the channel with the same name in IPTV Manager's list, or else your provider's own.
 Antenna pictures come from HDHomeRun's online guide, which the server asks once a day. A
 channel without one borrows the picture of the IPTV channel with the same name, or shows its
 network or first letter.

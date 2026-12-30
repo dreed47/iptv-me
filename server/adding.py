@@ -53,8 +53,15 @@ def wanted(added):
     return [{"id": key.removeprefix(FEED), "name": channel["provider_name"]} for key, channel in added.items()]
 
 
-def as_row(key, title, tag):
-    return {"number": "", "key": key, "name": title, "tag": tag, "path": f"/api/tv/channels/{key.removeprefix(FEED)}/stream"}
+def logo_of(channel):
+    """The provider's own picture of a channel. None too from an IPTV Manager that doesn't pass them on yet."""
+    logo = channel.get("logo")
+    return logo if isinstance(logo, str) and logo.startswith(("http://", "https://")) else None
+
+
+def as_row(key, channel):
+    return {"number": "", "key": key, "name": channel["title"], "tag": channel["tag"], "image": channel.get("image"),
+            "path": f"/api/tv/channels/{key.removeprefix(FEED)}/stream"}
 
 
 class Adding:
@@ -83,12 +90,14 @@ class Adding:
             return []
         copy_of, rows = self.in_house(house), []
         for c in self.find(base, text, self.store.settings()["language"]):
-            row = as_row(f"{FEED}{c['id']}", c["title"], c["tag"])
+            key = f"{FEED}{c['id']}"
+            channel = {"provider_name": c["name"], "title": c["title"], "tag": c["tag"], "image": logo_of(c)}
             with self.lock:
-                self.found.pop(row["key"], None)            # the newest go last
-                self.found[row["key"]] = {"provider_name": c["name"], "title": c["title"], "tag": c["tag"]}
+                self.found.pop(key, None)                   # the newest go last
+                self.found[key] = channel
                 for old in list(self.found)[:-KEEP]:
                     del self.found[old]
+            row = as_row(key, channel)
             if not copy_of(row):
                 rows.append(row)
         return rows
@@ -101,7 +110,7 @@ class Adding:
 
     def row(self, key):
         channel = self.known(key)
-        return channel and as_row(key, channel["title"], channel["tag"])
+        return channel and as_row(key, channel)
 
     def add(self, person, key):
         channel = self.known(key)
@@ -117,7 +126,7 @@ class Adding:
         rows, behind = [], {}
         for key in self.store.favorites(person):
             if key in added:
-                row = as_row(key, added[key]["title"], added[key]["tag"])
+                row = as_row(key, added[key])
                 copy = copy_of(row)
                 if copy:
                     behind.setdefault(copy.get("key", copy["number"]), []).append(key)
@@ -127,12 +136,16 @@ class Adding:
         return rows, behind
 
     def refresh(self, base):
-        """Follow channels the provider gave another number. One that is gone stays saved, as it may come back."""
+        """Follow channels the provider gave another number, and their pictures. One that is gone stays saved, as it may come back."""
         added = self.store.added_channels()
         if not base or not added:
             return
         keys = list(added)
         now = self.current(base, wanted(added))
+        images = {key: logo_of(c) for key, c in zip(keys, now) if c}
+        changed = {key: image for key, image in images.items() if image and image != added[key]["image"]}
+        if changed:
+            self.store.save_channel_images(changed)
         moved = {key: f"{FEED}{c['id']}" for key, c in zip(keys, now) if c and f"{FEED}{c['id']}" != key}
         if moved:
             self.store.move_channels(moved)

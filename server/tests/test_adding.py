@@ -95,6 +95,17 @@ class AddingTest(unittest.TestCase):
         self.assertEqual([c["name"] for c in self.client.get("/api/favorites").json()["channels"]], ["Garden"])
         self.assertTrue(self.search().json()["channels"][1]["favorite"])
 
+    def test_a_channel_shows_the_house_picture_or_else_the_providers_own(self):
+        for c, logo in zip(self.offered, ("http://pictures.test/100.png", "http://pictures.test/101.png", "http://pictures.test/102.png")):
+            c["logo"] = logo
+        self.offered += [{**channel("103", "US", "Odd"), "logo": "javascript:alert(1)"}, {**channel("104", "US", "Plain"), "logo": ""}]
+        found = {c["key"]: c["image"] for c in self.search().json()["channels"]}
+        self.assertEqual(found, {"feed:101": "http://pictures.test/5.png", "feed:102": "http://pictures.test/102.png",
+                                 "feed:103": None, "feed:104": None})
+        self.favorite("feed:102")
+        self.start()                                                # and it is saved
+        self.assertEqual(self.config()["channels"][2]["image"], "http://pictures.test/102.png")
+
     def test_removing_the_favorite_removes_the_channel(self):
         self.search()
         self.favorite("feed:102")
@@ -188,6 +199,20 @@ class RefreshTest(unittest.TestCase):
         self.assertEqual(asked[0], {"id": "1", "name": "US: One"})
         self.assertEqual(self.names(), [("feed:2", "One"), ("feed:1", "Two"), ("feed:3", "Three")])
         self.assertEqual(self.store.channel_choices()["feed:2"]["preset"], "SMOOTH")
+
+    def test_pictures_follow_and_a_missing_one_keeps_the_old(self):
+        self.current = lambda wanted: [{"id": "2", "logo": "http://pictures.test/one.png"}, {"id": "1", "logo": ""}, None]
+        self.adding.refresh("http://manager.test")
+        self.current = lambda wanted: [{"id": c["id"], "logo": ""} for c in wanted]
+        self.adding.refresh("http://manager.test")
+        self.assertEqual({c["title"]: c["image"] for c in self.store.added_channels().values()},
+                         {"One": "http://pictures.test/one.png", "Two": None, "Three": None})
+
+    def test_channels_added_before_there_were_pictures(self):
+        with self.store._db() as con:
+            con.execute("ALTER TABLE added_channels DROP COLUMN image")
+        store = Store(os.path.join(self.tmp.name, "iptv-me.db"))
+        self.assertEqual([c["image"] for c in store.added_channels().values()], [None, None, None])
 
     def test_two_that_became_one_stay_one(self):
         self.current = lambda wanted: [{"id": "9"}, {"id": "9"}, {"id": "3"}]

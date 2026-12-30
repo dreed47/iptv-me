@@ -602,9 +602,9 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         return {"channels": [{**r, "favorite": r["key"] in mine} for r in with_pictures(found, rows)]}
 
     def with_pictures(added, house):
-        """An added channel borrows the picture of the house channel of the same name."""
+        """An added channel borrows the picture of the house channel of the same name, or shows the provider's own."""
         images = {same_name(r["name"]): r.get("image") for r in house}
-        return [{**r, "image": images.get(same_name(r["name"]))} for r in added]
+        return [{**r, "image": images.get(same_name(r["name"])) or r["image"]} for r in added]
 
     @app.get("/api/kids/find")
     def find_for_kids(q: str = Query(min_length=2, max_length=100)):

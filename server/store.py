@@ -174,7 +174,8 @@ class Store:
                     key TEXT PRIMARY KEY,
                     provider_name TEXT NOT NULL,
                     title TEXT NOT NULL,
-                    tag TEXT NOT NULL
+                    tag TEXT NOT NULL,
+                    image TEXT
                 );
                 CREATE TABLE IF NOT EXISTS watchlist (
                     person INTEGER NOT NULL,
@@ -219,6 +220,8 @@ class Store:
             con.execute("ALTER TABLE people ADD COLUMN picture TEXT")     # made before 0.16
         if "text" not in columns("people"):
             con.execute("ALTER TABLE people ADD COLUMN text TEXT NOT NULL DEFAULT 'normal'")     # made before 0.24
+        if "image" not in columns("added_channels"):
+            con.execute("ALTER TABLE added_channels ADD COLUMN image TEXT")     # made before 0.37
         if not con.execute("SELECT 1 FROM people").fetchone():
             con.execute("INSERT INTO people (name) VALUES ('Me')")
         first = con.execute("SELECT MIN(id) FROM people WHERE NOT kids").fetchone()[0]
@@ -469,15 +472,19 @@ class Store:
     def added_channels(self):
         """Channels from the provider that are somebody's favorite, with the provider's name to find each one again."""
         with self._db() as con:
-            return {r["key"]: {"provider_name": r["provider_name"], "title": r["title"], "tag": r["tag"]}
+            return {r["key"]: {"provider_name": r["provider_name"], "title": r["title"], "tag": r["tag"], "image": r["image"]}
                     for r in con.execute("SELECT * FROM added_channels")}
 
     def add_channel(self, person, key, channel):
         with self._db() as con:
             con.execute("BEGIN IMMEDIATE")
-            con.execute("INSERT OR REPLACE INTO added_channels (key, provider_name, title, tag) VALUES (?, ?, ?, ?)",
-                        (key, channel["provider_name"], channel["title"], channel["tag"]))
+            con.execute("INSERT OR REPLACE INTO added_channels (key, provider_name, title, tag, image) VALUES (?, ?, ?, ?, ?)",
+                        (key, channel["provider_name"], channel["title"], channel["tag"], channel.get("image")))
             self._save_favorite(con, person, key)
+
+    def save_channel_images(self, images):
+        with self._db() as con:
+            con.executemany("UPDATE added_channels SET image = ? WHERE key = ?", [(image, key) for key, image in images.items()])
 
     def move_channels(self, moved):
         """The provider gave these channels other numbers: {old key: new key}. Two can trade places."""
