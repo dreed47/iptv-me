@@ -72,6 +72,8 @@ data class Config(
     val textScale: Float = 1f,
     /** The version of the settings server. */
     val version: String = NEEDS_SERVER,
+    /** False when the settings server has no address for IPTV Manager, or gets no answer there. */
+    val managerOk: Boolean = true,
 ) {
     val all get() = antenna + channels
 
@@ -167,6 +169,7 @@ fun parseConfig(json: String): Config {
         liveCast = o.optBoolean("live_cast"),
         playing = o.optBoolean("playing"),
         textScale = textScale(o.optString("text")),
+        managerOk = o.optBoolean("manager_ok", true),
     )
     // A settings server from before favorites had an order leaves the list out.
     val order = o.optJSONArray("favorites") ?: return config

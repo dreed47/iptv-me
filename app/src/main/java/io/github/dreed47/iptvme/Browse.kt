@@ -137,6 +137,22 @@ fun MenuScreen(title: String, items: List<Pair<String, () -> Unit>>, note: Strin
     }
 }
 
+/** What a viewer without channels reads, and what to do about it. */
+fun noChannels(managerOk: Boolean, kids: Boolean, address: String) = when {
+    kids -> "No channels yet. A grown-up can add them on the settings page: $address"
+    managerOk -> "No channels yet. Search for a channel to start. Hold OK on one to keep it."
+    else -> "IPTV Manager doesn't answer. Check its address on the settings page: $address"
+}
+
+/** In place of the channels when there are none: the [text], and a way to find the first one. */
+@Composable
+fun NoChannels(text: String, onSearch: (() -> Unit)?, button: Modifier) {
+    Column(Modifier.padding(horizontal = 48.dp, vertical = 10.dp), Arrangement.spacedBy(14.dp)) {
+        Text(text, color = quiet, fontSize = 22.sp)
+        if (onSearch != null) Button(onSearch, button) { Text("Search for a channel", Modifier.padding(vertical = 4.dp), fontSize = 20.sp) }
+    }
+}
+
 @Composable
 fun ChannelGrid(
     all: List<Channel>, guide: Guide, last: String?, small: Boolean,

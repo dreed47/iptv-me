@@ -24,6 +24,17 @@ class ConfigTest {
         assertEquals("es", parseConfig("""{"manager_url":"http://tv.example","settings":{"language":"es"},"channels":[]}""").settings.language)
     }
 
+    @Test fun tellsWhyThereAreNoChannels() {
+        val none = """"manager_url":"","settings":{},"channels":[]"""
+        assertEquals(true, parseConfig("{$none}").managerOk)              // an older server doesn't tell
+        assertEquals(true, parseConfig("""{$none,"manager_ok":true}""").managerOk)
+        assertEquals(false, parseConfig("""{$none,"manager_ok":false}""").managerOk)
+        val page = "http://10.0.0.5:5110"
+        assertEquals(true, noChannels(true, kids = false, page).startsWith("No channels yet. Search"))
+        assertEquals("IPTV Manager doesn't answer. Check its address on the settings page: $page", noChannels(false, kids = false, page))
+        assertEquals("No channels yet. A grown-up can add them on the settings page: $page", noChannels(true, kids = true, page))
+    }
+
     @Test fun onlySmoothWaitsForTheFullCushion() {
         val s = config.settings
         assertEquals(3, s.startSeconds(Preset.BALANCED))

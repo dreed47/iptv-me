@@ -96,6 +96,9 @@ A kids profile finds only what it is allowed to see.
 to your own channels: it gets a star, and shows on **Home** and in **Live TV** for your profile only. Take the star
 off and it leaves. Adding one doesn't change IPTV Manager's list, Plex or Jellyfin.
 
+IPTV Manager's list can be empty. **Home** and **Live TV** then show a **Search for a channel** button, and you
+start with the channels you add yourself.
+
 IPTV Manager finds the listings of added channels by itself, by their name. The first time, that takes a minute or
 two. A channel that has no match in any TV guide says **No guide**, and still plays.
 

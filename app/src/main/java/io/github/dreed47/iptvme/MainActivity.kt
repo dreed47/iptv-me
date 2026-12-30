@@ -779,7 +779,8 @@ private fun App(
         }
     }
     fun openGuide() {
-        if (config?.all.isNullOrEmpty()) return say("No channels for ${person.name}")
+        // Without channels, the page offers a search instead. Not worth stopping what plays.
+        if (config?.all.isNullOrEmpty() && (kids || busy)) return say("No channels yet")
         stopAll()
         watched = false
         view = View.GUIDE
@@ -974,9 +975,10 @@ private fun App(
                         val items = notices + listOfNotNull(if (!alone) "Switch profile" to onSwitch else null)
                         // A new key puts the focus on the first button when the list goes from empty to full.
                         key(items.isEmpty()) { MenuScreen(if (alone) "IPTV Me" else person.name, items, warning.ifEmpty { "Connecting" }) }
-                    } else key(homeVisit) { HomeScreen(
+                    } else key(homeVisit, c.all.isEmpty()) { HomeScreen(
                         notices, warning, c, guide ?: emptyMap(), last, continueWatching(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()),
-                        watchlist(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()), streaming, onTop = { homeVisit++ }, onChannel = { watch(it) },
+                        watchlist(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()), streaming,
+                        noChannels(c.managerOk, kids, address), if (kids || !c.managerOk) null else ::openSearch, onTop = { homeVisit++ }, onChannel = { watch(it) },
                         onFavorite = if (kids) null else { { dropOrKeep(it) } }, onOrder = ::order, onList = { list(it) },
                     ) {
                         if (it is Series) openShow(it.id, Screen.HOME)
@@ -988,7 +990,7 @@ private fun App(
                     } }
                 }
                 Screen.LIVE -> if (c != null) key(jump) { LiveTvScreen(
-                    c, guide, source, view, last.takeIf { watched }, small, "No channels yet. Choose them on the settings page: $address",
+                    c, guide, source, view, last.takeIf { watched }, small, noChannels(c.managerOk, kids, address), if (kids || !c.managerOk) null else ::openSearch,
                     onShow = { from, how ->
                         source = from
                         view = how

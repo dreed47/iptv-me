@@ -52,13 +52,16 @@ fun Config.source(saved: Source?) = saved.takeIf { it in sources } ?: sources.fi
  */
 @Composable
 fun LiveTvScreen(
-    config: Config, guide: Guide?, saved: Source?, view: View, back: String?, small: Boolean, empty: String,
+    config: Config, guide: Guide?, saved: Source?, view: View, back: String?, small: Boolean, empty: String, onSearch: (() -> Unit)?,
     onShow: (Source, View) -> Unit, onSmall: (Boolean) -> Unit,
     onFavorite: ((Channel) -> Unit)?, onOrder: (List<String>) -> Unit, onPick: (Channel) -> Unit,
 ) {
     val source = config.source(saved)
     if (source == null) {
-        Text(empty, Modifier.padding(horizontal = 48.dp, vertical = 12.dp), quiet, 22.sp)
+        val focus = remember { FocusRequester() }
+        val bar = LocalBar.current
+        NoChannels(empty, onSearch, Modifier.focusRequester(focus))
+        LaunchedEffect(Unit) { bar?.arrive(focus) ?: focus.requestSoon() }
         return
     }
     val list = config.channelsOf(source)

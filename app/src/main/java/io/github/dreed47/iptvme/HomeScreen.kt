@@ -68,12 +68,13 @@ val Title.homeKey get() = (if (this is Series) "s:" else "m:") + id
  * The first screen: the viewer's channels, then what they were watching, then their watchlist, then the
  * streaming services. Above them come a [problem], if any, and [notices], buttons such as the one for an update. It always opens at the top.
  * Back further down goes to the menu bar and calls [onTop].
+ * A viewer without any channels gets the [empty] text and a button for [onSearch] in their place.
  * Holding OK on a title calls [onList]. After a favorite moves, [onOrder] gets the new order.
  */
 @Composable
 fun HomeScreen(
     notices: List<Pair<String, () -> Unit>>, problem: String, config: Config, guide: Guide, lastChannel: String?, titles: List<Title>,
-    listed: List<Title>, streaming: Streaming,
+    listed: List<Title>, streaming: Streaming, empty: String, onSearch: (() -> Unit)?,
     onTop: () -> Unit, onChannel: (Channel) -> Unit, onFavorite: ((Channel) -> Unit)?, onOrder: (List<String>) -> Unit, onList: (Title) -> Unit,
     onTitle: (Title) -> Unit,
 ) {
@@ -133,7 +134,7 @@ fun HomeScreen(
 
     val preview = remember {
         val title = titles.firstOrNull() ?: listed.firstOrNull() ?: streaming.rows.firstOrNull()?.titles?.first()
-        Preview(channels.find { it.key == first } ?: title)
+        Preview(if (config.all.isEmpty()) null else channels.find { it.key == first } ?: title)
     }
     CompositionLocalProvider(LocalPreview provides preview) { Column(Modifier.fillMaxSize()) {
     DetailsStrip(preview, guide, now)
@@ -153,11 +154,12 @@ fun HomeScreen(
                 }
                 Row(Modifier.padding(horizontal = 48.dp), verticalAlignment = Alignment.Bottom) {
                     Text(if (any || channels.isEmpty()) "Your channels" else "Last channel", color = white, fontSize = 22.sp)
-                    if (onFavorite != null) Text(
+                    if (onFavorite != null && config.all.isNotEmpty()) Text(
                         moving.hint ?: if (any) "Hold OK on a favorite to move or remove it" else "Hold OK on any channel to keep it here",
                         Modifier.padding(start = 20.dp), if (moving.channel == null) quiet else white, 18.sp, maxLines = 1,
                     )
                 }
+                if (config.all.isEmpty()) NoChannels(empty, onSearch, Modifier.focusRequester(focus))
                 if (channels.isNotEmpty()) LazyRow(
                     Modifier.onPreviewKeyEvent { e ->
                         moving.press(e, null, { row.requestScrollToItem(row.firstVisibleItemIndex, row.firstVisibleItemScrollOffset) }, onOrder)

@@ -3,6 +3,11 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.36
+
+- A new profile without channels gets a **Search for a channel** button on Home and under **Live TV**, instead of an empty page.
+- If IPTV Manager doesn't answer, the empty page now says so.
+
 ## 0.35
 
 - Channels you add from **Search** now have listings: what is on now and next, and a row in the guide. The first time, they take a minute or two to appear.
