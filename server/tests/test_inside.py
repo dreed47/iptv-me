@@ -58,13 +58,14 @@ class InsideTest(unittest.TestCase):
 
     def test_every_request_to_iptv_manager_uses_it(self):
         inside.use(HOME, INSIDE)
-        import adding, finding, movies, series, streaming, watching
+        import adding, finding, games, movies, series, streaming, watching
         calls = [
             lambda: adding.fetch_channels(HOME, "news", "en"), lambda: adding.fetch_current(HOME, []),
             lambda: adding.fetch_kept_guide(HOME, []), lambda: finding.fetch_found(HOME, "movies", "x", "en"),
             lambda: movies.fetch_movies(HOME), lambda: movies.fetch_movie(HOME, 1), lambda: movies.pick_title(HOME, "movies", 1, True),
             lambda: series.fetch_series_list(HOME), lambda: series.fetch_series(HOME, 1), lambda: streaming.find_titles(HOME, [], "en"),
             lambda: watching.read_part(HOME + "/x", 0, 5), lambda: watching.read_room(HOME),
+            lambda: games.fetch_search(HOME, "news"),
             lambda: main.get_lineup(HOME), lambda: main.fetch_manager_guide(HOME)]
         for number, call in enumerate(calls):
             with self.subTest(number), mock.patch("urllib.request.urlopen", side_effect=OSError) as asked:

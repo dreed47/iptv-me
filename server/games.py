@@ -10,6 +10,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from inside import reach
 from store import SPORTS, STATION_NETWORKS
 
 logger = logging.getLogger("uvicorn.error")
@@ -80,7 +81,7 @@ def fetch_schedule(sport, now):
 def fetch_search(base, words):
     """IPTV Manager's matches. The first search after a playlist refresh takes about 10 s."""
     query = urllib.parse.urlencode({"search": words, "limit": 100})
-    return get_json(f"{base}/api/tv/channels?{query}", 30)["channels"]
+    return get_json(reach(f"{base}/api/tv/channels?{query}"), 30)["channels"]
 
 
 def team_names(team, sport):
