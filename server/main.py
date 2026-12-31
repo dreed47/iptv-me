@@ -499,7 +499,8 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
 
     @app.get("/api/update")
     def update():
-        return updates.state()
+        # The command that updates this install, when IPTV Manager came with it.
+        return {**updates.state(), "command": os.environ.get("UPDATE_COMMAND", "")}
 
     @app.get("/api/people")
     def people():

@@ -79,6 +79,8 @@ class UpdatesTest(unittest.TestCase):
             http = TestClient(main.create_app(folder, "", updates=self.make()))
             self.assertTrue(http.get("/api/update").json()["available"])
             self.assertEqual(http.get("/health").json(), {"ok": True, "version": "0.18"})
+            with mock.patch.dict(os.environ, {"UPDATE_COMMAND": "sh ~/iptv/update.sh"}):
+                self.assertEqual(http.get("/api/update").json()["command"], "sh ~/iptv/update.sh")
 
     def test_version_changelog_and_app_go_together(self):
         root = os.path.dirname(updates.HERE)

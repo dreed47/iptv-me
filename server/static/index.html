@@ -256,7 +256,7 @@ a { color: var(--go); }
     <p id="updateNotes"></p>
     <div id="updateHow" hidden>
       <p>To update this server, run this on the computer that hosts it, when nobody is watching:</p>
-      <p><code>iptv-me/server/update.sh</code></p>
+      <p><code id="updateCommand">iptv-me/server/update.sh</code></p>
       <p>Your settings stay. To update the TV app, open IPTV Me on the TV and select <b>Update</b>.</p>
     </div>
   </details>
@@ -728,6 +728,7 @@ async function loadUpdate() {
     $("updateTitle").textContent = u.available ? "Update available" : "What’s new";
     $("updateState").textContent = u.available ? `${u.latest}, you have ${u.version}` : u.version;
     $("updateNotes").textContent = u.notes || "No notes for this version.";
+    if (u.command) $("updateCommand").textContent = u.command;
     $("updateHow").hidden = !u.available;
     $(u.available ? "updateTop" : "updateEnd").append($("update"));
     $("update").hidden = false;
