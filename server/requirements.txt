@@ -1,3 +1,21 @@
+# Exact versions, so a new install gets what was tested. To update: change
+# the numbers, build, run the tests, then commit both lists together.
+
+# Used by the app
 fastapi==0.168.5
 uvicorn==0.58.0
 tzdata==2026.6
+
+# Needed by those
+annotated-doc==0.0.7
+annotated-types==0.9.0
+anyio==4.17.0
+click==8.5.1
+h11==0.16.0
+idna==3.22
+opentelemetry-api==1.46.2
+pydantic==2.14.4
+pydantic_core==2.50.5
+starlette==1.11.2
+typing-inspection==0.4.5
+typing_extensions==4.16.0
