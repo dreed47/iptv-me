@@ -85,6 +85,11 @@ list with your suggested answers:
 
 ## Step 2: IPTV Manager
 
+If neither app runs yet, the server is a Linux computer, and the user watches only in IPTV Me, one
+command installs both. Follow step 2 of IPTV Manager's `agent.md` for it, let the user finish the
+pages in the browser, and then skip to step 4. `$ME` is port 5110 on the same computer, unless
+`ME_PORT` in `~/iptv/.env` says otherwise.
+
 If it's not running, do all of its
 [agent.md](https://raw.githubusercontent.com/dreed47/iptv-manager/master/agent.md) now, then
 come back. Don't ask the same questions twice. Picking channels there is optional, because the user can

@@ -34,12 +34,13 @@ The profiles, channels, movies, series and game schedule in these pictures are m
 ## What you need
 
 - An Android TV or Google TV with Android 9 or later.
-- [IPTV Manager](https://github.com/dreed47/iptv-manager#get-started), set up with your own provider.
-  Install it first. Its setup takes you from your provider's login to a channel that plays, and its last
+- An IPTV provider of your own.
+- A computer that stays on, for IPTV Manager and the settings server. When it sleeps or is off, the TV
+  has nothing to play.
+- [IPTV Manager](https://github.com/dreed47/iptv-manager#get-started), set up with your provider.
+  The [one command](#set-up-with-one-command) installs it for you. Otherwise, install it first. Its setup takes you from your provider's login to a channel that plays, and its last
   page brings you here with the address you need. A new install works as it is. An older one needs
   `STREAM_ENGINE=engine` in its `.env`.
-- A computer that stays on and runs Docker, for the settings server. It can be the one that runs IPTV
-  Manager.
 - Optional: an HDHomeRun tuner for antenna channels.
 - Optional: a free TMDB key for the streaming rows, **Cast**, suggestions of similar titles, and
   episode names and descriptions that your provider leaves out, and how many episodes a season has in all.
@@ -49,9 +50,21 @@ Use it only with content you have the right to watch.
 
 The settings page has no sign-in. Keep it on your home network, and don't open it to the internet.
 
+## Set up with one command
+
+The easiest way, for a Linux computer that doesn't have IPTV Manager yet. In Terminal, run this:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dreed47/iptv-manager/master/one-install/install.sh | sh
+```
+
+It installs IPTV Manager and the settings server together, and Docker if you don't have it. Then it
+gives you an address to open in your browser, and the pages there take you to a channel on your TV.
+Follow the [step-by-step guide](https://github.com/dreed47/iptv-manager/blob/master/docs/easy-install.md).
+
 ## Set up with an AI agent
 
-The easy way. Open an AI agent that can run commands on your computer, and paste this:
+For other computers, or when you already have IPTV Manager. Open an AI agent that can run commands on your computer, and paste this:
 
 ```text
 Read https://raw.githubusercontent.com/dreed47/iptv-me/master/agent.md
@@ -261,7 +274,15 @@ install apps. The app closes to update; open it again, and **What's new** is on 
 don't see these buttons.
 
 **The settings server:** the settings page says when a new version is ready. Nothing updates by itself.
-When nobody is watching, run this on the computer that hosts it:
+When nobody is watching, run its command on the computer that hosts it.
+
+If you installed with one command, this updates the server and IPTV Manager:
+
+```bash
+sh ~/iptv/update.sh
+```
+
+If you set it up another way:
 
 ```bash
 iptv-me/server/update.sh
