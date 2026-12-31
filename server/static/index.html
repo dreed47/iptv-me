@@ -81,7 +81,7 @@ section > details summary { font-size: 19px; }
 .cast img, .cast i { display: grid; place-items: center; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; background: var(--line); border-radius: 8px; margin-bottom: 6px; font: 700 32px system-ui, sans-serif; color: var(--soft); }
 .cast small { color: var(--soft); font-size: 15px; } .cast .have { color: var(--go); font-weight: 600; }
 #castNav { position: sticky; top: var(--head, 0px); z-index: 1; display: flex; gap: 10px; padding: 8px 0; margin-bottom: 6px; background: var(--card); } #tvs { flex-wrap: wrap; }
-#managerStatus, #antennaStatus { min-height: 1.5em; margin-bottom: 6px; }
+#managerStatus, #antennaStatus, #tmdbStatus { min-height: 1.5em; margin-bottom: 6px; }
 a { color: var(--go); }
 #note { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 8px; }
 @media (max-width: 560px) { section, details { padding: 14px; } .source input:not([type=checkbox]) { flex-basis: 100%; } #tabs button { font-size: clamp(13px, 4vw, 16px); padding: 6px 0; } .source button { flex: 1; } .more { padding-left: 0; } }
@@ -207,6 +207,17 @@ a { color: var(--go); }
   <section>
     <h2>Streaming rows</h2>
     <p>The “Popular” and “New” rows on the TV’s Home screen. Untick a service to hide its rows.</p>
+    <details id="tmdb" hidden>
+      <summary>Change the TMDB key</summary>
+      <p>These rows, <b>Cast</b> and suggestions of similar titles need a free key from TMDB, a movie database. It takes about five minutes.</p>
+      <ol>
+        <li>Open <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener">themoviedb.org</a> and make a free account.</li>
+        <li>Open <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">its API page</a> and ask for a key for personal use. For a web address, <code>http://localhost</code> is fine.</li>
+        <li>Copy the <b>API Key</b>, the shorter of the two, and paste it here.</li>
+      </ol>
+      <form class="source" id="tmdbForm"><input type="text" aria-label="TMDB API key" placeholder="API Key" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="500"><button type="submit">Save</button></form>
+    </details>
+    <p id="tmdbStatus" role="status" hidden></p>
     <div id="services"></div>
   </section>
   <section>
@@ -735,6 +746,21 @@ async function loadUpdate() {
   } catch { }
 }
 loadUpdate();
+function drawTmdb(state) {
+  $("tmdb").hidden = state.fixed; $("tmdb").open = !state.set;
+  $("tmdb").querySelector("summary").textContent = state.set ? "Change the TMDB key" : "Turn on these rows";
+}
+$("tmdbForm").onsubmit = async e => {
+  e.preventDefault();
+  const input = e.target.querySelector("input"), button = e.target.querySelector("button"), say = $("tmdbStatus");
+  if (!input.value.trim()) return input.focus();
+  button.disabled = true; say.hidden = false; say.className = ""; say.textContent = "Testing the key";
+  try {
+    drawTmdb(await call("api/tmdb", "PUT", { key: input.value })); input.value = "";
+    say.textContent = "The key works. The rows appear on the TV in a few minutes.";
+  } catch (error) { say.className = "warn"; say.textContent = error.message; }
+  button.disabled = false;
+};
 addEventListener("hashchange", showTab);
 showTab();
 $("reset").onclick = e => {
@@ -743,7 +769,7 @@ $("reset").onclick = e => {
 };
 (async () => {
   try {
-    const [s, sp, sv, c, h, a, manager, antenna] = await Promise.all([call("api/settings"), call("api/sports"), call("api/services"), call("api/channels"), call("api/history"), call("api/antenna"), call("api/source/manager"), call("api/source/antenna"), loadPeople(), call("api/characters").then(x => characters = x.characters)]);
+    const [s, sp, sv, c, h, a, manager, antenna] = await Promise.all([call("api/settings"), call("api/sports"), call("api/services"), call("api/channels"), call("api/history"), call("api/antenna"), call("api/source/manager"), call("api/source/antenna"), loadPeople(), call("api/tmdb").then(drawTmdb), call("api/characters").then(x => characters = x.characters)]);
     settings = s; sports = sp; services = sv; channels = c.channels; stations = a.channels;
     drawSource("manager", manager); drawSource("antenna", antenna); drawSettings(); drawPeople(); drawHistory(h);
     if (!manager.address && !location.hash) location.hash = "sources";

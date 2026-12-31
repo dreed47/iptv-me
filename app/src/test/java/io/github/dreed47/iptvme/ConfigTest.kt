@@ -35,6 +35,15 @@ class ConfigTest {
         assertEquals("No channels yet. A grown-up can add them on the settings page: $page", noChannels(true, kids = true, page))
     }
 
+    @Test fun tellsHowToGetTheStreamingRows() {
+        val page = "http://10.0.0.5:5110"
+        assertEquals(true, rowsNote(config.copy(like = false, cast = false), kids = false, page).contains("open $page on your phone"))
+        assertEquals("", rowsNote(config.copy(like = true), kids = false, page))
+        assertEquals("", rowsNote(config.copy(like = false, cast = false), kids = true, page))
+        val none = parseConfig("""{"manager_url":"","settings":{},"channels":[]}""")
+        assertEquals("", rowsNote(none, kids = false, page))       // first things first: a channel
+    }
+
     @Test fun onlySmoothWaitsForTheFullCushion() {
         val s = config.settings
         assertEquals(3, s.startSeconds(Preset.BALANCED))

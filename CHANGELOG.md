@@ -6,6 +6,7 @@ The notes of each version appear on the TV and on the settings page, so they are
 ## 0.40
 
 - The settings server now has the TV app at a short address, such as `192.168.1.50:5110/tv`. Type it in the **Downloader** app on the TV to install IPTV Me without a computer.
+- You can now turn on the rows with what's popular on Netflix, Prime Video and others from the settings page. Open **Playback**, find **Streaming rows**, and follow the steps to get a free key. Until then, the end of Home tells you where to go.
 
 ## 0.39
 

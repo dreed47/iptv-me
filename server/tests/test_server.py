@@ -130,6 +130,39 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(s["kids_youtube"])
         self.assertNotIn("9", self.numbers())
 
+    def test_a_tmdb_key_is_tested_saved_and_never_shown(self):
+        good, asked = "0123456789abcdef" * 2, []
+
+        def tmdb(key, path, query):
+            asked.append(key)
+            if key != good:
+                raise HTTPError(f"http://tmdb.test/?api_key={key}", 401, "Unauthorized", {}, None)
+            return {"genres": [], "results": []}
+
+        def app(**more):
+            return TestClient(main.create_app(self.tmp.name, "http://manager.test", movie_pause=0, tmdb=tmdb, watch=0, **more))
+
+        http = app()
+        self.assertEqual(http.get("/api/tmdb").json(), {"set": False, "fixed": False})
+        for key, words in (("eyJ" + "a" * 200, "shorter one"), ("abc", "32 letters"), ("f" * 32, "doesn't know that key")):
+            reply = http.put("/api/tmdb", json={"key": key})
+            self.assertEqual(reply.status_code, 422)
+            self.assertIn(words, reply.json()["detail"])
+        self.assertEqual(asked, ["f" * 32])
+        self.assertFalse(http.get("/api/config").json()["like"])
+
+        self.assertEqual(http.put("/api/tmdb", json={"key": f" {good}\n"}).json(), {"set": True, "fixed": False})
+        self.assertTrue(http.get("/api/config").json()["like"])
+        http.post("/api/settings/reset", json={"confirm": True})
+        for path in ("/api/tmdb", "/api/settings", "/api/config"):
+            self.assertNotIn(good, http.get(path).text)
+        again = app()
+        self.assertTrue(again.get("/api/config").json()["cast"])
+
+        fixed = app(tmdb_key="e" * 32)
+        self.assertEqual(fixed.get("/api/tmdb").json(), {"set": True, "fixed": True})
+        self.assertEqual(fixed.put("/api/tmdb", json={"key": good}).status_code, 409)
+
     def test_channels_hide_and_preset(self):
         self.assertEqual(self.numbers(), ["9", "18.1", "72"])
         self.http.put("/api/channels/9", json={"shown": False})

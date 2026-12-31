@@ -123,7 +123,7 @@ cp sample.env .env
 Set `IPTV_MANAGER_URL` in `.env` to `$MANAGER`. It must be the LAN address, because the TV uses it
 too; `localhost` is refused. Change `APP_PORT` if 5110 is taken. For the streaming rows, let the
 user put their key from [themoviedb.org](https://www.themoviedb.org/settings/api) in `.env` as
-`TMDB_KEY`. Then:
+`TMDB_KEY`, or paste it later on the settings page, under **Playback**. Then:
 
 ```sh
 docker compose up -d --build
@@ -248,7 +248,7 @@ Tell the user, in a few lines:
 | No guide for a channel | Choose its guide in IPTV Manager, at `/epg/channel-map`. A channel added from **Search** finds its guide by name, and says **No guide** when there is none. |
 | The app says that it needs a newer server | Run `iptv-me/server/update.sh` when nobody is watching. |
 | The Watch page says that another device is watching | One device can use it at a time. Stop the other one, or wait 40 seconds after it is closed. |
-| No streaming rows | Check `TMDB_KEY`. The first build of the rows takes a while. |
+| No streaming rows | Open the settings page, **Playback**, **Streaming rows**: it asks for a TMDB key when there is none. The first build of the rows takes a while. |
 | **Movies** or **Series** is empty | That page shows only the library. Pick titles on IPTV Manager's `/library` page, or search for a title in the app and play it. |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The app on the TV was built by hand, so it has another signing key. Remove it and install the published one. Ask first: this erases what is stored on the TV, such as the server address and captions choice. |
 

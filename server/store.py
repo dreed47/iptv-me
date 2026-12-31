@@ -290,11 +290,11 @@ class Store:
         return self.settings()
 
     def reset_settings(self):
-        """Back to normal playback. The language, sources, teams, streaming services, what kids see, channels and history stay."""
+        """Back to normal playback. The language, sources, teams, streaming services, what kids see, the TMDB key, channels and history stay."""
         with self._db() as con:
             con.execute(
                 """DELETE FROM settings
-                   WHERE key NOT IN ('language', 'teams', 'hidden_services', 'kids_youtube', 'manager_url', 'manager_inside', 'antenna_url', 'pin')"""
+                   WHERE key NOT IN ('language', 'teams', 'hidden_services', 'kids_youtube', 'manager_url', 'manager_inside', 'antenna_url', 'tmdb_key', 'pin')"""
             )
         return self.settings()
 
@@ -320,6 +320,16 @@ class Store:
     def save_inside(self, address, inside):
         with self._db() as con:
             con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('manager_inside', ?)", (json.dumps([address, inside]),))
+
+    def tmdb_key(self):
+        """The TMDB key saved on a page, or "". Kept out of settings(), which any browser at home can read."""
+        with self._db() as con:
+            row = con.execute("SELECT value FROM settings WHERE key = 'tmdb_key'").fetchone()
+        return json.loads(row["value"]) if row else ""
+
+    def save_tmdb_key(self, key):
+        with self._db() as con:
+            con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('tmdb_key', ?)", (json.dumps(key),))
 
     def people(self):
         with self._db() as con:

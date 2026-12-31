@@ -47,6 +47,24 @@ def fetch_tmdb(key, path, query):
         return json.loads(response.read(TMDB_MAX_BYTES))
 
 
+def check_key(ask, key):
+    """The key without what a copy and paste leaves around it. ValueError says what is wrong with it, for the person who pasted it."""
+    key = key.strip().lower() if len(key.strip()) == 32 else key.strip()
+    if key.startswith("eyJ"):
+        raise ValueError("That is the long token. Copy the shorter one, named API Key.")
+    if not re.fullmatch("[0-9a-f]{32}", key):
+        raise ValueError("That doesn't look like an API key. It has 32 letters and numbers.")
+    try:
+        ask(key, "genre/movie/list", {"language": "en"})
+    except Exception as exc:
+        # Without "from": the address in the first error holds the key.
+        if getattr(exc, "code", None) == 401:
+            raise ValueError("TMDB doesn't know that key. Copy it again.") from None
+        logger.warning("TMDB didn't answer the test of a key: %s", type(exc).__name__)
+        raise ValueError("TMDB doesn't answer. Try again in a minute.") from None
+    return key
+
+
 def find_titles(base, titles, language):
     """IPTV Manager's copy of each title in one language, or None, in the same order."""
     request = urllib.request.Request(

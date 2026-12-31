@@ -74,7 +74,7 @@ val Title.homeKey get() = (if (this is Series) "s:" else "m:") + id
 @Composable
 fun HomeScreen(
     notices: List<Pair<String, () -> Unit>>, problem: String, config: Config, guide: Guide, lastChannel: String?, titles: List<Title>,
-    listed: List<Title>, streaming: Streaming, empty: String, onSearch: (() -> Unit)?,
+    listed: List<Title>, streaming: Streaming, rowsNote: String, empty: String, onSearch: (() -> Unit)?,
     onTop: () -> Unit, onChannel: (Channel) -> Unit, onFavorite: ((Channel) -> Unit)?, onOrder: (List<String>) -> Unit, onList: (Title) -> Unit,
     onTitle: (Title) -> Unit,
 ) {
@@ -200,6 +200,9 @@ fun HomeScreen(
                 Posters(row.name, row.titles, ::mixedBadge)
                 if (i == streaming.rows.lastIndex) Text(streaming.credit, Modifier.padding(horizontal = 48.dp), quiet, 14.sp)
             }
+        }
+        if (rowsNote.isNotEmpty() && streaming.rows.isEmpty()) item(key = "rows note") {
+            Text(rowsNote, Modifier.padding(horizontal = 48.dp), quiet, 18.sp)
         }
     }
     } }

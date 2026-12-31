@@ -144,6 +144,11 @@ fun noChannels(managerOk: Boolean, kids: Boolean, address: String) = when {
     else -> "IPTV Manager doesn't answer. Check its address on the settings page: $address"
 }
 
+/** At the end of Home when the settings server has no TMDB key, so the streaming rows can't come. Otherwise empty. */
+fun rowsNote(config: Config, kids: Boolean, address: String) =
+    if (kids || config.like || config.cast || config.all.isEmpty()) ""
+    else "To see what's popular on Netflix, Prime Video and others here, open $address on your phone and choose Playback."
+
 /** In place of the channels when there are none: the [text], and a way to find the first one. */
 @Composable
 fun NoChannels(text: String, onSearch: (() -> Unit)?, button: Modifier) {

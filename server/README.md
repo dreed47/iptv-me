@@ -76,7 +76,9 @@ you stop.
 ### Streaming rows
 
 Optional. They need a free API key from [themoviedb.org](https://www.themoviedb.org/settings/api).
-Put it in `.env` as `TMDB_KEY` and run `docker compose up -d` again. The rows are
+Open the settings page, choose **Playback**, and paste the key under **Streaming rows**. The page
+tests the key before it saves it. You can also put the key in `.env` as `TMDB_KEY` and run
+`docker compose up -d` again. A key in `.env` wins, and the page can't change it. The rows are
 made once a day, and after a refresh in IPTV Manager. They hold what
 streams in the United States, in the language set under **Playback**. For English,
 that is titles made in English.

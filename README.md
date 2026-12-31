@@ -144,7 +144,7 @@ that you watched last. For other button apps: each action is an exported activit
 **Cast** answers "What else did they play in?" Choose it on the page of a movie, series or episode, or in
 the menu while you watch: a movie or episode pauses, and live TV keeps playing. Choose a person to see their age and roles, best
 known first. A title with a play mark is one your provider has: press OK to open it, or hold OK to add it to
-your watchlist. Back returns you to where you were. Cast needs a free TMDB key on the server.
+your watchlist. Back returns you to where you were. Cast needs a free TMDB key.
 
 On live TV, the cast comes from what the listings say about the show. News, sports and local shows usually have none.
 
@@ -193,7 +193,8 @@ listed with your game goes first, and one listed with another game is left out. 
 listings don't say, the channel has the note "may show a different game".
 
 The streaming rows list only titles your IPTV provider has, and play them from there. They need
-a free TMDB key: see [server/README.md](server/README.md). Titles play in regular HD, and their
+a free TMDB key. To add it, open the settings page on your phone, choose **Playback**, and
+follow the steps under **Streaming rows**. Titles play in regular HD, and their
 page offers 4K when there is a 4K version. To hide the rows of a
 service, use the settings page, under **Playback**.
 

@@ -29,7 +29,7 @@ from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_
 from playing import Playing
 from series import Series, fetch_series, fetch_series_list
 from store import ANTENNA, CHARACTERS, FEED, LANGUAGES, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, character_address, check_address
-from streaming import CREDIT, KidsStreaming, Streaming, fetch_tmdb, find_titles, with_library
+from streaming import CREDIT, KidsStreaming, Streaming, check_key, fetch_tmdb, find_titles, with_library
 from updates import RELEASES, Updates
 from watching import Player, SmallReplies, routes
 
@@ -226,6 +226,10 @@ class Address(BaseModel):
     inside: str = Field("", max_length=300)     # sent by IPTV Manager when both apps run on one computer
 
 
+class Key(BaseModel):
+    key: str = Field(max_length=500)
+
+
 class Session(BaseModel):
     id: str = Field(min_length=8, max_length=64)
     number: str = Field(min_length=1, max_length=20)
@@ -326,6 +330,8 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     use(*store.inside())
     games = Games(store, schedule, search)
     pictures = Pictures(store, pictures)
+    key_from_env = bool(tmdb_key)
+    tmdb_key = tmdb_key or store.tmdb_key()
     streaming = Streaming(store, tmdb_key, tmdb, find)
     kids_rows = KidsStreaming(store, tmdb_key, tmdb, find)
     finder = Finder(store, found)
@@ -747,6 +753,24 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             rows = checked(src.read, base)
         src.save(base, rows)
         return {"address": base, "ok": True, "channels": len(rows)}
+
+    @app.get("/api/tmdb")
+    def tmdb_state():
+        """Whether there is a TMDB key, and whether it comes from .env. Never the key itself."""
+        return {"set": bool(tmdb_key), "fixed": key_from_env}
+
+    @app.put("/api/tmdb")
+    def save_tmdb(body: Key):
+        """Saves only a key that works. The streaming rows start to build right away."""
+        nonlocal tmdb_key
+        if key_from_env:
+            raise HTTPException(409, "The TMDB key is in the file .env. Change it there.")
+        key = checked(check_key, tmdb, body.key)
+        store.save_tmdb_key(key)
+        tmdb_key = streaming.key = kids_rows.key = cast.key = key
+        streaming.retry = kids_rows.retry = 0
+        wake.set()
+        return tmdb_state()
 
     @app.get("/api/sports")
     def sports():

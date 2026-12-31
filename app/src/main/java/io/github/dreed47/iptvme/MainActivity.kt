@@ -451,7 +451,7 @@ private fun App(
     }
 
     // The streaming rows are extra too: Home works without them.
-    LaunchedEffect(server, visible, moviesOn == Screen.HOME) {
+    LaunchedEffect(server, visible, moviesOn == Screen.HOME, config?.like) {
         while (visible && moviesOn == Screen.HOME) {
             try {
                 streaming = withContext(Dispatchers.IO) { server.streaming() }
@@ -977,7 +977,7 @@ private fun App(
                         key(items.isEmpty()) { MenuScreen(if (alone) "IPTV Me" else person.name, items, warning.ifEmpty { "Connecting" }) }
                     } else key(homeVisit, c.all.isEmpty()) { HomeScreen(
                         notices, warning, c, guide ?: emptyMap(), last, continueWatching(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()),
-                        watchlist(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()), streaming,
+                        watchlist(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()), streaming, rowsNote(c, kids, address),
                         noChannels(c.managerOk, kids, address), if (kids || !c.managerOk) null else ::openSearch, onTop = { homeVisit++ }, onChannel = { watch(it) },
                         onFavorite = if (kids) null else { { dropOrKeep(it) } }, onOrder = ::order, onList = { list(it) },
                     ) {
