@@ -173,6 +173,13 @@ Leave the buffer settings alone. If a channel stops often, set that channel to `
 
 ## Step 5: Get the app
 
+There are two ways to put the app on the TV. Ask which one the user wants:
+
+- **With the TV's remote** (default): the free app Downloader gets it. Nothing to turn on for developers,
+  and no `adb`. Skip the rest of this step, and go to step 6, **With the remote**.
+- **From this computer**, with `adb`: use it when the TV's store has no Downloader. Do the rest of this
+  step, and go to step 6, **From the computer**.
+
 Download the published app. Don't build your own: a copy with another signing key can't install the
 updates that the app offers on the TV.
 
@@ -183,11 +190,25 @@ curl -fL -o iptv-me.apk https://github.com/dreed47/iptv-me/releases/latest/downl
 **Check:** the output of `sha256sum iptv-me.apk` matches the `digest` of `iptv-me.apk` in
 `https://api.github.com/repos/dreed47/iptv-me/releases/latest`.
 
-You need `adb` for the next step (Android's `platform-tools`). If it's missing, ask before you install it.
+You need `adb` for this way (Android's `platform-tools`). If it's missing, ask before you install it.
 
 ## Step 6: Install it on the TV
 
 Guide the user one small step at a time. Names differ a little between TVs.
+
+### With the remote
+
+First check that the address works: `curl -sI $ME/tv` answers with a redirect to `iptv-me.apk`.
+
+1. On the TV, open the **Google Play Store**. Search for **Downloader**, by AFTVnews, and install it.
+2. Open it. If it asks to use files, choose **Allow**. It shows news and ads: ignore them.
+3. In the white box at the top, type `$ME/tv`, with the real address in place of `$ME`. Choose **Go**.
+4. The TV asks about unknown apps. Open the settings it offers, turn on **Downloader**, and press Back.
+5. Choose **Install**, and then **Open**. If the question is gone, type the address again.
+
+Go on at **First start**.
+
+### From the computer
 
 1. On the TV: Settings, **System**, **About**. Press OK on **Android TV OS build** seven times,
    until it says you're a developer.
@@ -206,7 +227,9 @@ then `adb connect` with the address on the main page of that setting.
 
 Afterward, suggest that the user turns debugging off again. Updates don't need it.
 
-On first start, the app looks for the settings server on the home network and lists what it finds.
+### First start
+
+The app looks for the settings server on the home network and lists what it finds.
 Tell the user to open **IPTV Me** and press OK on the server at `$ME`. If it isn't listed, the TV and
 the server are on different networks. Tell the user to select **Type the address** and enter `$ME`.
 
