@@ -35,6 +35,19 @@ class UpdatesTest {
         assertFalse(newer("0.19", "beta 1"))
     }
 
+    @Test fun opensWithAFreshAnswer() {
+        val minute = 60_000L
+        assertEquals(0, untilNextCheck(null, opened = false, answer = false))
+        // Opened again: soon enough to see a new version, but not for every press of the Home button.
+        assertEquals(5 * minute, untilNextCheck(10 * minute, opened = true, answer = true))
+        assertEquals(0, untilNextCheck(15 * minute, opened = true, answer = true))
+        // Left open: a few times a day.
+        assertEquals(345 * minute, untilNextCheck(15 * minute, opened = false, answer = true))
+        assertEquals(0, untilNextCheck(400 * minute, opened = false, answer = true))
+        // No answer last time: try again soon.
+        assertEquals(5 * minute, untilNextCheck(10 * minute, opened = false, answer = false))
+    }
+
     @Test fun readsARelease() {
         val r = release()
         assertEquals("0.19", r.version)

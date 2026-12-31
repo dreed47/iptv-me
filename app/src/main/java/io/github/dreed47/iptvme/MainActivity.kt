@@ -363,12 +363,14 @@ private fun App(
         }
     }
 
-    // A newer version of the app. Only a button on the home screen tells about it.
+    // A newer version of the app. Only a button in the menu bar tells about it.
     var offer by remember { mutableStateOf(Updates.offer()) }
     var news by remember { mutableStateOf(Updates.news(context)) }
     LaunchedEffect(visible, busy) {
+        var opened = true
         while (visible && !busy && !kids) {
-            val wait = withContext(Dispatchers.IO) { Updates.look(context) }
+            val wait = withContext(Dispatchers.IO) { Updates.look(context, opened) }
+            opened = false
             offer = Updates.offer()
             news = Updates.news(context)
             delay(wait)
@@ -980,16 +982,16 @@ private fun App(
                 onPlay = { start(between.show, between.episode, between.episode.position) }, onStop = { upNext = null },
             )
         } else {
+            val update = if (kids) null else offer?.let { "Update to ${it.version}" to { screen = Screen.UPDATE } }
             val content: @Composable () -> Unit = { when (screen) {
                 Screen.HOME -> {
                     val warning = problem.ifEmpty { if (c != null && !kids && newer(NEEDS_SERVER, c.version)) "The settings server is older than this app. Update it: see the settings page." else "" }
                     val notices = listOfNotNull(
-                        if (!kids) offer?.let { "Update to ${it.version}" to { screen = Screen.UPDATE } } else null,
                         if (!kids) news?.let { "What's new" to { screen = Screen.NEWS } } else null,
                         if (problem.isNotEmpty() && !kids) "Change address" to onAddress else null,
                     )
                     if (c == null) {
-                        val items = notices + listOfNotNull(if (!alone) "Switch profile" to onSwitch else null)
+                        val items = listOfNotNull(update) + notices + listOfNotNull(if (!alone) "Switch profile" to onSwitch else null)
                         // A new key puts the focus on the first button when the list goes from empty to full.
                         key(items.isEmpty()) { MenuScreen(if (alone) "IPTV Me" else person.name, items, warning.ifEmpty { "Connecting" }) }
                     } else key(homeVisit, c.all.isEmpty()) {
@@ -1131,7 +1133,7 @@ private fun App(
                         }
                     },
                 ),
-                current, within = screen in listOf(Screen.GAMES, Screen.TEAM_SPORTS, Screen.TEAMS), if (alone) null else ProfileButton(person.name, person.picture?.let { address + it }, onSwitch),
+                current, within = screen in listOf(Screen.GAMES, Screen.TEAM_SPORTS, Screen.TEAMS), update, if (alone) null else ProfileButton(person.name, person.picture?.let { address + it }, onSwitch),
             ) { content() }
         }
         if (note.isNotEmpty() && (!busy || book.view != null || noteOnTop)) Text(

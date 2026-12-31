@@ -1,6 +1,7 @@
 package io.github.dreed47.iptvme
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.LocalContentColor
@@ -176,9 +178,11 @@ fun Modifier.arriveOn(first: FocusRequester): Modifier = focusProperties { onEnt
  *
  * Back goes from the page to the bar, then to Home, unless the page itself has a step back first. A page
  * [within] another one of the same tab has its step back in the app.
+ *
+ * An [update] is a button with a blue edge at the right of the bar, so every page shows it.
  */
 @Composable
-fun BarPage(tabs: List<Tab>, current: String, within: Boolean, profile: ProfileButton?, content: @Composable () -> Unit) {
+fun BarPage(tabs: List<Tab>, current: String, within: Boolean, update: Pair<String, () -> Unit>?, profile: ProfileButton?, content: @Composable () -> Unit) {
     val bar = remember { Bar() }
     val here = bar.here
     val focus = LocalFocusManager.current
@@ -200,8 +204,19 @@ fun BarPage(tabs: List<Tab>, current: String, within: Boolean, profile: ProfileB
                 }
                 if (tab.name == SEARCH) SearchButton(on, button, pick) else ChoiceButton(tab.name, on, button, 20.sp, pick)
             }
+            Box(Modifier.weight(1f))
+            update?.let { (label, open) ->
+                Button(
+                    open, Modifier.padding(end = 6.dp).height(tall(40)), scale = ButtonDefaults.scale(focusedScale = 1.04f),
+                    colors = ButtonDefaults.colors(
+                        containerColor = Color.Transparent, contentColor = accent,
+                        focusedContainerColor = white, focusedContentColor = page,
+                    ),
+                    border = ButtonDefaults.border(Border(BorderStroke(2.dp, accent), shape = CircleShape)),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                ) { Text(label, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+            }
             if (profile != null) {
-                Box(Modifier.weight(1f))
                 Button(
                     profile.open, Modifier.height(tall(40)), scale = ButtonDefaults.scale(focusedScale = 1.04f),
                     contentPadding = PaddingValues(start = if (profile.picture == null) 16.dp else 6.dp, end = 16.dp),

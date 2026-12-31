@@ -82,34 +82,45 @@ fun parseRelease(json: String, files: String): Release {
 /** Why an update did not happen, in words for the viewer. */
 class UpdateProblem(message: String) : Exception(message)
 
+/**
+ * How long until the next question about updates. [age] is the time since the last one, null when there was none.
+ * The app asks again when the viewer has just [opened] it or the last question had no [answer], though not at once.
+ */
+fun untilNextCheck(age: Long?, opened: Boolean, answer: Boolean): Long =
+    if (age == null) 0 else ((if (opened || !answer) RETRY_MILLIS else CHECK_MILLIS) - age).coerceAtLeast(0)
+
 /** Asks GitHub for a newer version and installs it when the viewer says so. GitHub learns nothing about this home. */
 object Updates {
     @Volatile var known: Release? = null
         private set
-    @Volatile private var next = 0L
+    private var asked: Long? = null
+    private var answered = false
 
-    /** Blocking. Asks at most once in a few hours. Returns how long to wait before the next time. */
-    fun look(context: Context): Long {
-        val now = SystemClock.elapsedRealtime()
-        if (next == 0L || now >= next) {
-            file(context).delete()
-            next = now + try {
+    /** Blocking. Asks when it is time to. The viewer has just [opened] the app, or it was open already. Returns how long to wait before the next time. */
+    @Synchronized fun look(context: Context, opened: Boolean): Long {
+        if (untilNextCheck(age(), opened, answered) == 0L) {
+            // What an update that was cut off left behind. Later on, the file can be one that is being installed.
+            if (asked == null) file(context).delete()
+            answered = try {
                 known = parseRelease(open(BuildConfig.UPDATE_FEED) { feed ->
                     val body = feed.inputStream.use { it.readUpTo(MAX_FEED_BYTES + 1) }
                     if (body.size > MAX_FEED_BYTES) throw IOException("Too large")
                     String(body)
                 }, BuildConfig.UPDATE_FILES)
-                CHECK_MILLIS
+                true
             } catch (e: IOException) {               // also when nothing is published yet
                 Log.i(LivePlayer.TAG, "update check failed: ${e.javaClass.simpleName}")
-                RETRY_MILLIS
+                false
             } catch (e: JSONException) {
                 Log.i(LivePlayer.TAG, "update check: odd answer")
-                RETRY_MILLIS
+                false
             }
+            asked = SystemClock.elapsedRealtime()
         }
-        return (next - now).coerceAtLeast(1_000)
+        return untilNextCheck(age(), false, answered).coerceAtLeast(1_000)
     }
+
+    private fun age() = asked?.let { SystemClock.elapsedRealtime() - it }
 
     fun offer(): Release? = known?.takeIf { it.apk != null && newer(it.version, BuildConfig.VERSION_NAME) }
 
@@ -294,7 +305,7 @@ fun UpdateScreen(release: Release, onClose: () -> Unit) {
             listOf("Install" to { problem = ""; percent = 0; going = true }, "Later" to onClose),
             listOf(
                 problem, "You have ${BuildConfig.VERSION_NAME}. What changed:", release.notes,
-                if (allowed) "" else "The first time, your TV asks if IPTV Me may install apps. Choose Settings, turn on IPTV Me, then choose Update.",
+                if (allowed) "" else "The first time, your TV asks if IPTV Me may install apps. Choose Settings and turn on IPTV Me. Some TVs then close the app. Open it and choose Update again.",
             ).filter { it.isNotEmpty() }.joinToString("\n\n"),
         )
     }

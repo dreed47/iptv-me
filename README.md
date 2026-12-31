@@ -302,9 +302,9 @@ What to know:
 
 ## Updates
 
-**On the TV:** when a new version is ready, Home has the button **Update to** with its number. It shows
-what changed, and installs only when you choose **Install**. The first time, the TV asks if IPTV Me may
-install apps. The app closes to update; open it again, and **What's new** is on Home. Kids profiles
+**On the TV:** when a new version is ready, the menu bar at the top has the button **Update to** with its
+number, next to your profile. It shows what changed, and installs only when you choose **Install**. The first time, the TV asks if IPTV Me may
+install apps. Some TVs then close the app: open it and choose **Update to** again. The app closes to update; open it again, and **What's new** is on Home. Kids profiles
 don't see these buttons.
 
 **The settings server:** the settings page says when a new version is ready. Nothing updates by itself.
@@ -325,7 +325,8 @@ iptv-me/server/update.sh
 You can update the server first and the app later. If you update the app first and it needs a newer
 server, it tells you on Home. IPTV Manager has its own updates: see its Dashboard.
 
-The TV and the server ask GitHub for the newest version a few times a day. They send nothing about you
+The TV asks GitHub for the newest version when you open the app, and every six hours while it stays open.
+It waits at least 15 minutes between two questions. The server asks a few times a day. They send nothing about you
 or your home. See [CHANGELOG.md](CHANGELOG.md) for all versions.
 
 ## Build it yourself

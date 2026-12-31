@@ -223,8 +223,8 @@ Tell the user, in a few lines:
 - to watch movies, series and live channels on an iPad: open `$ME/watch` in Safari, then choose **Share** and **Add to Home Screen**. One device at a time
 - on the TV: hold OK on a channel to make it a favorite, and hold OK on a favorite to move or remove it; while watching, press Left for the channel list and OK for options; hold Back from anywhere to search, and hold OK on a channel under **More channels** to add it
 - how many people can watch at once
-- how to update the app: Home on the TV shows a button when a new version is ready. The first time, the TV
-  asks if IPTV Me may install apps
+- how to update the app: the menu bar on the TV shows a button when a new version is ready. The first time, the TV
+  asks if IPTV Me may install apps. Some TVs then close the app: open it and choose **Update to** again
 - how to update the servers: each web page says when a new version is ready. When nobody is watching, run
   `iptv-me/server/update.sh` or IPTV Manager's `update.sh`. Give the full paths on their computer
 
