@@ -1,5 +1,6 @@
 package io.github.dreed47.iptvme
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -368,11 +369,11 @@ fun ChannelPicture(c: Channel, width: Dp, height: Dp, star: Boolean = false) {
 @Composable
 fun rememberPicture(url: String): ImageRequest {
     val context = LocalContext.current
-    return remember(url) {
-        ImageRequest.Builder(context).data(url)
-            .httpHeaders(NetworkHeaders.Builder().set("User-Agent", "Mozilla/5.0").build()).build()
-    }
+    return remember(url) { pictureRequest(context, url) }
 }
+
+fun pictureRequest(context: Context, url: String): ImageRequest = ImageRequest.Builder(context).data(url)
+    .httpHeaders(NetworkHeaders.Builder().set("User-Agent", "Mozilla/5.0").build()).build()
 
 /** Reads the schedule again every minute, so "Live now" stays true while the list is open. */
 @Composable
@@ -542,11 +543,12 @@ private fun TypeAddress(first: String, onSave: (address: String) -> Unit) {
         }
         trying = null
     }
+    val idle = LocalIdle.current
     Column(Modifier.padding(horizontal = 48.dp, vertical = 28.dp), Arrangement.spacedBy(18.dp)) {
         Text("Settings server address", color = white, fontSize = 32.sp)
         Text("Type it once. Example: 192.168.1.20", color = quiet, fontSize = 22.sp)
         BasicTextField(
-            typed, { typed = it },
+            typed, { typed = it; idle.typed() },
             Modifier.width(700.dp).background(Color(0xFF1C2C3A), RoundedCornerShape(10.dp)).padding(16.dp).focusRequester(focus),
             textStyle = TextStyle(white, 26.sp), cursorBrush = SolidColor(white), singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),

@@ -224,6 +224,11 @@ a { color: var(--go); }
     <div id="services"></div>
   </section>
   <section>
+    <h2>Screensaver</h2>
+    <label class="row"><span>Show pictures from your library</span><input type="checkbox" id="screensaver"></label>
+    <p>It starts after five minutes without a button press in the app, never while something plays. Any button closes it.</p>
+  </section>
+  <section>
     <h2>Normal picture mode</h2>
     <p>Used for IPTV channels and games you haven’t set. Antenna channels normally use Fast.</p>
     <select id="default_preset" class="wide" aria-label="Normal picture mode"></select>
@@ -331,6 +336,8 @@ function drawSettings() {
     input.onchange = () => saveSettings({ hidden_services: input.checked ? hidden.filter(s => s !== service) : [...hidden, service] });
     return make("label", {}, name, input);
   }));
+  $("screensaver").checked = settings.screensaver;
+  $("screensaver").onchange = e => saveSettings({ screensaver: e.target.checked });
   $("kidsYouTube").checked = settings.kids_youtube;
   $("kidsYouTube").onchange = e => saveSettings({ kids_youtube: e.target.checked });
   $("language").value = settings.language;

@@ -3,6 +3,13 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.46
+
+- New screensaver: after five minutes without a button press, the app shows pictures from your movies and series, with the time and your team's next game. It never starts while something plays, and any button closes it.
+- A kids profile sees only its own movies and series there.
+- After 30 minutes of the screensaver, the TV may go to sleep.
+- To turn it off, open the settings page and choose Playback, then Screensaver.
+
 ## 0.45
 
 - After an update, What's new is now in the menu bar at the top, where the Update button was. It goes away when you have read it.

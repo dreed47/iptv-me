@@ -164,6 +164,7 @@ fun SearchScreen(
     val bar = LocalBar.current
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
+    val idle = LocalIdle.current
     var typing by remember { mutableStateOf(false) }
     var going by remember { mutableStateOf(false) }              // to the results, as soon as they are the ones for this text
     val ready = results.words == text.trim() && rows.isNotEmpty()
@@ -205,6 +206,7 @@ fun SearchScreen(
         Row(Modifier.padding(start = 48.dp, end = 48.dp, top = 6.dp, bottom = 12.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
             BasicTextField(
                 text, {
+                    idle.typed()
                     if (it != text) {
                         picked = null
                         going = false

@@ -158,6 +158,7 @@ Everything is also on the settings page, `$ME/settings`. All calls take and retu
 | Antenna networks | `PUT /api/channels/ant:8.1` with `{"network":"NBC"}` (`Fox`, `CBS`, `NBC` or `ABC`). Games then offers the free antenna channel first. |
 | Teams | `PUT /api/settings` with `{"changes":{"teams":{"nfl":["CHI"],"nba":["CHI"]}}}`. This replaces the teams of every sport. To add or remove one, use `PUT` or `DELETE /api/teams/nfl/CHI`. Get the codes from `GET /api/sports`. |
 | Language | `PUT /api/settings` with `{"changes":{"language":"en"}}` (`en`, `es`, `fr`, `de`, `it`, `pt`, `nl`, `pl` or `tr`) |
+| Turn the screensaver off | `PUT /api/settings` with `{"changes":{"screensaver":false}}` |
 | Hide a streaming service | `PUT /api/settings` with `{"changes":{"hidden_services":["hulu"]}}` |
 | Kids channels | `PUT /api/kids/channel/NUMBER` with `{"allowed":true}` |
 | Kids movies and series | Find the ID of a library title with `GET /api/kids`, then `PUT /api/kids/movie/ID` or `/api/kids/series/ID` with `{"allowed":true,"name":"TITLE"}` |

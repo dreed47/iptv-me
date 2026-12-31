@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
     private var request by mutableStateOf<String?>(null)
     private var onScreen by mutableStateOf(true)
     private val untouched = Untouched()
+    private val idle = Idle(SystemClock.elapsedRealtime())
     private var visit by mutableIntStateOf(0)
     private var mic by mutableIntStateOf(0)
     private var held by mutableIntStateOf(0)
@@ -83,11 +84,16 @@ class MainActivity : ComponentActivity() {
                 .diskCache { DiskCache.Builder().directory(context.cacheDir.resolve("pictures").toOkioPath()).maxSizeBytes(60L * 1024 * 1024).build() }
                 .build()
         }
-        setContent { MaterialTheme(colorScheme = darkColorScheme()) { Household(request, visit, mic, held, press, { press = null }, onScreen, untouched) } }
+        setContent { MaterialTheme(colorScheme = darkColorScheme()) {
+            CompositionLocalProvider(LocalIdle provides idle) {
+                Household(request, visit, mic, held, press, { press = null }, onScreen, untouched, idle)
+            }
+        } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        idle.touched(SystemClock.elapsedRealtime())
         readRequest(intent)
         readPress(intent)
     }
@@ -113,11 +119,13 @@ class MainActivity : ComponentActivity() {
      */
     override fun onProvideAssistContent(outContent: AssistContent) {
         super.onProvideAssistContent(outContent)
+        idle.touched(SystemClock.elapsedRealtime())
         mic++
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         untouched.touched()
+        if (idle.key(event.action == KeyEvent.ACTION_DOWN, event.repeatCount, SystemClock.elapsedRealtime())) return true
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             val down = event.action == KeyEvent.ACTION_DOWN
             if (down && event.repeatCount == 0) swallow = false
@@ -161,6 +169,7 @@ private const val SEARCH_LETTERS = 2
 @Composable
 private fun Household(
     request: String?, visit: Int, mic: Int, held: Int, press: ButtonPress?, onPressed: () -> Unit, visible: Boolean, untouched: Untouched,
+    idle: Idle,
 ) {
     val prefs = LocalContext.current.getSharedPreferences("settings", Context.MODE_PRIVATE)
     var address by remember { mutableStateOf(prefs.getString("server", null) ?: fullAddress(BuildConfig.SERVER)) }
@@ -226,7 +235,7 @@ private fun Household(
             }
             p != null -> key(p.id, address, visit) {
                 App(
-                    request, mic, held, press, onPressed, visible, untouched, address, p, alone = !p.kids && everyone?.size == 1,
+                    request, mic, held, press, onPressed, visible, untouched, idle, address, p, alone = !p.kids && everyone?.size == 1,
                     onSwitch = { person = null }, onAddress = { changing = true },
                 )
             }
@@ -236,6 +245,8 @@ private fun Household(
             }
             else -> key(everyone.map { it.id }) { WhoScreen(address, everyone, last, problem, onAddress = { changing = true }) { pick(it) } }
         }
+        // Without a profile there is nothing to show but the time.
+        if (address.isEmpty() || changing || p == null) Screensaver(idle, visible && prefs.getBoolean("screensaver", true), emptyList()) { null }
     }
 }
 
@@ -254,7 +265,7 @@ private const val LEAVE = "Press Back again to close IPTV Me"
  */
 @Composable
 private fun App(
-    request: String?, mic: Int, held: Int, press: ButtonPress?, onPressed: () -> Unit, visible: Boolean, untouched: Untouched,
+    request: String?, mic: Int, held: Int, press: ButtonPress?, onPressed: () -> Unit, visible: Boolean, untouched: Untouched, idle: Idle,
     address: String, person: Person, alone: Boolean,
     onSwitch: () -> Unit, onAddress: () -> Unit,
 ) {
@@ -341,12 +352,12 @@ private fun App(
     }
 
     // Read settings again each time the app or a list comes back, never while something plays.
-    LaunchedEffect(server, visible, busy) {
+    LaunchedEffect(server, visible, busy, idle.showing) {
         if (!visible || busy) return@LaunchedEffect
         while (true) {
             try {
                 val text = withContext(Dispatchers.IO) { server.config() }
-                config = parseConfig(text)
+                config = parseConfig(text).also { prefs.edit().putBoolean("screensaver", it.settings.screensaver).apply() }
                 save("config.${person.id}", text)
                 problem = ""
                 break
@@ -806,13 +817,13 @@ private fun App(
         jump++
         screen = Screen.LIVE
     }
+    suspend fun teamGames(): List<Pair<Sport, Games>> = coroutineScope {
+        config?.sports.orEmpty().map { s -> async { tryRead { server.games(s) }?.let { s to it } } }.awaitAll().filterNotNull()
+    }
     fun openTeam() {
         if (kids) return say("Games aren't on a kids profile")
         say("Looking for your team's game")
-        lookUp({
-            coroutineScope { config?.sports.orEmpty().map { s -> async { tryRead { server.games(s) }?.let { s to it } } }.awaitAll() }
-                .filterNotNull().ifEmpty { null }
-        }) { found ->
+        lookUp({ teamGames().ifEmpty { null } }) { found ->
             val current = playing?.title
             val team = teamGame(found, current, Instant.now())
             if (team == null) return@lookUp say("No game coming up. Choose your teams on the Games page.")
@@ -1140,6 +1151,11 @@ private fun App(
                 .background(Color(0xF01C2C3A), RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 12.dp),
             white, 20.sp,
         )
+        // The question whether anyone is still there can wait for a long time.
+        Screensaver(
+            idle, visible && playing == null && film == null && upNext?.ask != false && config?.settings?.screensaver != false,
+            library?.mine.orEmpty() + seriesLibrary?.mine.orEmpty(),
+        ) { if (kids) null else gameLine(teamGame(teamGames(), null, Instant.now()), Instant.now()) }
     } }
 }
 

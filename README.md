@@ -241,6 +241,10 @@ Everything is in English until you choose another **Language** on the settings p
 **Playback**. It sets the sound and subtitles of movies and series, and the titles in the
 streaming rows.
 
+After five minutes without a button press, the app shows a **screensaver**: pictures from your library, with the time
+and your team's next game. It never starts while something plays, any button closes it, and after 30 minutes the TV may go
+to sleep. A kids profile sees only what it is allowed to see. To turn it off, use the settings page, under **Playback**.
+
 A title you add or remove in IPTV Manager shows up the next time you open the list. The server
 looks for new episodes every night at 5 AM, every 12 hours, and within 5 minutes after you press
 **Refresh** on IPTV Manager's **Movies and series** page. Your TV doesn't need to be on.

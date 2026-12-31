@@ -93,7 +93,7 @@ class ServerTest(unittest.TestCase):
             {"catch_up_speed": 0.5}, {"quick_start": 1}, {"nope": 1}, {"teams": {"nfl": ["XXX"]}},
             {"teams": {"nfl": [["PIT"]]}}, {"teams": {"golf": []}}, {"default_preset": "slow"},
             {"language": "xx"}, {"language": ["en"]}, {"language": None}, {"hidden_services": ["blockbuster"]},
-            {"hidden_services": "hulu"}, {"kids_youtube": "yes"}, {"hidden_services": [["hulu"]]},
+            {"hidden_services": "hulu"}, {"kids_youtube": "yes"}, {"screensaver": "yes"}, {"hidden_services": [["hulu"]]},
         ):
             r = self.http.put("/api/settings", json={"changes": {"fast_seconds": 5, **bad}})
             self.assertEqual(r.status_code, 422, bad)
@@ -121,13 +121,14 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(store.settings()["teams"], {**DEFAULTS["teams"], "nfl": ["CIN"]})
 
     def test_reset_keeps_language_teams_and_channels(self):
-        self.http.put("/api/settings", json={"changes": {"language": "es", "fast_seconds": 5, "teams": {"nfl": ["CIN"]}, "hidden_services": ["max", "hulu"], "kids_youtube": True}})
+        self.http.put("/api/settings", json={"changes": {"language": "es", "fast_seconds": 5, "teams": {"nfl": ["CIN"]}, "hidden_services": ["max", "hulu"], "kids_youtube": True, "screensaver": False}})
         self.http.put("/api/channels/9", json={"shown": False})
         self.assertEqual(self.http.post("/api/settings/reset", json={"confirm": False}).status_code, 422)
         s = self.http.post("/api/settings/reset", json={"confirm": True}).json()
         self.assertEqual((s["fast_seconds"], s["teams"]["nfl"], s["language"]), (3, ["CIN"], "es"))
         self.assertEqual(s["hidden_services"], ["hulu", "max"])
         self.assertTrue(s["kids_youtube"])
+        self.assertFalse(s["screensaver"])
         self.assertNotIn("9", self.numbers())
 
     def test_a_tmdb_key_is_tested_saved_and_never_shown(self):

@@ -48,6 +48,7 @@ data class Settings(
     val catchUpSpeed: Float = 0.95f,
     val retrySeconds: Int = 1,
     val language: String = "en",
+    val screensaver: Boolean = true,       // library pictures after five minutes without a button press
     val kidsYouTube: Boolean = false,      // a button to the YouTube app on the kids' Home
 ) {
     /** Seconds to have ready before the first picture. Smooth always waits for its full cushion. */
@@ -178,6 +179,7 @@ fun parseConfig(json: String): Config {
             catchUpSpeed = s.optDouble("catch_up_speed", d.catchUpSpeed.toDouble()).toFloat(),
             retrySeconds = s.optInt("retry_seconds", d.retrySeconds),
             language = s.optString("language", d.language),
+            screensaver = s.optBoolean("screensaver", d.screensaver),
             kidsYouTube = s.optBoolean("kids_youtube", d.kidsYouTube),
         ),
         channels = channels(o),
