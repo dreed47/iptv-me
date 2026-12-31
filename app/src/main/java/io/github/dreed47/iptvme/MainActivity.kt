@@ -377,10 +377,11 @@ private fun App(
     // A newer version of the app, or the notes of this one. Only a button in the menu bar tells about them.
     var offer by remember { mutableStateOf(Updates.offer()) }
     var news by remember { mutableStateOf(Updates.news(context)) }
-    LaunchedEffect(visible, busy) {
+    val beta = config?.beta == true
+    LaunchedEffect(visible, busy, beta) {
         var opened = true
         while (visible && !busy && !kids) {
-            val wait = withContext(Dispatchers.IO) { Updates.look(context, opened) }
+            val wait = withContext(Dispatchers.IO) { Updates.look(context, opened, beta) }
             opened = false
             offer = Updates.offer()
             news = Updates.news(context)

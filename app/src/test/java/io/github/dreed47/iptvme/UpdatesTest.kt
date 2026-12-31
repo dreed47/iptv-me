@@ -66,6 +66,14 @@ class UpdatesTest {
         assertNull(release(digest = "md5:123").apk)
     }
 
+    @Test fun aBetaHomeGetsTheNewestOfAnyKind() {
+        assertEquals("https://example.test/releases?per_page=10", betaFeed("https://example.test/releases/latest"))
+        val list = """[{"tag_name":"v0.9"},{"tag_name":"v0.21","draft":true},{"tag_name":"nightly"},{"tag_name":"v0.20","prerelease":true},{"tag_name":"v0.19"}]"""
+        assertEquals("0.20", parseRelease(newestOf(list), files).version)
+        assertThrows(JSONException::class.java) { newestOf("[]") }
+        assertThrows(JSONException::class.java) { newestOf("""{"message":"Not Found"}""") }
+    }
+
     @Test fun longNotesFitTheScreen() {
         val r = release(body = "\"" + "word ".repeat(100) + "\\n" + "- line\\n".repeat(50) + "\"")
         assertEquals(9, r.notes.lines().size)

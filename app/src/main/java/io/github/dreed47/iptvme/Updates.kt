@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel as Queue
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -61,6 +62,16 @@ fun newer(version: String, than: String): Boolean {
         if (step != 0) return step > 0
     }
     return false
+}
+
+/** Where GitHub lists releases of every kind. [feed] tells about the newest official one only. */
+fun betaFeed(feed: String) = feed.removeSuffix("/latest") + "?per_page=10"
+
+/** The newest release of any kind in GitHub's list. */
+fun newestOf(json: String): String {
+    val plain = JSONArray(json).objects().filter { !it.optBoolean("draft") && numbers(it.optString("tag_name")) != null }
+    return plain.reduceOrNull { a, b -> if (newer(b.getString("tag_name"), a.getString("tag_name"))) b else a }?.toString()
+        ?: throw JSONException("No release")
 }
 
 /** Reads GitHub's answer about the newest release. The file must be in [files], the folder of this app's own releases. */
@@ -95,17 +106,20 @@ object Updates {
         private set
     private var asked: Long? = null
     private var answered = false
+    private var askedBeta = false
 
-    /** Blocking. Asks when it is time to. The viewer has just [opened] the app, or it was open already. Returns how long to wait before the next time. */
-    @Synchronized fun look(context: Context, opened: Boolean): Long {
-        if (untilNextCheck(age(), opened, answered) == 0L) {
+    /** Blocking. Asks when it is time to. The viewer has just [opened] the app, or it was open already. Returns how long to wait before the next time.
+     *  A [beta] home is offered versions that aren't official yet. */
+    @Synchronized fun look(context: Context, opened: Boolean, beta: Boolean): Long {
+        if (beta != askedBeta || untilNextCheck(age(), opened, answered) == 0L) {
+            askedBeta = beta
             // What an update that was cut off left behind. Later on, the file can be one that is being installed.
             if (asked == null) file(context).delete()
             answered = try {
-                known = parseRelease(open(BuildConfig.UPDATE_FEED) { feed ->
+                known = parseRelease(open(if (beta) betaFeed(BuildConfig.UPDATE_FEED) else BuildConfig.UPDATE_FEED) { feed ->
                     val body = feed.inputStream.use { it.readUpTo(MAX_FEED_BYTES + 1) }
                     if (body.size > MAX_FEED_BYTES) throw IOException("Too large")
-                    String(body)
+                    String(body).let { if (beta) newestOf(it) else it }
                 }, BuildConfig.UPDATE_FILES)
                 true
             } catch (e: IOException) {               // also when nothing is published yet

@@ -726,6 +726,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             favorites = list(favorites)
         return {
             "version": updates.version,         # the TV app says so when it needs a newer server
+            "beta": updates.beta,               # and offers this home new versions before everybody else
             "manager_url": sources["manager"].address(),
             "settings": store.settings(),
             "channels": [
@@ -1265,5 +1266,6 @@ def from_env():
     """The real app, started by uvicorn --factory. Tests build their own on a temp folder."""
     return create_app(os.path.join(HERE, "data"), os.environ.get("IPTV_MANAGER_URL", ""), watch=WATCH_SECONDS,
                       tmdb_key=os.environ.get("TMDB_KEY", "").strip(),
-                      updates=Updates(on=os.environ.get("UPDATE_CHECK", "on").strip().lower() != "off"),
+                      updates=Updates(on=os.environ.get("UPDATE_CHECK", "on").strip().lower() != "off",
+                                      beta=os.environ.get("UPDATE_BETA", "").strip().lower() == "on"),
                       button=Button(os.environ.get("UPDATE_BUTTON", "")))

@@ -358,6 +358,8 @@ and the published app can't replace it until you remove yours.
 
 `release.sh` makes the published app. It needs the project's signing key, which isn't in this repository.
 
+GitHub counts how often each file of a release is downloaded, and shows only totals. [This page](https://dreed47.github.io/iptv-me/) has the numbers. The apps themselves send no statistics.
+
 ## Credits
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming data comes

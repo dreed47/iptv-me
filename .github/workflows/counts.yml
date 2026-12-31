@@ -1,0 +1,30 @@
+# Saves GitHub's own download counts once a day, for https://dreed47.github.io/iptv-me/
+# Only totals per file. GitHub doesn't say who downloaded something, and neither does this.
+name: Save download counts
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: counts
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+      - name: Add today's line
+        run: ./save-counts.sh
+      - name: Save it
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add counts.jsonl
+          git diff --cached --quiet && exit
+          git commit -q -m "Save the download counts of $(date -u +%F)"
+          git push -q

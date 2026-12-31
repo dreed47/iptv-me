@@ -71,6 +71,8 @@ data class Config(
     /** True when the settings server wants to hear what plays, for the page on the phone. */
     val playing: Boolean = false,
     val textScale: Float = 1f,
+    /** True in a home that tries new versions before they are official. */
+    val beta: Boolean = false,
     /** The codes of the house's favorite teams, by sport. */
     val teams: Map<String, List<String>> = emptyMap(),
     /** What Home still explains. A settings server from before this has none. */
@@ -171,6 +173,7 @@ fun parseConfig(json: String): Config {
     val config = Config(
         managerUrl = o.getString("manager_url").trimEnd('/'),
         version = o.optString("version", "0.17"),       // the last one that didn't tell
+        beta = o.optBoolean("beta"),
         settings = Settings(
             defaultPreset = preset(s.optString("default_preset")) ?: d.defaultPreset,
             seconds = d.seconds.mapValues { (p, old) -> s.optInt("${p.name.lowercase()}_seconds", old) },
