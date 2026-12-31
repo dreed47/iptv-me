@@ -101,7 +101,7 @@ class Series(Library):
         details["found"] = {**{code(ep): now for ep in details.get("episodes") or []}, **found}
 
     @staticmethod
-    def _row(show, saved, places, listed):
+    def _row(show, saved, places, listed, away):
         title, year = tidy_title(show["title"], show.get("year"))
         episodes = saved.get("episodes") or []
         coming = up_next(episodes, places)
@@ -109,13 +109,14 @@ class Series(Library):
         found = saved.get("found") or {}
         new = new_episodes(episodes, places, found)
         arrived = max((found[code(ep)] for ep in episodes if ep["id"] in new), default=0)
+        touched = max(updated, arrived)
         return {
             **BLANK, "picked": True, **show, "title": title, "year": year,
             **{k: v for k, v in saved.items() if v and k not in ("episodes", "found")},
             "seasons": len({ep["season"] for ep in episodes if ep["season"]}),
             "episode_count": len(episodes),
             "next": with_place(coming, places.get(coming["id"]), coming["id"] in new) if coming else None,
-            "watched": max(updated, arrived) if coming else 0,     # when, for Continue watching. A new episode moves it to the front
+            "watched": touched if coming and touched > away else 0,     # when, for Continue watching. A new episode moves it to the front
             "new": len(new),
             "listed": listed,                          # when, for the watchlist
         }
@@ -125,9 +126,9 @@ class Series(Library):
         places = {}
         for number, place in self.store.episode_places(person).items():
             places.setdefault(place["series"], {})[number] = place
-        listed = self.store.watchlist(person, self.kind)
+        listed, away = self.store.watchlist(person, self.kind), self.store.put_away(person, self.kind)
         rows = [
-            self._row(show, details.get(show["id"]) or {}, places.get(show["id"], {}), listed.get(show["id"], 0))
+            self._row(show, details.get(show["id"]) or {}, places.get(show["id"], {}), listed.get(show["id"], 0), away.get(show["id"], 0))
             for show in picked
         ]
         rows.sort(key=lambda row: row["title"].lower())
@@ -143,4 +144,5 @@ class Series(Library):
         new = new_episodes(episodes, places, saved.get("found") or {})
         episodes = [with_place(ep, places.get(ep["id"]), ep["id"] in new) for ep in episodes]
         listed = self.store.watchlist(person, self.kind).get(number, 0)
-        return {**self._row(show, saved, places, listed), "episodes": episodes}
+        away = self.store.put_away(person, self.kind).get(number, 0)
+        return {**self._row(show, saved, places, listed, away), "episodes": episodes}

@@ -716,6 +716,21 @@ private fun App(
             }
         }
     }
+    fun setWatched(t: Title, watched: Long) {
+        if (t is Series) seriesLibrary = seriesLibrary?.withWatched(t.id, watched) else library = library?.withWatched(t.id, watched)
+    }
+    /** Takes a title out of "Continue watching". The place in it is kept. */
+    fun putAway(t: Title) {
+        setWatched(t, 0)
+        note = "Removed ${t.title}. Play it again to bring it back."
+        scope.launch {
+            val saved = saves.withLock { saved { server.putAway(t) } }
+            if (!saved) {
+                setWatched(t, t.watched)
+                note = "Can't remove ${t.title} right now. Try again later."
+            }
+        }
+    }
     LaunchedEffect(note) {
         delay(4_000)
         answering?.join()                                    // "Looking for" stays until there is an answer
@@ -983,7 +998,7 @@ private fun App(
                         notices, warning, c, guide ?: emptyMap(), last, continueWatching(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()),
                         listed, streaming, helpsNow(c, listed.isNotEmpty(), streaming.rows.isNotEmpty()), address,
                         noChannels(c.managerOk, kids, address), if (kids || !c.managerOk) null else ::openSearch, onTop = { homeVisit++ }, onChannel = { watch(it) },
-                        onFavorite = if (kids) null else { { dropOrKeep(it) } }, onOrder = ::order, onList = { list(it) },
+                        onFavorite = if (kids) null else { { dropOrKeep(it) } }, onOrder = ::order, onList = { list(it) }, onPutAway = ::putAway,
                         onTeams = { screen = Screen.TEAM_SPORTS },
                         onHide = {
                             config = config?.let { now -> now.copy(helps = now.helps - it) }
@@ -1034,7 +1049,7 @@ private fun App(
                     playing = Playing.game(g)
                 } }
                 Screen.MOVIES -> key(library == null) {
-                    TitlesScreen("Movies", library?.mine, library?.ok != false, libraryProblem, spotted, onList = { list(it) }) {
+                    TitlesScreen("Movies", library?.mine, library?.ok != false, libraryProblem, spotted, onList = { list(it) }, onPutAway = ::putAway) {
                         spotted = it
                         movieId = it.id
                         movieFrom = Screen.MOVIES
@@ -1064,7 +1079,7 @@ private fun App(
                 Screen.SERIES -> key(seriesLibrary == null) {
                     TitlesScreen(
                         "Series", seriesLibrary?.mine, seriesLibrary?.ok != false, seriesProblem, seriesSpotted,
-                        onList = { list(it) },
+                        onList = { list(it) }, onPutAway = ::putAway,
                     ) {
                         seriesSpotted = it
                         openShow(it.id, Screen.SERIES)

@@ -21,10 +21,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -45,17 +50,24 @@ fun PlayerPanel(modifier: Modifier, content: @Composable ColumnScope.() -> Unit)
     Arrangement.spacedBy(14.dp), content = content,
 )
 
-/** The [on] choice has a check mark. The button with the focus is white. */
+/**
+ * The [on] choice has a check mark. The button with the focus is white. A button takes the focus only after it has been
+ * drawn: a focus that arrives sooner, when the button before it goes away, does not turn it white.
+ */
 @Composable
-fun PlayerButton(label: String, modifier: Modifier = Modifier, on: Boolean = false, onPick: () -> Unit) = Button(
-    onPick, modifier.height(tall(44)),
-    scale = ButtonDefaults.scale(focusedScale = 1.04f),
-    colors = ButtonDefaults.colors(
-        containerColor = Color(0x29FFFFFF), contentColor = white,
-        focusedContainerColor = white, focusedContentColor = page,
-    ),
-    contentPadding = PaddingValues(horizontal = 20.dp),
-) { Text(if (on) "✓ $label" else label, Modifier.fillMaxHeight().wrapContentHeight(), fontSize = 20.sp, fontWeight = weight(on), maxLines = 1) }
+fun PlayerButton(label: String, modifier: Modifier = Modifier, on: Boolean = false, onPick: () -> Unit) {
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { withFrameNanos { }; ready = true }
+    Button(
+        onPick, modifier.focusProperties { canFocus = ready }.height(tall(44)),
+        scale = ButtonDefaults.scale(focusedScale = 1.04f),
+        colors = ButtonDefaults.colors(
+            containerColor = Color(0x29FFFFFF), contentColor = white,
+            focusedContainerColor = white, focusedContentColor = page,
+        ),
+        contentPadding = PaddingValues(horizontal = 20.dp),
+    ) { Text(if (on) "✓ $label" else label, Modifier.fillMaxHeight().wrapContentHeight(), fontSize = 20.sp, fontWeight = weight(on), maxLines = 1) }
+}
 
 /** The channels next to the one playing: its own source, with the favorites at the top. */
 fun Config.beside(c: Channel) = listOf(c).favoritesFirst()

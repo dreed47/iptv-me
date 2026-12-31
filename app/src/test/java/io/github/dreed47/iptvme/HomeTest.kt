@@ -73,6 +73,16 @@ class HomeTest {
         assertEquals(listOf("New", "Middle", "Old"), continueWatching(movies, series).map { it.title })
     }
 
+    @Test fun aTitlePutAwayLeavesContinueWatchingAndCanReturnToItsPlace() {
+        val library = Library(movies = listOf(Movie("1", "Old", watched = 5, position = 90), Movie("3", "New", watched = 9)))
+        val shows = SeriesLibrary(series = listOf(Series("1", "Middle", watched = 7)))
+        fun row(l: Library, s: SeriesLibrary) = continueWatching(l.movies, s.series).map { it.title }
+        assertEquals(listOf("New", "Middle"), row(library.withWatched("1", 0), shows))
+        assertEquals(90, library.withWatched("1", 0).movies.first().position)
+        assertEquals(listOf("New", "Old"), row(library, shows.withWatched("1", 0)))
+        assertEquals(library, library.withWatched("1", 0).withWatched("1", 5))
+    }
+
     @Test fun watchlistMixesMoviesAndSeriesLatestFirst() {
         val movies = listOf(Movie("1", "First", listed = 5), Movie("2", "Not listed"), Movie("3", "Last", listed = 9))
         val series = listOf(Series("1", "Middle", listed = 7), Series("4", "Not listed"))

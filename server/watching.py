@@ -1,7 +1,8 @@
 """Plays an episode, a movie or a news channel in a tablet's browser, for the Watch page.
 
-The picture is never converted, which would be far too slow on a small server. ffmpeg only repacks it into the short
-pieces that Safari asks for, and turns the sound into stereo AAC when it is anything else.
+ffmpeg repacks the video into the short pieces that Safari asks for, and turns the sound into stereo AAC when it is
+anything else. Only the picture of an antenna channel is converted: it is in MPEG-2, which a browser can't show, and
+often interlaced. It becomes H.264 of at most 720 lines and 30 pictures a second, which takes about one processor core.
 
 One device plays at a time. IPTV Manager sees everything from this server as one screen, so a second device would take
 the first one's stream.
@@ -43,9 +44,16 @@ BUSY = "All streams are in use. Try again when a TV is done."
 ELSEWHERE = "Another device is watching on this page. Try again when it is done."
 TAKEN = "Another device is watching now."
 CANT_PLAY = "This episode doesn’t play in a browser. Watch it on the TV."
+NO_TUNER = "All antenna tuners are in use. Try again when a TV or a recording is done."
 NO_CHANNEL = "This channel isn’t playing right now."
 NO_EPISODE = "This episode isn’t playing right now."
 TEXT_SUBTITLES = {"subrip", "ass", "ssa", "mov_text", "webvtt", "text"}
+
+# Interlaced pictures are made whole, and pixels square. A small picture stays small.
+FROM_ANTENNA = (
+    "-vf", "fps=30000/1001,yadif=0:-1:1,scale=w='trunc(min(720,ih)*dar/2)*2':h='min(720,ih)':flags=fast_bilinear,setsar=1",
+    "-c:v", "libx264", "-preset", "superfast", "-crf", "22", "-maxrate", "5M", "-bufsize", "10M", "-pix_fmt", "yuv420p",
+    "-force_key_frames", "expr:gte(t,n_forced*2)")
 
 # What files call each language: the codes, then the names. The names match LANGUAGE_NAMES in Movies.kt.
 LANGUAGES = {
@@ -582,9 +590,10 @@ class Player:
             await asyncio.sleep(0.5)
         raise self._says(BUSY)
 
-    async def _run(self, arguments):
+    async def _run(self, arguments, antenna=False):
         """Start ffmpeg. The caller holds the lock and has stopped the last one."""
-        await self._free()
+        if not antenna:                     # an antenna channel takes none of the provider's streams
+            await self._free()
         if self.work is None:
             self.work = Path(tempfile.mkdtemp(prefix="iptv-me-watch-"))
         self.runs += 1
@@ -753,8 +762,10 @@ class Player:
 
     # Channels
 
-    async def channel(self, device, what, base, url):
+    async def channel(self, device, what, base, url, antenna=False):
         """The playlist of what is on now. Only a channel that just started has to be waited for."""
+        # An antenna sends no faster than it is watched, so every piece costs its own length in waiting.
+        enough = 4 if antenna else 6
         async with self.lock:
             if self.current_channel(device, what) and self.running():
                 self.seen = time.monotonic()
@@ -764,32 +775,36 @@ class Player:
                 logger.info("Watch page: channel")
                 self.live_hevc, self.live_since = None, time.monotonic()
                 await self._run([
-                    "-i", reach(url), "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
+                    "-i", reach(url), "-map", "0:v:0", "-map", "0:a:0", *(FROM_ANTENNA if antenna else ("-c:v", "copy")),
                     "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-f", "hls", "-hls_time", "2",
                     "-hls_list_size", "60", "-hls_start_number_source", "epoch",
                     "-hls_flags", "delete_segments+independent_segments+temp_file",
-                    "-hls_segment_filename", "n%d.ts", "live.m3u8"])
+                    "-hls_segment_filename", "n%d.ts", "live.m3u8"], antenna)
             folder, process = self.folder, self.process
         made, deadline = folder / "live.m3u8", time.monotonic() + WAIT_SECONDS
         while time.monotonic() < deadline and process.returncode is None:
-            if made.exists() and (text := made.read_text()).count("#EXTINF") >= 6:
+            if made.exists() and (text := made.read_text()).count("#EXTINF") >= enough:
                 if self.live_hevc is None and folder is self.folder:
                     first = folder / re.search(r"^n\d+\.ts$", text, re.M)[0]
                     self.live_hevc = is_hevc(first.read_bytes())
                 return small_pieces(text) if self.live_hevc else text
             await asyncio.sleep(0.15)
+        try:
+            refused = antenna and re.search(rb"\b(503|5XX)\b", (folder / "errors.txt").read_bytes())
+        except OSError:
+            refused = False
         async with self.lock:
             if self.process is process:
                 await self._stop()
-        raise self._says(NO_CHANNEL)
+        raise self._says(NO_TUNER if refused else NO_CHANNEL)
 
-    async def channel_ready(self, device, what, base, url):
+    async def channel_ready(self, device, what, base, url, antenna=False):
         """How much of the video that a channel needs to start is there, from 0 to 1.
 
         The page asks this until it is 1, and only then gives the channel to the video element: Safari gives up
         on a playlist that takes long, and on one that is too short.
         """
-        text = await self.channel(device, what, base, url)
+        text = await self.channel(device, what, base, url, antenna)
         if not self.live_hevc or time.monotonic() - self.live_since > SLOWEST_START:
             return 1
         return min(sum(float(length) for length in re.findall(r"#EXTINF:([\d.]+)", text)) / HEAD_START, 1)
@@ -937,6 +952,8 @@ def routes(player, grown_up, manager, language, channel_path):
         base, path = await asyncio.to_thread(lambda: (manager(), channel_path(key)))
         if not path:
             raise HTTPException(404, "No such channel")
+        if path.startswith("http"):         # an antenna channel, straight from the HDHomeRun
+            return await held(work(device, ("channel", key), base, path, True))
         return await held(work(device, ("channel", key), base, base + path))
 
     @router.get("/channel/{key}/ready", dependencies=[Depends(grown_up)])

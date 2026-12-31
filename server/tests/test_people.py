@@ -163,9 +163,11 @@ class PeopleTest(unittest.TestCase):
         for person, position, watched in ((self.me, 0, False), (other, 600, True)):
             self.assertEqual(self.get("/api/movies/71", person)["position"], position)
             self.assertEqual(self.get("/api/series/81", person)["episodes"][0]["watched"], watched)
+        self.assertEqual(self.put("/api/movies/71/put-away", other), 200)
+        self.assertEqual((self.store.put_away(self.me, "movies"), list(self.store.put_away(other, "movies"))), ({}, ["71"]))
         self.store.save_listed(other, "movies", "71", True)
         self.assertEqual(self.http.delete(f"/api/people/{other}").status_code, 200)
-        self.assertEqual(self.store.watchlist(other, "movies"), {})
+        self.assertEqual((self.store.watchlist(other, "movies"), self.store.put_away(other, "movies")), ({}, {}))
         self.assertEqual(self.http.get("/api/config", params={"person": other}).status_code, 404)
         self.assertNotEqual(self.add("New"), other)         # a TV that still has the old number must not get somebody else
 

@@ -185,6 +185,26 @@ class SeriesTest(unittest.TestCase):
         self.assertEqual((show["new"], self.loaded()["11"]["new"]), (len(ids), len(ids)))
         return ids
 
+    def test_a_series_put_away_returns_when_played_or_when_an_episode_arrives(self):
+        self.loaded()
+        def away():
+            time.sleep(0.002)
+            self.assertEqual(self.http.put("/api/series/11/put-away").status_code, 200)
+            self.assertEqual((self.loaded()["11"]["watched"], self.one()["watched"]), (0, 0))
+        self.place("101", 600)
+        away()
+        self.assertEqual(self.next(), ("101", 600))
+        self.place("101", 700)
+        self.assertGreater(self.loaded()["11"]["watched"], 0)
+        away()
+        self.http.delete("/api/series/11/put-away")
+        self.assertGreater(self.loaded()["11"]["watched"], 0)
+        away()
+        self.mark("101", True)
+        away()
+        self.arrive(EPISODES[:4] + [episode(2, 3)] + EPISODES[4:])
+        self.assertGreater(self.loaded()["11"]["watched"], 0)
+
     def test_a_new_episode_is_new_until_it_is_watched(self):
         self.loaded()
         for number in ("101", "102", "201", "202"):

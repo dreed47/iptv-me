@@ -241,6 +241,10 @@ class Session(BaseModel):
     stopped: float = Field(ge=0, le=7 * 86400)
 
 
+class TvName(BaseModel):
+    name: str = Field(max_length=40)                        # empty for the TV's own name
+
+
 class OnTv(BaseModel):
     tv: str = Field(max_length=60)                          # the name of the TV
     kind: Literal["live", "movie", "series", "game"]
@@ -494,7 +498,9 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         return RedirectResponse(f"{RELEASES}/download/v{updates.version}/{APK}", status_code=302)
 
     def channel_path(key):
-        """Where IPTV Manager serves a channel of the lineup. The Watch page has no antenna channels."""
+        """Where IPTV Manager serves a channel of the lineup, or the whole address of an antenna channel."""
+        if key.startswith(ANTENNA):
+            return next((r["url"] for r in stations()[0] if r["key"] == key), None)
         row = next((r for r in lineup()[0] if r.get("key", r["number"]) == key), None) or adding.row(key)
         return row and (row.get("path") or "/auto/v" + urllib.parse.quote(row["number"], safe="."))
 
@@ -899,6 +905,18 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         store.save_listed(person["id"], kind, number, False)
         return {"ok": True}
 
+    @app.put("/api/{kind}/{number}/put-away")
+    def put_title_away(kind: Literal["movies", "series"], number: str, person: Viewer):
+        """Take a title out of Continue watching. It comes back when this person plays it again, or when a new episode gets a NEW badge."""
+        known_shape(number, 12, "movie" if kind == "movies" else "series")
+        store.save_put_away(person["id"], kind, number, True)
+        return {"ok": True}
+
+    @app.delete("/api/{kind}/{number}/put-away")
+    def bring_title_back(kind: Literal["movies", "series"], number: str, person: Viewer):
+        store.save_put_away(person["id"], kind, number, False)
+        return {"ok": True}
+
     @app.get("/api/streaming")
     def streaming_rows(person: Viewer):
         """What is popular and new on each streaming service. No rows without a TMDB key."""
@@ -1102,12 +1120,12 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     @app.get("/api/playing")
     def on_the_tvs():
         """What every TV plays. For a channel, that is the show on now."""
-        out = []
+        out, names = [], store.tv_names()
         for tv, what in playing.now().items():
             person = person_with(what["person"])
             if not person:
                 continue
-            row = {"id": tv, "tv": what["tv"], "person": person["name"], "kind": what["kind"],
+            row = {"id": tv, "tv": names.get(what["tv"], what["tv"]), "person": person["name"], "kind": what["kind"],
                    "title": what["title"], "detail": what["detail"], "start": None}
             if what["kind"] == "live":
                 _, show = on_channel(person, what["id"])
@@ -1115,6 +1133,15 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
                     row.update(title=show["title"], detail=" · ".join(x for x in (show["episode"], what["title"]) if x), start=show["start"])
             out.append(row)
         return {"playing": out, "cast": bool(tmdb_key)}
+
+    @app.put("/api/playing/{tv}/name")
+    def name_tv(tv: str, body: TvName):
+        """What the family calls this TV. Two TVs that give themselves the same name share it."""
+        what = playing.now().get(tv)
+        if not what:
+            raise HTTPException(404, "That TV plays nothing now")
+        store.name_tv(what["tv"], body.name)
+        return {"ok": True}
 
     @app.get("/api/playing/{tv}/cast")
     def cast_on_tv(tv: str):

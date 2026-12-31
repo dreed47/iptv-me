@@ -63,13 +63,16 @@ fails, the running copy stays up. To never ask GitHub, set `UPDATE_CHECK=off` in
 
 ### Watch page
 
-`/watch` plays series and live IPTV channels in a browser. A browser can't play what most providers send, so
-`ffmpeg` repackages it into short pieces (HLS) while you watch. The picture isn't converted, so this needs
-little processor time. The pieces are in the container's temporary folder, and are deleted while you watch and when
+`/watch` plays movies, series, and live channels in a browser. A browser can't play what most providers send, so
+`ffmpeg` repackages it into short pieces (HLS) while you watch. Movies, series, and IPTV
+channels keep their picture, so they need little processor time. An antenna channel's picture is converted, because
+browsers can't show it. That takes one to one and a half processor cores while somebody watches it. The pieces are in the container's temporary folder, and are deleted while you watch and when
 you stop.
 
 - `ffmpeg` makes the image about 600 MB. The first build takes a few minutes longer.
-- The container may use 512 MB of memory and one processor core. To change that, set `MEMORY_LIMIT` and `CPU_LIMIT` in `.env`.
+- The container may use 512 MB of memory and all processor cores. To change that, set `MEMORY_LIMIT` and `CPU_LIMIT` in `.env`.
+  With `CPU_LIMIT=1`, antenna channels can stop often.
+- An antenna channel uses one of the HDHomeRun's tuners, and none of your provider's streams.
 - IPTV Manager sees one more screen, with this server's address. That is why one device can watch at a time.
 - The stream stops 40 seconds after a browser stops asking for video.
 - It is tested with Safari on an iPad. Other browsers may not play live channels, or video in HEVC.

@@ -103,6 +103,8 @@ data class SeriesLibrary(val series: List<Series>, val ok: Boolean = true, val l
         return copy(series = known.map { if (it.id == show.id) it.copy(listed = listed) else it })
     }
 
+    fun withWatched(id: String, watched: Long) = copy(series = series.map { if (it.id == id) it.copy(watched = watched) else it })
+
     /** With one row brought up to date, so the list is right before it is read again. */
     fun with(show: Series) = copy(series = series.map { if (it.id == show.id) show.copy(episodes = emptyList()) else it })
 }

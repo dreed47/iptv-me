@@ -33,6 +33,8 @@ data class MovieStatus(
     val skipping: Boolean = false,
     val hasSubtitles: Boolean = false,
     val subtitlesOn: Boolean = true,
+    val ahead: Long = 0,               // seconds of video held ready
+    val stops: Int = 0,
 )
 
 /** Plays one movie or episode file. Unlike live TV it can pause, skip, and carry on after a lost connection. */
@@ -158,6 +160,24 @@ class MoviePlayer(
         play()
     }
 
+    /** Opens the stream again at the same place, also after the player gave up on it. */
+    fun restart() {
+        handler.removeCallbacks(jump)
+        handler.removeCallbacks(retry)
+        savePlace()
+        val place = target ?: player.currentPosition
+        target = null
+        problem = ""
+        hopeless = false
+        retries = 0
+        started = false
+        logLine("restart")
+        player.stop()
+        player.setMediaSource(source(), if (withoutIndex) 0 else place)
+        player.prepare()
+        play()
+    }
+
     fun showSubtitles(on: Boolean) {
         subtitlesOn = on
         chooseSubtitles(player.currentTracks)
@@ -268,6 +288,8 @@ class MoviePlayer(
             skipping = target != null,
             hasSubtitles = hasSubtitles,
             subtitlesOn = subtitlesOn,
+            ahead = player.totalBufferedDuration / 1000,
+            stops = stops,
         )
     }
 

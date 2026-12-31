@@ -42,6 +42,10 @@ main { padding: 0 24px calc(env(safe-area-inset-bottom) + 50px); max-width: 1300
 .wide .art, .episode .art { aspect-ratio: 16/9; } .poster .art { aspect-ratio: 2/3; }
 .channel .art { aspect-ratio: 16/9; } .channel .art img { object-fit: contain; padding: 18px; }
 .art span { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 10px; font-weight: 700; color: var(--soft); overflow: hidden; }
+.wide { position: relative; } .wide > button:first-child { width: 100%; }
+.off { position: absolute; top: 6px; right: 6px; width: 48px; height: 48px; border-radius: 50%; background: #000a; color: #fff; font-size: 26px; line-height: 1; text-align: center; }
+.gone { aspect-ratio: 16/9; border-radius: 12px; background: var(--card); display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--soft); }
+.gone .plain { background: #fff2; }
 .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: #0009; }
 .bar i { display: block; height: 100%; background: var(--go); }
 .new { position: absolute; top: 8px; left: 8px; background: var(--go); color: var(--on-go); border-radius: 6px; padding: 1px 8px; font-size: 15px; font-weight: 800; }
@@ -208,15 +212,26 @@ function fill(id, cards, empty) {
   $(id).replaceChildren(...(cards.length || !empty ? cards : [make("p", { className: "empty", textContent: empty })]));
   $(id).parentElement.hidden = !cards.length && !empty;
 }
+// A card of Keep watching, with a button that takes it out of the row until it is played again.
+function keeper(path, title, open, ...inside) {
+  const card = make("div", { className: "wide" });
+  const save = method => { saving = fetch(`/api/${path}/put-away?person=${person.id}`, { method }).catch(() => ({})); return saving.then(r => r.ok); };
+  const draw = () => card.replaceChildren(make("button", { onclick: open }, ...inside),
+    make("button", { className: "off", textContent: "✕", ariaLabel: `Remove ${title} from Keep watching`, onclick: remove }));
+  const said = (text, button, work) => card.replaceChildren(make("div", { className: "gone" }, make("span", { textContent: text }),
+    make("button", { className: "plain", textContent: button, onclick: work })), make("span", { className: "name", textContent: title }));
+  const undo = async () => { if (await save("DELETE")) draw(); else said("Can’t bring it back right now.", "Try again", undo); };
+  const remove = async () => { said("Removed", "Undo", undo); if (!await save("PUT")) said("Can’t remove it right now.", "OK", draw); };
+  draw();
+  return card;
+}
 function drawHome(config, guide) {
   const going = [
-    ...movies.filter(m => m.watched && m.position).map(m => ({ at: m.watched, card: make("button", {
-      className: "wide", onclick: () => playMovie(m),
-    }, art(m.backdrop || m.poster, m.title, { part: partOf(m) }),
+    ...movies.filter(m => m.watched && m.position).map(m => ({ at: m.watched, card: keeper("movies/" + m.id, m.title, () => playMovie(m),
+      art(m.backdrop || m.poster, m.title, { part: partOf(m) }),
       make("span", { className: "name", textContent: m.title }), make("small", { textContent: "Movie" })) })),
-    ...series.filter(s => s.watched && s.next).map(s => ({ at: s.watched, card: make("button", {
-      className: "wide", onclick: () => playEpisode(s, s.next),
-    }, art(s.backdrop || s.next.picture || s.poster, s.title, { part: partOf(s.next), isNew: s.next.new }),
+    ...series.filter(s => s.watched && s.next).map(s => ({ at: s.watched, card: keeper("series/" + s.id, s.title, () => playEpisode(s, s.next),
+      art(s.backdrop || s.next.picture || s.poster, s.title, { part: partOf(s.next), isNew: s.next.new }),
       make("span", { className: "name", textContent: s.title }), make("small", { textContent: codeOf(s.next) })) })),
   ];
   fill("keep", going.sort((a, b) => b.at - a.at).slice(0, 20).map(row => row.card));
@@ -224,14 +239,14 @@ function drawHome(config, guide) {
     art(s.poster, s.title, { isNew: s.new > 0 }), make("span", { className: "name", textContent: s.title }));
   fill("listed", series.filter(s => s.listed).sort((a, b) => b.listed - a.listed).map(poster),
     "Nothing here yet. On the TV, open a series and add it to your watchlist.");
-  const byKey = new Map(config.channels.map(c => [c.key ?? c.number, c]));
-  const wanted = config.favorites.filter(k => byKey.has(k));     // antenna favorites can't play here
+  const byKey = new Map([...config.channels, ...config.antenna].map(c => [c.key ?? c.number, c]));
+  const wanted = config.favorites.filter(k => byKey.has(k));
   const now = Date.now() / 1000;
   fill("live", wanted.map(k => {
     const c = byKey.get(k), on = (guide[k] ?? []).find(s => s.start <= now && now < s.end);
     return make("button", { className: "channel", onclick: () => playChannel(k, c.name) },
       art(c.image, c.name), make("span", { className: "name", textContent: c.name }), on && make("small", { textContent: on.title }));
-  }), "Nothing here yet. On the TV, hold OK on an IPTV channel to make it a favorite.");
+  }), "Nothing here yet. On the TV, hold OK on a channel to make it a favorite.");
 }
 
 // A series

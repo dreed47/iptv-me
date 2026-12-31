@@ -76,6 +76,9 @@ class Server(val address: String, private val person: String? = null) {
     /** Blocking, for the same reason. The watchlist belongs to the person who is watching. */
     fun saveListed(title: Title, on: Boolean) = saveTitle(title, "watchlist", on)
 
+    /** Blocking too. Takes a title out of "Continue watching". Playing it again brings it back. */
+    fun putAway(title: Title) = saveTitle(title, "put-away", true)
+
     private fun saveTitle(title: Title, what: String, on: Boolean) {
         request(if (on) "PUT" else "DELETE", "/api/${if (title is Series) "series" else "movies"}/${title.id}/$what", null, 60_000)
     }

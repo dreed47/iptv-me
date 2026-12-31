@@ -107,6 +107,20 @@ class MoviesTest(unittest.TestCase):
             self.assertEqual((movie["position"], bool(movie["watched"])), (expected, bool(expected)))
         self.assertEqual(self.loaded()["72"]["position"], 0)
 
+    def test_a_movie_put_away_returns_when_it_is_played_again(self):
+        away = "/api/movies/71/put-away"
+        shown = lambda: bool(self.loaded()["71"]["watched"])
+        self.place("71", 3000)
+        self.assertEqual((self.http.put(away).status_code, shown()), (200, False))
+        self.assertEqual(self.loaded()["71"]["position"], 3000)         # the place stays
+        self.assertFalse(self.http.get("/api/movies/71").json()["watched"])
+        self.assertEqual((self.http.delete(away).status_code, shown()), (200, True))
+        self.http.put(away)
+        time.sleep(0.002)
+        self.place("71", 3100)
+        self.assertTrue(shown())
+        self.assertEqual(self.http.put("/api/movies/abc/put-away").status_code, 404)
+
     def test_places_outlive_a_restart(self):
         self.place("72", 1200)
         self.assertEqual({m["id"]: m["position"] for m in self.get(self.client())["movies"]}, {"71": 0, "72": 1200})

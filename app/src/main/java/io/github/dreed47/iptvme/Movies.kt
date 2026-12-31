@@ -88,10 +88,13 @@ data class Library(val movies: List<Movie>, val ok: Boolean = true, val loading:
         val known = if (movies.any { it.id == movie.id }) movies else movies + movie
         return copy(movies = known.map { if (it.id == movie.id) it.copy(listed = listed) else it })
     }
+
+    fun withWatched(id: String, watched: Long) = copy(movies = movies.map { if (it.id == id) it.copy(watched = watched) else it })
 }
 
 data class TitleRow<T : Title>(val name: String, val titles: List<T>)
 
+const val CONTINUE_WATCHING = "Continue watching"
 private const val NEWEST = 20
 private const val SMALLEST_GENRE = 3
 private const val STARTED_SECONDS = 60
@@ -120,7 +123,7 @@ fun movie(o: JSONObject) = Movie(
 fun <T : Title> titleRows(titles: List<T>, all: String): List<TitleRow<T>> {
     val genres = titles.flatMap { it.genres }.distinct().sorted()
     return listOf(
-        TitleRow("Continue watching", titles.filter { it.watched > 0 }.sortedByDescending { it.watched }),
+        TitleRow(CONTINUE_WATCHING, titles.filter { it.watched > 0 }.sortedByDescending { it.watched }),
         TitleRow("Recently added", titles.sortedByDescending { it.added }.take(NEWEST)),
     ).filter { it.titles.isNotEmpty() } +
         genres.map { g -> TitleRow(g, titles.filter { g in it.genres }) }.filter { it.titles.size >= SMALLEST_GENRE } +

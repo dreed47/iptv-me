@@ -109,7 +109,19 @@ fun Modifier.held(on: Boolean) = if (on) border(4.dp, gold, RoundedCornerShape(1
 
 /** What to do with a favorite, after holding OK on it. */
 @Composable
-fun FavoriteMenu(c: Channel, onMove: (() -> Unit)?, onRemove: () -> Unit, onClose: () -> Unit) {
+fun FavoriteMenu(c: Channel, onMove: (() -> Unit)?, onRemove: () -> Unit, onClose: () -> Unit) =
+    HoldMenu(c.label, listOfNotNull(onMove?.let { "Move" to it }, "Remove favorite" to onRemove), onClose)
+
+/** What to do with a title that the viewer is in the middle of, after holding OK on it. */
+@Composable
+fun ContinueMenu(t: Title, onRemove: () -> Unit, onList: () -> Unit, onClose: () -> Unit) = HoldMenu(
+    t.title,
+    listOf("Remove from this row" to onRemove, (if (t.listed > 0) "Take off your watchlist" else "Add to your watchlist") to onList), onClose,
+)
+
+/** The [choices] for whatever OK was held on, with Cancel below them. */
+@Composable
+private fun HoldMenu(name: String, choices: List<Pair<String, () -> Unit>>, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     Dialog(onClose) {
         val focusManager = LocalFocusManager.current
@@ -119,8 +131,8 @@ fun FavoriteMenu(c: Channel, onMove: (() -> Unit)?, onRemove: () -> Unit, onClos
             Modifier.background(Color(0xFF1C2C3A), RoundedCornerShape(16.dp)).padding(28.dp).onPreviewKeyEvent(leaving::swallow),
             Arrangement.spacedBy(12.dp),
         ) {
-            Text(c.label, Modifier.width(360.dp), white, 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            listOfNotNull(onMove?.let { "Move" to it }, "Remove favorite" to onRemove, "Cancel" to {}).forEachIndexed { i, (label, action) ->
+            Text(name, Modifier.width(360.dp), white, 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            (choices + ("Cancel" to {})).forEachIndexed { i, (label, action) ->
                 Button({ onClose(); action() }, Modifier.width(360.dp).then(if (i == 0) Modifier.focusRequester(focus) else Modifier)) {
                     Text(label, Modifier.padding(vertical = 4.dp), fontSize = 22.sp)
                 }

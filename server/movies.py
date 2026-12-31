@@ -218,7 +218,7 @@ class Movies(Library):
     keep = DETAILS
 
     @staticmethod
-    def _row(movie, saved, place, listed):
+    def _row(movie, saved, place, listed, away):
         title, year = tidy_title(movie["title"], movie.get("year"))
         return {
             "plot": "", "genres": [], "rating": "", "poster": "", "backdrop": "", "picked": True,
@@ -226,7 +226,7 @@ class Movies(Library):
             **{k: v for k, v in saved.items() if v},
             "seconds": tidy_seconds(saved.get("seconds") or 0),
             "position": round(place["position"]) if in_progress(place) else 0,
-            "watched": place["updated"] if in_progress(place) else 0,
+            "watched": place["updated"] if in_progress(place) and place["updated"] > away else 0,     # when, for Continue watching
             "listed": listed,
         }
 
@@ -234,9 +234,9 @@ class Movies(Library):
         """The picked movies with whatever details are saved so far. Missing details load in the background."""
         picked, details, loading = self.picked(base)
         places = self.store.movie_places(person)
-        listed = self.store.watchlist(person, self.kind)
+        listed, away = self.store.watchlist(person, self.kind), self.store.put_away(person, self.kind)
         rows = [
-            self._row(movie, details.get(movie["id"]) or {}, places.get(movie["id"]), listed.get(movie["id"], 0))
+            self._row(movie, details.get(movie["id"]) or {}, places.get(movie["id"]), listed.get(movie["id"], 0), away.get(movie["id"], 0))
             for movie in picked
         ]
         rows = one_copy_each(rows)
@@ -249,4 +249,5 @@ class Movies(Library):
         if not found:
             return None
         place = self.store.movie_places(person).get(number)
-        return self._row(found, saved, place, self.store.watchlist(person, self.kind).get(number, 0))
+        return self._row(found, saved, place, self.store.watchlist(person, self.kind).get(number, 0),
+                         self.store.put_away(person, self.kind).get(number, 0))

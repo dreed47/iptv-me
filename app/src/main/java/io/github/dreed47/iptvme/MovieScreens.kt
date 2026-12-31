@@ -53,9 +53,11 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
@@ -79,7 +81,7 @@ data class Spotted(val row: String, val id: String)
 
 /** Movies or series, as [name] says, in rows of posters. [titles] is null until the list arrives. */
 @Composable
-fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, problem: String, last: Spotted?, onList: (T) -> Unit, onPick: (Spotted) -> Unit) {
+fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, problem: String, last: Spotted?, onList: (T) -> Unit, onPutAway: (T) -> Unit, onPick: (Spotted) -> Unit) {
     val rows = remember(titles) { titleRows(titles ?: emptyList(), "All ${name.lowercase()}") }
     if (rows.isEmpty()) {
         val note = problem.ifEmpty {
@@ -94,13 +96,13 @@ fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, proble
     }
     // A new key opens the page again at the top, with every row at its start.
     var visit by remember { mutableIntStateOf(0) }
-    key(visit) { TitleRows(rows, problem, if (visit == 0) last else null, { visit++ }, onList, onPick) }
+    key(visit) { TitleRows(rows, problem, if (visit == 0) last else null, { visit++ }, onList, onPutAway, onPick) }
 }
 
 @Composable
 private fun <T : Title> TitleRows(
     rows: List<TitleRow<T>>, problem: String, last: Spotted?, onTop: () -> Unit,
-    onList: (T) -> Unit, onPick: (Spotted) -> Unit,
+    onList: (T) -> Unit, onPutAway: (T) -> Unit, onPick: (Spotted) -> Unit,
 ) {
     // Decided once: a background refresh must not move the viewer.
     val first = remember {
@@ -114,11 +116,24 @@ private fun <T : Title> TitleRows(
         bar?.goUp()
         onTop()
     }
+    val focusManager = LocalFocusManager.current
+    val leaving = remember { Leaving(focusManager) }
+    var going by remember { mutableStateOf<T?>(null) }              // the title in "Continue watching" whose menu is open
+    going?.let { t ->
+        ContinueMenu(
+            t, onRemove = {
+                val titles = rows.find { it.name == CONTINUE_WATCHING }?.titles.orEmpty()
+                leaving.leave(titles.indexOfFirst { it.id == t.id }, titles.size)
+                onPutAway(t)
+            },
+            onList = { onList(t) }, onClose = { going = null },
+        )
+    }
     val preview = remember { Preview(rows[first.first].titles.find { it.id == first.second }) }
     CompositionLocalProvider(LocalPreview provides preview) { Column(Modifier.fillMaxSize()) {
     DetailsStrip(preview)
     LazyColumn(
-        Modifier.weight(1f), state,
+        Modifier.weight(1f).onPreviewKeyEvent(leaving::swallow), state,
         PaddingValues(top = 6.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "top") {
@@ -128,14 +143,17 @@ private fun <T : Title> TitleRows(
             val here = i == first.first
             val at = if (here) row.titles.indexOfFirst { it.id == first.second }.coerceAtLeast(0) else 0
             Column {
-                Text(row.name, Modifier.padding(start = 48.dp), white, 22.sp)
+                Row(Modifier.padding(horizontal = 48.dp), verticalAlignment = Alignment.Bottom) {
+                    Text(row.name, color = white, fontSize = 22.sp)
+                    if (row.name == CONTINUE_WATCHING) Text("Hold OK on a title to remove it", Modifier.padding(start = 20.dp), quiet, 18.sp)
+                }
                 LazyRow(
                     state = rememberLazyListState((at - 1).coerceAtLeast(0)),
                     contentPadding = PaddingValues(horizontal = 48.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     itemsIndexed(row.titles, key = { _, m -> m.id }) { j, m ->
-                        Poster(m, if (here && j == at) Modifier.focusRequester(focus) else Modifier, checked(m.badge, m), { onList(m) }) { onPick(Spotted(row.name, m.id)) }
+                        Poster(m, if (here && j == at) Modifier.focusRequester(focus) else Modifier, checked(m.badge, m), { if (row.name == CONTINUE_WATCHING) going = m else onList(m) }) { onPick(Spotted(row.name, m.id)) }
                     }
                 }
             }
@@ -281,14 +299,16 @@ fun MoviePlayerScreen(
     DisposableEffect(film) { onDispose { film.release() } }
     var menu by remember { mutableStateOf(false) }
     var presses by remember { mutableIntStateOf(0) }
+    var more by remember { mutableStateOf(false) }         // the second page of the menu
+    var wasMore by remember { mutableStateOf(false) }
     var bar by remember { mutableStateOf(false) }
     val screen = remember { FocusRequester() }
     val s = film.status
 
-    fun openMenu() { film.pause(); menu = true }
+    fun openMenu() { film.pause(); more = false; wasMore = false; menu = true }
     fun closeMenu() { menu = false; film.play() }
     fun skip(seconds: Int) { film.skip(seconds); presses++ }
-    BackHandler { if (menu) closeMenu() else onClose() }
+    BackHandler { if (menu && more) more = false else if (menu) closeMenu() else onClose() }
     LaunchedEffect(presses) { if (presses > 0) { bar = true; delay(4_000); bar = false } }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -334,8 +354,17 @@ fun MoviePlayerScreen(
                     TimeBar(if (s.length > 0) s.position / s.length.toFloat() else 0f, Modifier.weight(1f).clip(RoundedCornerShape(5.dp)), 10)
                     Text(timeLeft(s.position, s.length), color = white, fontSize = 20.sp)
                 }
-                if (menu) {
+                if (menu && more) {
+                val restart = remember { FocusRequester() }
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        PlayerButton("Restart stream", Modifier.focusRequester(restart)) { menu = false; film.restart() }
+                    }
+                    Text("The ${feature.noun} loads up to a minute ahead by itself, so there is nothing to set here.", color = quiet, fontSize = 16.sp)
+                    Text("Held ready: ${s.ahead} seconds.  Stops: ${s.stops}.", color = quiet, fontSize = 16.sp)
+                    LaunchedEffect(Unit) { restart.requestSoon() }
+                } else if (menu) {
+                    val last = remember { FocusRequester() }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         PlayerButton("Play", Modifier.focusRequester(focus)) { closeMenu() }
                         if (s.hasSubtitles) PlayerButton(if (s.subtitlesOn) "Turn subtitles off" else "Turn subtitles on") {
                             film.showSubtitles(!s.subtitlesOn)
@@ -344,9 +373,10 @@ fun MoviePlayerScreen(
                         if (onCast != null) PlayerButton("Cast") { menu = false; onCast() }
                         PlayerButton("Start over") { menu = false; film.startOver() }
                         PlayerButton("Stop watching", onPick = onClose)
+                        PlayerButton("More", Modifier.focusRequester(last)) { more = true; wasMore = true }
                     }
                     if (!s.hasSubtitles) Text("No ${languageName(language)} subtitles in this ${feature.noun}", color = quiet, fontSize = 18.sp)
-                    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }
+                    LaunchedEffect(Unit) { (if (wasMore) last else focus).requestSoon() }
                 }
             }
         }

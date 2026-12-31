@@ -216,6 +216,9 @@ with the library button on the page of a title in the app. Both change the same 
 explains [how movies and series work](https://github.com/dreed47/iptv-manager#how-movies-and-series-work)
 in each player.
 
+To take a title out of **Continue watching**, hold OK on it, and then choose **Remove from this row**. The app keeps
+your place. The title returns when you play it again, or when a series gets a new episode after you caught up.
+
 **Home** explains the watchlist, your teams and the streaming rows until you use them. To hide a block,
 choose **Hide this**. It then stays away for your profile on every TV.
 
@@ -244,7 +247,9 @@ looks for new episodes every night at 5 AM, every 12 hours, and within 5 minutes
 
 - Left goes back 10 seconds and Right goes forward 30 seconds.
 - The time bar shows how far in you are on the left, and the time left on the right.
-- OK opens a menu with subtitles and Stop watching.
+- OK opens a menu with subtitles, Stop watching and More. **More** shows how many seconds are held ready and how often
+  the picture stopped, and has Restart stream. A movie or episode always holds up to a minute ready, so it has no
+  Fast, Balanced or Smooth.
 - When an episode ends, the next one starts after 10 seconds. Press Back to stop it.
 - After three episodes with no button press, the app asks if you're still watching.
 - To mark an episode watched or not watched, open it from the list.
@@ -260,6 +265,8 @@ four buttons:
 - **Cast**: who is in what the TV plays.
 - **Preferences**: the settings page. When this README says *the settings page*, open it here.
 - **Server**: IPTV Manager. Its menu then has a link back to this page.
+
+To give a TV a name of your own, such as *Living room*, choose **Rename this TV** while it plays something.
 
 To give it an icon next to your other apps (the page shows these steps on a phone or tablet until you close them):
 
@@ -279,16 +286,18 @@ nothing can change by accident. In Safari, choose **Share** and then **Add to Ho
 The page and the TV share your place in each movie and episode. Subtitles are on when the file has them in your language.
 You can turn them off in the player's menu, and the page remembers that.
 
-**On now** has the profile's favorite IPTV channels. The series are the ones on the profile's watchlist. Change both on
+**On now** has the profile's favorite channels, from IPTV and from your antenna. The series are the ones on the profile's watchlist. Change both on
 the TV: hold **OK** on a channel, or open a series and add it to the watchlist. You can also choose favorite channels
 under **Channels** on the settings page. **Keep watching** has movies you have not finished, and every series that the profile started.
+To remove one, tap its **✕**. It comes back when you play it again. **Undo** brings it back at once.
 
 What to know:
 
 - One device can watch on this page at a time. TVs don't count.
-- It uses one of your provider's streams. When all are in use, it says so, and never cuts off a TV.
+- It uses one of your provider's streams. When all are in use, it says so, and never cuts off a TV. An antenna channel
+  uses one of your HDHomeRun's tuners instead, and takes about ten seconds to start.
 - An episode can take from a few seconds to half a minute to start the first time.
-- It has no antenna channels or kids profiles. Kids can use the TV app, which has their limits.
+- It has no kids profiles. Kids can use the TV app, which has their limits.
 
 ## Updates
 

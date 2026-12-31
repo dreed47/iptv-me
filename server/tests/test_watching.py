@@ -34,13 +34,14 @@ class FakePlayer(watching.Player):
     def __init__(self, **parts):
         super().__init__(**{"room": lambda base: True, "index": lambda url: (TIMES, 600.0, False),
                             "streams": self.found, **parts})
-        self.found_streams, self.exit, self.commands = STREAMS, None, []
+        self.found_streams, self.exit, self.errors, self.commands = STREAMS, None, "", []
 
     async def found(self, url):
         return self.found_streams
 
-    async def _run(self, arguments):
-        await self._free()
+    async def _run(self, arguments, antenna=False):
+        if not antenna:
+            await self._free()
         self.commands.append(arguments)
         if self.work is None:
             self.work = watching.Path(tempfile.mkdtemp())
@@ -49,6 +50,7 @@ class FakePlayer(watching.Player):
         self.folder.mkdir()
         self.process = SimpleNamespace(returncode=self.exit, terminate=lambda: None, kill=lambda: None, wait=self._ended)
         if self.exit:
+            (self.folder / "errors.txt").write_text(self.errors)
             return
         if self.what[0] == "channel":
             (self.folder / "live.m3u8").write_text("#EXTM3U\n" + "#EXTINF:2,\nn7.ts\n" * 6)
@@ -122,7 +124,9 @@ class PageTest(unittest.TestCase):
         self.open()
 
     def open(self):
-        self.http = TestClient(main.create_app(self.folder, "http://manager.test", movie_pause=0, player=self.player))
+        self.http = TestClient(main.create_app(
+            self.folder, "http://manager.test", movie_pause=0, player=self.player,
+            antenna=lambda base: [{"number": "13.1", "name": "KIDS", "url": "http://10.0.0.9:5004/auto/v13.1"}]))
         self.http.__enter__()
         self.addCleanup(self.http.__exit__, None, None, None)
 
@@ -217,6 +221,17 @@ class PageTest(unittest.TestCase):
         self.assertEqual(self.get("series/5/77/0.ts").status_code, 503)
         self.assertEqual(self.message(), watching.NO_EPISODE)
 
+    def test_an_antenna_channel_needs_none_of_the_providers_streams(self):
+        self.assertEqual(self.get("channel/ant:13.1/live.m3u8?person=1").status_code, 404)       # no antenna yet
+        self.assertEqual(self.http.put("/api/source/antenna", json={"address": "10.0.0.9"}).status_code, 200)
+        self.player._room = lambda base: False
+        reply = self.get("channel/ant:13.1/live.m3u8?person=1")
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertIn("http://10.0.0.9:5004/auto/v13.1", self.player.commands[0])
+        self.assertIn("libx264", self.player.commands[0])
+        self.assertEqual(self.get("channel/ant:13.1/n7.ts").content, b"news")
+        self.assertEqual(self.get("channel/ant:99.9/live.m3u8?person=1").status_code, 404)
+
     def test_video_is_not_compressed(self):
         self.assertEqual(self.http.get("/watch").headers.get("content-encoding"), "gzip")
         reply = self.get("series/5/77/master.m3u8?person=1")
@@ -242,6 +257,19 @@ class PlayerTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(watching.CantWatch):
             await player.channel(IPAD, ("channel", "18"), "", "http://manager.test/auto/v18")
         self.assertEqual(player.message(IPAD), watching.NO_CHANNEL)
+
+    async def test_an_antenna_channel_without_a_free_tuner(self):
+        player, ask = FakePlayer(), (IPAD, ("channel", "ant:5.1"), "", "http://10.0.0.9:5004/auto/v5.1")
+        self.addAsyncCleanup(player.close)
+        player.exit = 1
+        for player.errors, antenna, message in (
+                ("Server returned 5XX Server Error reply", True, watching.NO_TUNER),
+                ("HTTP error 503 Service Unavailable", True, watching.NO_TUNER),
+                ("Connection refused", True, watching.NO_CHANNEL),
+                ("Server returned 5XX Server Error reply", False, watching.NO_CHANNEL)):
+            with self.assertRaises(watching.CantWatch):
+                await player.channel(*ask, antenna)
+            self.assertEqual(player.message(IPAD), message)
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
@@ -358,6 +386,22 @@ class RealTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(".ts", text)
         self.assertNotIn("m4s", text)
         self.assertNotIn("#EXT-X-MAP", text)
+
+    async def test_an_antenna_channel_is_converted_for_a_browser(self):
+        self.addCleanup(self.films.pop, "/antenna.ts", None)
+        self.films["/antenna.ts"] = subprocess.run(
+            ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=720x480:r=30000/1001", "-f", "lavfi", "-i", "sine", "-t", "20",
+             "-vf", "setdar=4/3,setfield=tff", "-c:v", "mpeg2video", "-b:v", "3M", "-flags", "+ildct+ilme", "-g", "15",
+             "-c:a", "ac3", "-f", "mpegts", "pipe:1"], capture_output=True, check=True).stdout
+        player, what = watching.Player(room=lambda base: False), ("channel", "ant:3.2")
+        self.addAsyncCleanup(player.close)
+        text = await player.channel(IPAD, what, self.base, self.base + "/antenna.ts", True)
+        first = int(next(line[1:-3] for line in text.splitlines() if line.endswith(".ts")))
+        shape = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height,field_order,sample_aspect_ratio",
+                                "-of", "default=nw=1", str(player.channel_piece(IPAD, what, first))],
+                               capture_output=True, text=True, check=True).stdout.split()
+        for wanted in ("codec_name=h264", "codec_name=aac", "width=640", "height=480", "sample_aspect_ratio=1:1", "field_order=progressive"):
+            self.assertIn(wanted, shape)
 
     async def test_pieces_fit_together_from_any_place(self):
         for name in self.films:

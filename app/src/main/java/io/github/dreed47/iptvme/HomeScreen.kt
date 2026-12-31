@@ -70,13 +70,14 @@ val Title.homeKey get() = (if (this is Series) "s:" else "m:") + id
  * streaming services. Above them come a [problem], if any, and [notices], buttons such as the one for an update. It always opens at the top.
  * Back further down goes to the menu bar and calls [onTop].
  * A viewer without any channels gets the [empty] text and a button for [onSearch] in their place.
- * Holding OK on a title calls [onList]. After a favorite moves, [onOrder] gets the new order.
+ * Holding OK on a title calls [onList], and in "Continue watching" it asks first, because there it can also call [onPutAway]. After a favorite moves, [onOrder] gets the new order.
  */
 @Composable
 fun HomeScreen(
     notices: List<Pair<String, () -> Unit>>, problem: String, config: Config, guide: Guide, lastChannel: String?, titles: List<Title>,
     listed: List<Title>, streaming: Streaming, helps: List<Help>, address: String, empty: String, onSearch: (() -> Unit)?,
     onTop: () -> Unit, onChannel: (Channel) -> Unit, onFavorite: ((Channel) -> Unit)?, onOrder: (List<String>) -> Unit, onList: (Title) -> Unit,
+    onPutAway: (Title) -> Unit,
     onTeams: () -> Unit, onHide: (Help) -> Unit, onTitle: (Title) -> Unit,
 ) {
     val moving = remember { Moving() }
@@ -118,6 +119,17 @@ fun HomeScreen(
         )
     }
 
+    var going by remember { mutableStateOf<Title?>(null) }          // the title whose menu is open
+    going?.let { t ->
+        ContinueMenu(
+            t, onRemove = {
+                leaving.leave(titles.indexOfFirst { it.homeKey == t.homeKey }, titles.size)
+                onPutAway(t)
+            },
+            onList = { onList(t) }, onClose = { going = null },
+        )
+    }
+
     @Composable
     fun Posters(row: String, posters: List<Title>, badge: (Title) -> String?) {
         LazyRow(
@@ -126,7 +138,7 @@ fun HomeScreen(
             itemsIndexed(posters, key = { _, t -> t.homeKey }) { i, t ->
                 val hold = {
                     if (row == WATCHLIST) leaving.leave(i, posters.size)
-                    onList(t)
+                    if (row == CONTINUE) going = t else onList(t)
                 }
                 Poster(t, badge = badge(t), onHold = hold) { onTitle(t) }
             }
@@ -188,7 +200,10 @@ fun HomeScreen(
         }
         if (titles.isNotEmpty()) item(key = CONTINUE) {
             Column {
-                Text("Continue watching", Modifier.padding(start = 48.dp), white, 22.sp)
+                Row(Modifier.padding(horizontal = 48.dp), verticalAlignment = Alignment.Bottom) {
+                    Text(CONTINUE_WATCHING, color = white, fontSize = 22.sp)
+                    Text("Hold OK on a title to remove it", Modifier.padding(start = 20.dp), quiet, 18.sp)
+                }
                 Posters(CONTINUE, titles) { checked(it.badge, it) }
             }
         }

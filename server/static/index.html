@@ -82,6 +82,7 @@ section > details summary { font-size: 19px; }
 .cast img, .cast i { display: grid; place-items: center; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; background: var(--line); border-radius: 8px; margin-bottom: 6px; font: 700 32px system-ui, sans-serif; color: var(--soft); }
 .cast small { color: var(--soft); font-size: 15px; } .cast .have { color: var(--go); font-weight: 600; }
 #castNav { position: sticky; top: var(--head, 0px); z-index: 1; display: flex; gap: 10px; padding: 8px 0; margin-bottom: 6px; background: var(--card); } #tvs { flex-wrap: wrap; }
+.tvName { margin: 0 0 12px; } .tvName form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; } .tvName input { flex: 1 1 180px; min-width: 0; } .tvName small { color: var(--soft); }
 #foundManagers { display: grid; gap: 8px; justify-items: start; margin: 8px 0; }
 #managerStatus, #antennaStatus, #tmdbStatus { min-height: 1.5em; margin-bottom: 6px; }
 a { color: var(--go); }
@@ -636,7 +637,7 @@ $("all").onclick = () => { showAll = true; drawChannels(); };
 $("kind").onclick = e => { if (e.target.dataset.kind) { kind = e.target.dataset.kind; showAll = false; drawChannels(); } };
 // Cast: what the TVs play, any title or actor you look up, and what else someone was in.
 // The address holds what is open, as in #cast/person/12/Name, so the phone's own Back button works.
-let castDraw = 0, onTvs = [], tvPicked = null, tvShown = null, lookTimer, lookDraw = 0;
+let castDraw = 0, onTvs = [], tvPicked = null, tvShown = null, naming = false, lookTimer, lookDraw = 0;
 const scrolled = {};    // how far down each page was when you left it
 const cameFrom = {};    // which page opened each page
 const castGo = (what, number, name) => {
@@ -655,7 +656,28 @@ const titleCard = t => make("button", { type: "button", onclick: () => castGo(t.
 const cards = (name, all) => all.length ? [make("h3", {}, name), make("div", { className: "cast" }, ...all)] : [];
 const castGroups = groups => groups.length ? groups.flatMap(g => cards(g.name, g.people.map(personCard))) : [make("p", {}, "No cast found for this one.")];
 
+// Opens a box to name the TV. The list isn't redrawn while the box is open.
+function tvNamer(now) {
+  const box = make("div", { className: "tvName" });
+  const open = make("button", { type: "button", onclick: () => {
+    const name = make("input", { type: "text", maxLength: 40, value: now.tv, ariaLabel: "Name of this TV" });
+    const problem = make("p", { role: "alert" });
+    const close = () => { naming = false; tvShown = null; drawPlaying(); };
+    const form = make("form", { onsubmit: async e => {
+      e.preventDefault();
+      try { await call(`api/playing/${now.id}/name`, "PUT", { name: name.value }); close(); }
+      catch (e) { problem.textContent = sorry(e).textContent; }
+    } }, name, make("button", { type: "submit" }, "Save"), make("button", { type: "button", onclick: close }, "Cancel"));
+    naming = true;
+    box.replaceChildren(form, make("small", {}, "Leave it empty to use the TV’s own name."), problem);
+    name.focus(); name.select();
+  } }, "Rename this TV");
+  box.append(open);
+  return box;
+}
+
 async function drawPlaying() {
+  if (naming) return;
   if ($("cast-page").hidden || $("castHome").hidden || document.hidden) return;
   let found;
   try { found = await call("api/playing"); } catch (e) { tvShown = null; $("onTv").replaceChildren(sorry(e)); return; }
@@ -669,13 +691,14 @@ async function drawPlaying() {
   if ($("tvs").dataset.shown !== tvs) {
     $("tvs").dataset.shown = tvs;
     $("tvs").replaceChildren(...(several ? onTvs : []).map(t => make("button", { type: "button", ariaPressed: String(t === now),
-      onclick: () => { tvPicked = t.id; drawPlaying(); } }, `${t.tv} (${t.person})`)));
+      onclick: () => { tvPicked = t.id; naming = false; tvShown = null; drawPlaying(); } }, `${t.tv} (${t.person})`)));
   }
-  const shown = JSON.stringify([now?.id, now?.kind, now?.title, now?.detail, now?.start, found.cast]);
+  const shown = JSON.stringify([now?.id, now?.tv, now?.person, several, now?.kind, now?.title, now?.detail, now?.start, found.cast]);
   if (shown === tvShown) return;
   tvShown = shown;
   if (!now) { $("onTv").replaceChildren(make("p", {}, "Nothing plays in IPTV Me right now.")); return; }
   const top = [make("h3", {}, now.title), make("p", {}, [now.detail, several ? "" : `${now.tv} (${now.person})`].filter(Boolean).join(" · "))];
+  top.push(tvNamer(now));
   const draw = (...rest) => { if (tvShown === shown) $("onTv").replaceChildren(...top, ...rest); };
   if (!found.cast) return draw(make("p", {}, "To see the cast, the server needs a free TMDB key. The README says how."));
   if (now.kind === "game") return draw(make("p", {}, "A game has no cast."));

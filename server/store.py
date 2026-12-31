@@ -192,6 +192,17 @@ class Store:
                     added REAL NOT NULL,
                     PRIMARY KEY (person, kind, id)
                 );
+                CREATE TABLE IF NOT EXISTS put_away (
+                    person INTEGER NOT NULL,
+                    kind TEXT NOT NULL,
+                    id TEXT NOT NULL,
+                    at REAL NOT NULL,
+                    PRIMARY KEY (person, kind, id)
+                );
+                CREATE TABLE IF NOT EXISTS tv_names (
+                    tv TEXT PRIMARY KEY,
+                    name TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS kids_choices (
                     kind TEXT NOT NULL,
                     id TEXT NOT NULL,
@@ -418,7 +429,7 @@ class Store:
             if not con.execute("SELECT 1 FROM people WHERE NOT kids AND id != ?", (person,)).fetchone():
                 raise ValueError("Someone who isn\u2019t a kid has to stay")
             con.execute("DELETE FROM people WHERE id = ?", (person,))
-            for table in ("favorites", "watchlist", "movie_places", "episode_places", "photos", "hidden_helps"):
+            for table in ("favorites", "watchlist", "movie_places", "episode_places", "photos", "hidden_helps", "put_away"):
                 con.execute(f"DELETE FROM {table} WHERE person = ?", (person,))
             self._forget_channels(con)
 
@@ -652,6 +663,33 @@ class Store:
                 con.execute("INSERT OR IGNORE INTO watchlist VALUES (?, ?, ?, ?)", (person, kind, number, time.time()))
             else:
                 con.execute("DELETE FROM watchlist WHERE person = ? AND kind = ? AND id = ?", (person, kind, number))
+
+    def put_away(self, person, kind):
+        """When this person took each title out of Continue watching, by id. Their place in it is kept."""
+        with self._db() as con:
+            rows = con.execute("SELECT id, at FROM put_away WHERE person = ? AND kind = ?", (person, kind))
+            return {r["id"]: r["at"] for r in rows}
+
+    def save_put_away(self, person, kind, number, away):
+        with self._db() as con:
+            if away:
+                con.execute("INSERT OR REPLACE INTO put_away VALUES (?, ?, ?, ?)", (person, kind, number, time.time()))
+            else:
+                con.execute("DELETE FROM put_away WHERE person = ? AND kind = ? AND id = ?", (person, kind, number))
+
+    def tv_names(self):
+        """What the family calls each TV, by the name the TV gives itself."""
+        with self._db() as con:
+            return {r["tv"]: r["name"] for r in con.execute("SELECT tv, name FROM tv_names")}
+
+    def name_tv(self, tv, name):
+        """An empty name brings back the TV's own."""
+        name = " ".join(name.split())
+        with self._db() as con:
+            if name and name != tv:
+                con.execute("INSERT OR REPLACE INTO tv_names VALUES (?, ?)", (tv, name))
+            else:
+                con.execute("DELETE FROM tv_names WHERE tv = ?", (tv,))
 
     def in_use(self, kind):
         """The titles somebody has on a watchlist or has started, by id."""

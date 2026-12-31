@@ -117,6 +117,20 @@ class PlayingTest(unittest.TestCase):
         self.assertEqual(client.get("/api/playing").json()["playing"], [])
         self.assertEqual(client.get(f"/api/playing/{TV}/cast").status_code, 404)
 
+    def test_a_tv_gets_a_name_of_your_own(self):
+        client = self.make(listing(60, "Show A"))
+        film = {"tv": "Model 55X", "kind": "movie", "id": "11", "title": "Show A"}
+        name = lambda text: client.put(f"/api/playing/{TV}/name", json={"name": text}).status_code
+        shown = lambda: client.get("/api/playing").json()["playing"][0]["tv"]
+        self.assertEqual(name("Den"), 404)                      # it plays nothing
+        client.put(f"/api/playing/{TV}", json=film)
+        self.assertEqual((name("  Big   den "), shown()), (200, "Big den"))
+        client.delete(f"/api/playing/{TV}")
+        client.put(f"/api/playing/{TV}", json=film)
+        self.assertEqual(shown(), "Big den")
+        self.assertEqual((name("x" * 41), shown()), (422, "Big den"))
+        self.assertEqual((name(" "), shown()), (200, "Model 55X"))
+
     def test_a_tv_that_goes_quiet_disappears(self):
         now = [0]
         playing = Playing(lambda: now[0])
