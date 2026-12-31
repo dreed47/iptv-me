@@ -40,6 +40,9 @@ a:focus-visible { outline: 3px solid var(--go); outline-offset: 3px; }
 .big b { font-size: 26px; }
 #watch { background: var(--go); border-color: var(--go); color: var(--on-go); }
 #watch span { color: inherit; }
+#tip { background: var(--card); border-radius: 14px; padding: 14px 16px; position: relative; }
+#tip b { padding-right: 40px; }
+#tip button { position: absolute; top: 2px; right: 2px; width: 48px; height: 48px; border: 0; background: none; color: var(--soft); font-size: 22px; }
 nav { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: auto; padding-top: 16px; }
 nav a { padding: 12px 14px; min-height: 48px; }
 nav b { font-size: 17px; } nav span { font-size: 14px; }
@@ -50,6 +53,11 @@ nav b { font-size: 17px; } nav span { font-size: 14px; }
 <div id="now" role="status"><div><span>Looking at your TVs…</span></div></div>
 <a class="big" id="watch" href="/watch"><b>Watch</b><span>Shows and news on this phone or tablet</span></a>
 <a class="big" href="/settings#cast"><b>Cast</b><span>Who is in what you’re watching</span></a>
+<div id="tip" hidden>
+  <b>Add this page to your phone</b>
+  <span id="how"></span>
+  <button type="button" aria-label="Close this tip">✕</button>
+</div>
 <nav aria-label="Set up">
   <a href="/settings#profiles"><b>Preferences</b><span>Profiles, teams, favorites</span></a>
   <a id="server" hidden><b>Server</b><span>Provider and channel list</span></a>
@@ -89,12 +97,35 @@ async function drawNow() {
 }
 
 async function findServer() {
+  // IPTV Manager uses the part after # to show a way back here.
   try {
     const { address } = await get("/api/source/manager");
-    if (/^https?:\/\//.test(address ?? "")) { $("server").href = address; $("server").hidden = false; }
+    if (/^https?:\/\//.test(address ?? "")) { $("server").href = `${address.replace(/\/+$/, "")}/#from=${location.origin}`; $("server").hidden = false; }
   } catch { }
 }
 
+// How to give this page an icon, only on a phone or tablet, and only until somebody closes it or uses the icon.
+function drawTip() {
+  const agent = navigator.userAgent, android = /Android/.test(agent);
+  // An iPad says that it is a Mac, but a Mac has no touchscreen.
+  const apple = /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
+  const icon = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  let closed = false;
+  try {
+    if (icon) localStorage.setItem("tipClosed", "1");
+    closed = localStorage.getItem("tipClosed") === "1";
+  } catch { }
+  if (icon || closed || !(android || apple)) return;
+  $("how").textContent = android ? "In Chrome, tap ⋮, and then Add to Home screen." : "In Safari, tap Share, and then Add to Home Screen.";
+  $("tip").querySelector("b").textContent = `Add this page to your ${/iPad|Macintosh/.test(agent) ? "iPad" : /iPhone|iPod/.test(agent) ? "iPhone" : /Mobile/.test(agent) ? "phone" : "tablet"}`;
+  $("tip").querySelector("button").onclick = () => {
+    $("tip").hidden = true;
+    try { localStorage.setItem("tipClosed", "1"); } catch { }
+  };
+  $("tip").hidden = false;
+}
+
+drawTip();
 drawNow();
 findServer();
 setInterval(drawNow, 15000);

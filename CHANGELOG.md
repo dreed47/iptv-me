@@ -6,7 +6,8 @@ The notes of each version appear on the TV and on the settings page, so they are
 ## 0.42
 
 - The server's address now opens a page with four big buttons: **Watch**, **Cast**, **Preferences** and **Server**. It also shows what is playing on your TVs. The settings are behind **Preferences**. An icon you already have on your phone opens the new page.
-- To put it on a phone, open the address there. On an iPhone, choose **Share**, then **Add to Home Screen**. On Android, open the **⋮** menu, then choose **Add to Home screen**.
+- To put it on a phone, open the address there. On an iPhone, choose **Share**, then **Add to Home Screen**. On Android, open the **⋮** menu, then choose **Add to Home screen**. The page shows this tip on a phone or tablet until you close it.
+- **Server** opens IPTV Manager, and its menu now has a link back to IPTV Me.
 
 ## 0.41
 

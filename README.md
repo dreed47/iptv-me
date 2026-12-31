@@ -259,9 +259,9 @@ four buttons:
 - **Watch**: the [Watch page](#watch-on-an-ipad), to watch on this phone or tablet.
 - **Cast**: who is in what the TV plays.
 - **Preferences**: the settings page. When this README says *the settings page*, open it here.
-- **Server**: IPTV Manager.
+- **Server**: IPTV Manager. Its menu then has a link back to this page.
 
-To give it an icon next to your other apps:
+To give it an icon next to your other apps (the page shows these steps on a phone or tablet until you close them):
 
 - **iPhone or iPad**: in Safari, choose **Share**, and then **Add to Home Screen**.
 - **Android**: in Chrome, open the **⋮** menu, and then choose **Add to Home screen**.

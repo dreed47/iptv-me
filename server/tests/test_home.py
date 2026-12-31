@@ -42,6 +42,13 @@ class HomeTest(unittest.TestCase):
         self.assertIn("site.webmanifest", self.home.text)
         self.assertEqual(self.http.get("/static/site.webmanifest").json()["start_url"], "/")
 
+    def test_the_tip_waits_for_a_phone(self):
+        self.assertIn('<div id="tip" hidden>', self.home.text)
+        self.assertIn("Add to Home Screen", self.home.text)
+
+    def test_the_server_button_says_where_it_came_from(self):
+        self.assertIn("/#from=${location.origin}", self.home.text)
+
     def test_no_server_button_without_a_server(self):
         self.assertIn('<a id="server" hidden>', self.home.text)
         self.assertEqual(self.http.get("/api/source/manager").json()["address"], "")
