@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 import nearby
 from adding import Adding, fetch_channels, fetch_current, fetch_kept_guide, wanted
 from because import Because
+from button import Button, ask_manager
 from cast import Cast, blank, filled, grouped
 from finding import Finder, fetch_found
 from games import REGIONAL_SPORTS, Games, fetch_schedule, fetch_search, station_network
@@ -273,6 +274,10 @@ class TextSize(BaseModel):
     text: str = Field(max_length=20)
 
 
+class Press(BaseModel):
+    anyway: bool = False            # somebody watches, and that is fine
+
+
 class NewName(BaseModel):
     name: str = Field(max_length=100)
 
@@ -321,7 +326,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
                series_list=fetch_series_list, series=fetch_series, watch=0,
                tmdb_key="", tmdb=fetch_tmdb, find=find_titles, pick=pick_title,
                found=fetch_found, find_channels=fetch_channels, current_channels=fetch_current, added_guide=fetch_kept_guide,
-               updates=None, player=None):
+               updates=None, player=None, button=None, ask=ask_manager):
     player = player or Player()
 
     @asynccontextmanager
@@ -346,6 +351,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     pin_check = PinCheck(store)
     playing = Playing()
     updates = updates or Updates(on=False)      # only the real app looks for releases
+    button = button or Button()
 
     def not_picked(kind):
         return lambda number: streaming.title(kind, number) or kids_rows.title(kind, number) or finder.title(kind, number)
@@ -518,7 +524,41 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     @app.get("/api/update")
     def update():
         # The command that updates this install, when IPTV Manager came with it.
-        return {**updates.state(), "command": os.environ.get("UPDATE_COMMAND", "")}
+        return {**updates.state(), "command": os.environ.get("UPDATE_COMMAND", ""), "button": button.there()}
+
+    def newer():
+        """The apps that have a newer release. Both came with one install, so one press updates both."""
+        manager = ask(sources["manager"].address(), "/api/update")
+        both = (("IPTV Me", updates.state()), ("IPTV Manager", manager))
+        return [f"{name} {str(app.get('latest'))[:20]}" for name, app in both if app.get("available") is True]
+
+    @app.get("/api/update/button")
+    def update_button():
+        if not button.there():
+            return {"button": False}
+        doing, message = button.state()
+        return {"button": True, "doing": doing, "message": message, "newer": [] if doing == "working" else newer(),
+                "command": os.environ.get("UPDATE_COMMAND", "")}
+
+    @app.post("/api/update/button")
+    def press_update(body: Press, x_iptv_me: Annotated[str, Header()] = ""):
+        # A page of another website can't send this header, so it can't press the button from somebody's phone.
+        if not x_iptv_me:
+            raise HTTPException(403, "Open IPTV Me's own page to update")
+        if not button.there():
+            raise HTTPException(404, "This install has no update button")
+        if button.state()[0] == "working":
+            return {"doing": "working"}
+        if not newer():
+            raise HTTPException(409, "You already have the newest versions")
+        if not body.anyway and (playing.now() or ask(sources["manager"].address(), "/api/active_streams").get("streams")):
+            return {"doing": "watching"}
+        try:
+            button.press()
+        except OSError as exc:
+            logger.warning("The update button doesn't work: %s", type(exc).__name__)
+            raise HTTPException(500, "The computer that hosts the apps can't be asked")
+        return {"doing": "working"}
 
     @app.get("/api/people")
     def people():
@@ -1225,4 +1265,5 @@ def from_env():
     """The real app, started by uvicorn --factory. Tests build their own on a temp folder."""
     return create_app(os.path.join(HERE, "data"), os.environ.get("IPTV_MANAGER_URL", ""), watch=WATCH_SECONDS,
                       tmdb_key=os.environ.get("TMDB_KEY", "").strip(),
-                      updates=Updates(on=os.environ.get("UPDATE_CHECK", "on").strip().lower() != "off"))
+                      updates=Updates(on=os.environ.get("UPDATE_CHECK", "on").strip().lower() != "off"),
+                      button=Button(os.environ.get("UPDATE_BUTTON", "")))

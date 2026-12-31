@@ -308,9 +308,11 @@ install apps. Some TVs then close the app: open it and choose **Update to** agai
 don't see these buttons.
 
 **The settings server:** the settings page says when a new version is ready. Nothing updates by itself.
-When nobody is watching, run its command on the computer that hosts it.
+Update when nobody is watching.
 
-If you installed with one command, this updates the server and IPTV Manager:
+If you installed with one command, choose **Update now** on the server's main page. It updates the server and
+IPTV Manager, and takes 2 to 10 minutes. If the new version doesn't work, the old one comes back. Anyone on
+your home network can press it, but it can only install the newest published version. This command does the same:
 
 ```bash
 sh ~/iptv/update.sh

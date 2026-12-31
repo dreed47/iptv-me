@@ -61,6 +61,11 @@ It gets the newest version, builds it, and restarts the server. Your settings st
 fails, the running copy stays up. To never ask GitHub, set `UPDATE_CHECK=off` in `.env` and run
 `docker compose up -d`.
 
+The one-command install has an **Update now** button on the main page. The container can't update itself: the
+button only makes the empty file `ask/now` in the folder that `UPDATE_BUTTON` names. A helper on the computer
+sees it, runs the installer, and reports in `said/state`, which the container can't change. Without a helper
+there is no button. See `one-install/install.sh` in IPTV Manager.
+
 ### Watch page
 
 `/watch` plays movies, series, and live channels in a browser. A browser can't play what most providers send, so

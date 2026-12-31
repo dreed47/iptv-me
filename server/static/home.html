@@ -40,6 +40,12 @@ a:focus-visible { outline: 3px solid var(--go); outline-offset: 3px; }
 .big b { font-size: 26px; }
 #watch { background: var(--go); border-color: var(--go); color: var(--on-go); }
 #watch span { color: inherit; }
+#update { background: var(--card); border-radius: 14px; padding: 14px 16px; }
+#update p { display: flex; gap: 12px; margin-top: 12px; }
+#update button { flex: 1; min-height: 48px; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px;
+  background: none; color: inherit; font: inherit; font-weight: 600; }
+#update #yes { background: var(--go); border-color: var(--go); color: var(--on-go); }
+#update button:focus-visible { outline: 3px solid var(--go); outline-offset: 3px; }
 #tip { background: var(--card); border-radius: 14px; padding: 14px 16px; position: relative; }
 #tip b { padding-right: 40px; }
 #tip button { position: absolute; top: 2px; right: 2px; width: 48px; height: 48px; border: 0; background: none; color: var(--soft); font-size: 22px; }
@@ -51,6 +57,10 @@ nav b { font-size: 17px; } nav span { font-size: 14px; }
 <body>
 <header><img src="/static/icon-192.png?v=2" alt=""><h1>IPTV Me</h1></header>
 <div id="now" role="status"><div><span>Looking at your TVs…</span></div></div>
+<div id="update" hidden>
+  <div role="status"><b id="updateTitle"></b><span id="updateText"></span></div>
+  <p id="updateButtons"><button type="button" id="yes"></button><button type="button" id="no" hidden>Not now</button></p>
+</div>
 <a class="big" id="watch" href="/watch"><b>Watch</b><span>Shows and news on this phone or tablet</span></a>
 <a class="big" href="/settings#cast"><b>Cast</b><span>Who is in what you’re watching</span></a>
 <div id="tip" hidden>
@@ -125,8 +135,65 @@ function drawTip() {
   $("tip").hidden = false;
 }
 
+// Update now is there only when both apps were installed with one command. That computer does the work,
+// and this server restarts meanwhile, so no answer is normal then.
+let updating = false, checking;
+function drawUpdate(title, text, yes, no) {
+  $("updateTitle").textContent = title;
+  $("updateText").textContent = text;
+  $("yes").textContent = yes ?? "";
+  $("no").hidden = !no;
+  $("updateButtons").hidden = !yes;
+  $("update").hidden = false;
+}
+function drawUpdating() {
+  updating = true;
+  drawUpdate("Updating…", "This can take 10 minutes, and TV can stop for about a minute. This page shows when it’s done.");
+}
+async function loadUpdate() {
+  clearTimeout(checking);
+  let now;
+  try { now = await get("/api/update/button"); } catch { }
+  if (now?.doing === "working") drawUpdating();
+  else if (now && updating && now.doing === "done") {
+    try { sessionStorage.setItem("updated", "1"); } catch { }
+    location.reload();                   // the page itself can be new too
+    return;
+  } else if (now) {
+    const failed = now.button && now.doing === "failed" && (updating || now.newer.length);
+    updating = false;
+    $("yes").onclick = () => press(false);
+    if (failed) drawUpdate("The update didn’t work", now.message, "Try again");
+    else if (now.button && now.newer.length) drawUpdate("Update available", now.newer.join(" and "), "Update now");
+    else drawUpdated();
+  }
+  if (updating) checking = setTimeout(loadUpdate, 5000);
+}
+function drawUpdated() {
+  let updated = false;
+  try { updated = sessionStorage.getItem("updated") === "1"; sessionStorage.removeItem("updated"); } catch { }
+  $("update").hidden = !updated;
+  if (updated) drawUpdate("Updated", "You have the newest versions. If the TV app offers an update too, select it there.");
+}
+async function press(anyway) {
+  $("yes").disabled = true;
+  try {
+    const reply = await fetch("/api/update/button", { method: "POST", signal: AbortSignal.timeout(30000),
+      headers: { "Content-Type": "application/json", "X-IPTV-Me": "1" }, body: JSON.stringify({ anyway }) });
+    const said = await reply.json();
+    if (!reply.ok) drawUpdate("The update didn’t start", String(said.detail), "Try again");
+    else if (said.doing === "watching") {
+      drawUpdate("Somebody is watching TV", "The update stops the picture for about a minute.", "Update anyway", true);
+      $("yes").onclick = () => press(true);
+    } else { drawUpdating(); checking = setTimeout(loadUpdate, 5000); }
+  } catch { drawUpdate("The update didn’t start", "The IPTV Me server doesn’t answer.", "Try again"); }
+  $("yes").disabled = false;
+}
+$("no").onclick = loadUpdate;
+
 drawTip();
 drawNow();
+loadUpdate();
 findServer();
 setInterval(drawNow, 15000);
 document.addEventListener("visibilitychange", drawNow);
