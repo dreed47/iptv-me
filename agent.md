@@ -156,7 +156,7 @@ Everything is also on the web page `$ME`. All calls take and return JSON. Read f
 | Order of favorites | `PUT /api/favorites?person=ID` with `{"channels":["NUMBER","NUMBER"]}`, first to last (`ant:8.1` for an antenna channel). `GET` on the same address lists them. |
 | Hide a channel | `PUT /api/channels/NUMBER` with `{"shown":false}` |
 | Antenna networks | `PUT /api/channels/ant:8.1` with `{"network":"NBC"}` (`Fox`, `CBS`, `NBC` or `ABC`). Games then offers the free antenna channel first. |
-| Teams | `PUT /api/settings` with `{"changes":{"teams":{"nfl":["CHI"],"nba":["CHI"]}}}`. This replaces the teams of every sport. Get the codes from `GET /api/sports`. |
+| Teams | `PUT /api/settings` with `{"changes":{"teams":{"nfl":["CHI"],"nba":["CHI"]}}}`. This replaces the teams of every sport. To add or remove one, use `PUT` or `DELETE /api/teams/nfl/CHI`. Get the codes from `GET /api/sports`. |
 | Language | `PUT /api/settings` with `{"changes":{"language":"en"}}` (`en`, `es`, `fr`, `de`, `it`, `pt`, `nl`, `pl` or `tr`) |
 | Hide a streaming service | `PUT /api/settings` with `{"changes":{"hidden_services":["hulu"]}}` |
 | Kids channels | `PUT /api/kids/channel/NUMBER` with `{"allowed":true}` |

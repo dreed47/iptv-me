@@ -35,13 +35,27 @@ class ConfigTest {
         assertEquals("No channels yet. A grown-up can add them on the settings page: $page", noChannels(true, kids = true, page))
     }
 
-    @Test fun tellsHowToGetTheStreamingRows() {
-        val page = "http://10.0.0.5:5110"
-        assertEquals(true, rowsNote(config.copy(like = false, cast = false), kids = false, page).contains("open $page on your phone"))
-        assertEquals("", rowsNote(config.copy(like = true), kids = false, page))
-        assertEquals("", rowsNote(config.copy(like = false, cast = false), kids = true, page))
-        val none = parseConfig("""{"manager_url":"","settings":{},"channels":[]}""")
-        assertEquals("", rowsNote(none, kids = false, page))       // first things first: a channel
+    @Test fun homeExplainsWhatIsNotInUseYet() {
+        val all = config.copy(teams = emptyMap(), helps = Help.entries)
+        assertEquals(Help.entries, helpsNow(all, listed = false, streaming = false))
+        assertEquals(listOf(Help.TEAMS), helpsNow(all, listed = true, streaming = true))
+        val nfl = Sport("nfl", "NFL")
+        val one = all.withTeam(nfl, "CHI", true)
+        assertEquals(listOf("CHI"), one.teams["nfl"])
+        assertEquals(listOf(Help.WATCHLIST), helpsNow(one, listed = false, streaming = true))
+        assertEquals(listOf(Help.TEAMS), helpsNow(one.withTeam(nfl, "CHI", false), listed = true, streaming = true))
+        val none = """"manager_url":"","channels":[]"""
+        val empty = parseConfig("""{$none,"settings":{"teams":{"nfl":["DET"]}},"helps":["teams","something new"]}""")
+        assertEquals(listOf(Help.TEAMS), empty.helps)
+        assertEquals(mapOf("nfl" to listOf("DET")), empty.teams)
+        assertEquals(emptyList<Help>(), helpsNow(empty.copy(teams = emptyMap()), listed = false, streaming = false))   // first things first: a channel
+        assertEquals(emptyList<Help>(), parseConfig("""{$none,"settings":{}}""").helps)              // an older server
+    }
+
+    @Test fun readsTheTeamsOfASport() {
+        val json = """{"nfl":{"name":"NFL","teams":{"DET":"Detroit Lions","CHI":"Chicago Bears"}}}"""
+        assertEquals(listOf(Team("CHI", "Chicago Bears"), Team("DET", "Detroit Lions")), parseTeams(json, Sport("nfl", "NFL")))
+        assertEquals(emptyList<Team>(), parseTeams(json, Sport("nhl", "NHL")))
     }
 
     @Test fun onlySmoothWaitsForTheFullCushion() {

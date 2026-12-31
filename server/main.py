@@ -695,7 +695,13 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             "playing": True,                    # the TV app says what it plays, for the page on the phone
             "like": bool(tmdb_key),             # and doesn't ask for titles like this one
             "text": person["text"],
+            "helps": [name for name in store.helps(person) if name != "streaming" or not tmdb_key],
         }
+
+    @app.put("/api/helps/{name}/hidden")
+    def hide_help(name: str, person: Viewer):
+        checked(store.hide_help, person["id"], name)
+        return {"ok": True}
 
     def listings_of_added():
         """{"feed:123": [show, ...]} for the channels people added, except new ones whose listings are on their way."""
@@ -775,6 +781,13 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     @app.get("/api/sports")
     def sports():
         return SPORTS
+
+    @app.put("/api/teams/{sport}/{code}")
+    @app.delete("/api/teams/{sport}/{code}")
+    def choose_team(sport: str, code: str, person: GrownUp, request: Request):
+        """One team, for the whole house. The TV app chooses them one by one."""
+        checked(store.save_team, sport, code, request.method == "PUT")
+        return {"ok": True}
 
     @app.get("/api/games/{sport}")
     def sport_games(sport: str, person: GrownUp):

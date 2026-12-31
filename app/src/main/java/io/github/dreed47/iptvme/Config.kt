@@ -70,6 +70,10 @@ data class Config(
     /** True when the settings server wants to hear what plays, for the page on the phone. */
     val playing: Boolean = false,
     val textScale: Float = 1f,
+    /** The codes of the house's favorite teams, by sport. */
+    val teams: Map<String, List<String>> = emptyMap(),
+    /** What Home still explains. A settings server from before this has none. */
+    val helps: List<Help> = emptyList(),
     /** The version of the settings server. */
     val version: String = NEEDS_SERVER,
     /** False when the settings server has no address for IPTV Manager, or gets no answer there. */
@@ -79,6 +83,11 @@ data class Config(
 
     /** The list a channel belongs to, for channel up and down. */
     fun listOf(c: Channel) = if (c.antenna) antenna else channels
+
+    fun withTeam(sport: Sport, team: String, on: Boolean): Config {
+        val others = teams[sport.key].orEmpty() - team
+        return copy(teams = teams + (sport.key to if (on) others + team else others))
+    }
 
     fun withPreset(key: String, p: Preset): Config {
         fun List<Channel>.set() = map { if (it.key == key) it.copy(preset = p) else it }
@@ -113,6 +122,17 @@ fun List<Channel>.favoritesFirst() = sortedWith(compareBy({ !it.favorite }, { it
 
 /** A sport in the Games menu. The settings server knows it by its [key]. */
 data class Sport(val key: String, val name: String)
+
+data class Team(val code: String, val name: String)
+
+/** What a block on Home can explain, by its name on the settings server. */
+enum class Help(val key: String) { WATCHLIST("watchlist"), STREAMING("streaming"), TEAMS("teams") }
+
+/** The teams of one sport by name, from the list of every sport. */
+fun parseTeams(json: String, sport: Sport): List<Team> {
+    val teams = JSONObject(json).optJSONObject(sport.key)?.optJSONObject("teams") ?: return emptyList()
+    return teams.keys().asSequence().map { Team(it, teams.getString(it)) }.sortedBy { it.name }.toList()
+}
 
 val NFL = Sport("nfl", "NFL")
 
@@ -170,6 +190,8 @@ fun parseConfig(json: String): Config {
         playing = o.optBoolean("playing"),
         textScale = textScale(o.optString("text")),
         managerOk = o.optBoolean("manager_ok", true),
+        teams = s.optJSONObject("teams")?.let { t -> t.keys().asSequence().associateWith { sport -> t.getJSONArray(sport).let { a -> List(a.length(), a::getString) } } }.orEmpty(),
+        helps = o.optJSONArray("helps")?.let { a -> List(a.length(), a::getString) }.orEmpty().mapNotNull { name -> Help.entries.find { it.key == name } },
     )
     // A settings server from before favorites had an order leaves the list out.
     val order = o.optJSONArray("favorites") ?: return config

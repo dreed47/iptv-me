@@ -6,7 +6,9 @@ The notes of each version appear on the TV and on the settings page, so they are
 ## 0.40
 
 - The settings server now has the TV app at a short address, such as `192.168.1.50:5110/tv`. Type it in the **Downloader** app on the TV to install IPTV Me without a computer.
-- You can now turn on the rows with what's popular on Netflix, Prime Video and others from the settings page. Open **Playback**, find **Streaming rows**, and follow the steps to get a free key. Until then, the end of Home tells you where to go.
+- You can now turn on the rows with what's popular on Netflix, Prime Video and others from the settings page. Open **Playback**, find **Streaming rows**, and follow the steps to get a free key.
+- Choose your favorite teams on the TV: open **Games**, pick a sport, then **Choose your teams**. The settings page still works too.
+- Home now explains the watchlist, your teams and the streaming rows until you use them. **Hide this** removes a block for your profile, on every TV.
 
 ## 0.39
 

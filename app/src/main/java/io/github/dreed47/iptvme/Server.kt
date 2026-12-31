@@ -25,7 +25,7 @@ class Server(val address: String, private val person: String? = null) {
     fun config(): String = afterSaving { request("GET", "/api/config", null, 15_000) }
 
     /** The first search after IPTV Manager restarts can take 10 seconds or more. */
-    fun games(sport: Sport): Games = parseGames(request("GET", "/api/games/${sport.key}", null, 45_000))
+    fun games(sport: Sport): Games = afterSaving { parseGames(request("GET", "/api/games/${sport.key}", null, 45_000)) }
 
     /** With nothing saved yet, the server first waits for both sources. */
     fun guide(): Guide = parseGuide(request("GET", "/api/guide", null, 75_000))
@@ -96,6 +96,16 @@ class Server(val address: String, private val person: String? = null) {
     fun savePreset(key: String, preset: Preset) = later {
         request("PUT", "/api/channels/${URLEncoder.encode(key, "UTF-8")}", JSONObject().put("preset", preset.name), 8_000)
     }
+
+    fun teams(sport: Sport): List<Team> = parseTeams(request("GET", "/api/sports", null, 15_000), sport)
+
+    /** One favorite team, for the whole house. */
+    fun saveTeam(sport: Sport, team: String, on: Boolean) = later {
+        request(if (on) "PUT" else "DELETE", "/api/teams/${sport.key}/$team", null, 8_000)
+    }
+
+    /** A help on Home that this person doesn't need any more, on any TV. */
+    fun hideHelp(help: Help) = later { request("PUT", "/api/helps/${help.key}/hidden", null, 8_000) }
 
     fun saveFavorite(key: String, on: Boolean) = later {
         request("PUT", "/api/channels/${URLEncoder.encode(key, "UTF-8")}", JSONObject().put("favorite", on), 8_000)

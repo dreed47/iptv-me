@@ -144,10 +144,36 @@ fun noChannels(managerOk: Boolean, kids: Boolean, address: String) = when {
     else -> "IPTV Manager doesn't answer. Check its address on the settings page: $address"
 }
 
-/** At the end of Home when the settings server has no TMDB key, so the streaming rows can't come. Otherwise empty. */
-fun rowsNote(config: Config, kids: Boolean, address: String) =
-    if (kids || config.like || config.cast || config.all.isEmpty()) ""
-    else "To see what's popular on Netflix, Prime Video and others here, open $address on your phone and choose Playback."
+/** What Home explains now. First things first: nothing before there is a channel. Each goes away when it is in use. */
+fun helpsNow(config: Config, listed: Boolean, streaming: Boolean): List<Help> = if (config.all.isEmpty()) emptyList() else config.helps.filter {
+    when (it) {
+        Help.WATCHLIST -> !listed
+        Help.STREAMING -> !streaming
+        Help.TEAMS -> config.teams.values.all { codes -> codes.isEmpty() }
+    }
+}
+
+/** A block on Home that explains something, until the viewer hides it. [onOpen] goes to the place where they can do it. */
+@Composable
+fun HelpBlock(help: Help, address: String, modifier: Modifier, onOpen: (() -> Unit)?, onHide: () -> Unit) {
+    val (title, text) = when (help) {
+        Help.WATCHLIST -> "Your watchlist" to "Want to save a movie or series for later? Hold OK on it. It then waits for you here."
+        Help.STREAMING -> "Popular on Netflix, Prime Video and others" to
+            "Rows with what's popular can show here. They need a free key. On your phone, open $address, choose Playback, then find Streaming rows."
+        Help.TEAMS -> "Your teams" to "Tell IPTV Me which teams you follow. Their games then come first on the Games page."
+    }
+    Row(
+        modifier.padding(horizontal = 48.dp).fillMaxWidth().background(Color(0xFF1C2C3A), RoundedCornerShape(14.dp)).padding(horizontal = 24.dp, vertical = 16.dp),
+        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = white, fontSize = 22.sp)
+            Text(text, Modifier.padding(top = 4.dp), quiet, 18.sp)
+        }
+        if (onOpen != null) Button(onOpen) { Text("Choose teams", fontSize = 18.sp) }
+        Button(onHide) { Text(if (onOpen == null) "OK, hide this" else "Hide this", fontSize = 18.sp) }
+    }
+}
 
 /** In place of the channels when there are none: the [text], and a way to find the first one. */
 @Composable
@@ -349,7 +375,7 @@ fun rememberPicture(url: String): ImageRequest {
 
 /** Reads the schedule again every minute, so "Live now" stays true while the list is open. */
 @Composable
-fun GamesScreen(server: Server, sport: Sport, last: String?, onPick: (Game) -> Unit) {
+fun GamesScreen(server: Server, sport: Sport, last: String?, onTeams: () -> Unit, onPick: (Game) -> Unit) {
     var games by remember { mutableStateOf<Games?>(null) }
     var problem by remember { mutableStateOf("") }
     LaunchedEffect(server, sport) {
@@ -372,7 +398,13 @@ fun GamesScreen(server: Server, sport: Sport, last: String?, onPick: (Game) -> U
     val start = rows.indexOfFirst { it is Game && it.id == last }.coerceAtLeast(0)
     val focus = remember { FocusRequester() }
     Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 8.dp)) {
-        Text("${sport.name} games", color = white, fontSize = 26.sp)
+        val teams = remember { FocusRequester() }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text("${sport.name} games", color = white, fontSize = 26.sp)
+            Button(onTeams, Modifier.focusRequester(teams)) { Text("Choose your teams", fontSize = 18.sp) }
+        }
+        val alone = rows.isEmpty() && (games != null || problem.isNotEmpty())
+        LaunchedEffect(alone) { if (alone) teams.requestSoon() }
         when {
             problem.isNotEmpty() -> Text(problem, Modifier.padding(top = 12.dp), quiet, 22.sp)
             games == null -> Text("Finding games", Modifier.padding(top = 12.dp), quiet, 22.sp)
@@ -405,6 +437,51 @@ fun GamesScreen(server: Server, sport: Sport, last: String?, onPick: (Game) -> U
             }
             LaunchedEffect(Unit) { focus.requestSoon() }
         }
+    }
+}
+
+/** The teams of one sport, to choose from. The [chosen] ones come first when the page opens, and then stay where they are. */
+@Composable
+fun TeamsScreen(server: Server, sport: Sport, chosen: List<String>, onTeam: (code: String, on: Boolean) -> Unit) {
+    var teams by remember { mutableStateOf<List<Team>?>(null) }
+    var problem by remember { mutableStateOf("") }
+    LaunchedEffect(server, sport) {
+        while (teams == null) {
+            try {
+                teams = withContext(Dispatchers.IO) { server.teams(sport) }.sortedBy { it.code !in chosen }
+            } catch (e: IOException) {
+                problem = "Can't reach the settings server. Still trying."
+                delay(5_000)
+            } catch (e: JSONException) {
+                problem = "The settings server sent a team list this app can't read."
+                break
+            }
+        }
+    }
+    Column(Modifier.padding(start = 48.dp, end = 48.dp, top = 8.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("Your ${sport.name} teams", color = white, fontSize = 26.sp)
+            Text("OK adds a team or takes it off. Everyone here shares them.", Modifier.padding(start = 20.dp), quiet, 18.sp, maxLines = 1)
+        }
+        val list = teams ?: return@Column Text(problem.ifEmpty { "Finding teams" }, Modifier.padding(top = 12.dp), quiet, 22.sp)
+        val first = remember { FocusRequester() }
+        val state = rememberLazyGridState()
+        BackToTop(state.canScrollBackward) {
+            state.scrollToItem(0)
+            first.requestSoon()
+        }
+        LazyVerticalGrid(
+            GridCells.Fixed(3), Modifier.fillMaxSize(), state, PaddingValues(top = 12.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            items(list, key = { it.code }) { t ->
+                val on = t.code in chosen
+                Button({ onTeam(t.code, !on) }, Modifier.fillMaxWidth().then(if (t == list[0]) Modifier.focusRequester(first) else Modifier)) {
+                    Text((if (on) "✓ " else "") + t.name, fontSize = 20.sp, fontWeight = if (on) FontWeight.Bold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        LaunchedEffect(Unit) { first.requestSoon() }
     }
 }
 

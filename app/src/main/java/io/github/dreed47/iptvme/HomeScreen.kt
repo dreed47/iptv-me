@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -74,9 +75,9 @@ val Title.homeKey get() = (if (this is Series) "s:" else "m:") + id
 @Composable
 fun HomeScreen(
     notices: List<Pair<String, () -> Unit>>, problem: String, config: Config, guide: Guide, lastChannel: String?, titles: List<Title>,
-    listed: List<Title>, streaming: Streaming, rowsNote: String, empty: String, onSearch: (() -> Unit)?,
+    listed: List<Title>, streaming: Streaming, helps: List<Help>, address: String, empty: String, onSearch: (() -> Unit)?,
     onTop: () -> Unit, onChannel: (Channel) -> Unit, onFavorite: ((Channel) -> Unit)?, onOrder: (List<String>) -> Unit, onList: (Title) -> Unit,
-    onTitle: (Title) -> Unit,
+    onTeams: () -> Unit, onHide: (Help) -> Unit, onTitle: (Title) -> Unit,
 ) {
     val moving = remember { Moving() }
     var asked by remember { mutableStateOf<Channel?>(null) }        // the favorite whose menu is open
@@ -128,6 +129,15 @@ fun HomeScreen(
                     onList(t)
                 }
                 Poster(t, badge = badge(t), onHold = hold) { onTitle(t) }
+            }
+        }
+    }
+
+    fun LazyListScope.help(help: Help) {
+        if (help in helps) item(key = help) {
+            HelpBlock(help, address, Modifier.wholeInView(), onTeams.takeIf { help == Help.TEAMS }) {
+                leaving.leaveRow()
+                onHide(help)
             }
         }
     }
@@ -191,6 +201,8 @@ fun HomeScreen(
                 Posters(WATCHLIST, listed, ::mixedBadge)
             }
         }
+        help(Help.WATCHLIST)
+        help(Help.TEAMS)
         itemsIndexed(streaming.rows, key = { _, r -> r.name }) { i, row ->
             Column(Modifier.wholeInView()) {
                 Row(Modifier.padding(horizontal = 48.dp), verticalAlignment = Alignment.Bottom) {
@@ -201,9 +213,7 @@ fun HomeScreen(
                 if (i == streaming.rows.lastIndex) Text(streaming.credit, Modifier.padding(horizontal = 48.dp), quiet, 14.sp)
             }
         }
-        if (rowsNote.isNotEmpty() && streaming.rows.isEmpty()) item(key = "rows note") {
-            Text(rowsNote, Modifier.padding(horizontal = 48.dp), quiet, 18.sp)
-        }
+        help(Help.STREAMING)
     }
     } }
     LaunchedEffect(Unit) { bar?.arrive(focus) ?: focus.requestSoon() }
@@ -226,8 +236,13 @@ class Leaving(private val focus: FocusManager) {
         when {
             index < count - 1 -> focus.moveFocus(FocusDirection.Right)
             index > 0 -> focus.moveFocus(FocusDirection.Left)
-            else -> focus.moveFocus(FocusDirection.Down) || focus.moveFocus(FocusDirection.Up)
+            else -> leaveRow()
         }
+    }
+
+    fun leaveRow() {
+        hold()
+        focus.moveFocus(FocusDirection.Down) || focus.moveFocus(FocusDirection.Up)
     }
 
     fun swallow(e: KeyEvent): Boolean {

@@ -327,5 +327,40 @@ class PeopleTest(unittest.TestCase):
         self.assertIn({"id": "91", "title": "Streamed Film", "year": "2026", "allowed": True}, self.get("/api/kids")["movies"])
 
 
+    def helps(self, person):
+        return self.get("/api/config", person)["helps"]
+
+    def test_a_person_hides_a_help_for_themself(self):
+        other, kids = self.add("Other"), self.add("Kids", kids=True)
+        self.assertEqual(self.helps(self.me), ["watchlist", "teams"])           # there is a key for the streaming rows
+        self.assertEqual(self.helps(kids), ["watchlist"])
+        self.assertEqual(self.put("/api/helps/teams/hidden", self.me), 200)
+        self.assertEqual(self.helps(self.me), ["watchlist"])
+        self.assertEqual(self.helps(other), ["watchlist", "teams"])
+        self.assertEqual(self.put("/api/helps/nonsense/hidden", self.me), 422)
+        self.http.delete(f"/api/people/{self.me}")
+        self.assertNotIn("teams", [r[0] for r in sqlite3.connect(self.store.path).execute("SELECT name FROM hidden_helps")])
+
+    def test_a_help_goes_away_when_it_is_in_use(self):
+        self.store.save_listed(self.me, "movies", "71", True)
+        self.assertEqual(self.helps(self.me), ["teams"])
+        self.assertEqual(self.put("/api/teams/nfl/CHI", self.me), 200)
+        self.assertEqual(self.helps(self.me), [])
+        plain = TestClient(main.create_app(self.tmp.name + "/plain", "", tmdb_key=None, tmdb=self.tmdb, fetch=self.offline))
+        self.assertEqual(plain.get("/api/config").json()["helps"], ["watchlist", "streaming", "teams"])
+
+    def test_teams_are_chosen_one_by_one(self):
+        kids = self.add("Kids", kids=True)
+        teams = lambda: {k: v for k, v in self.get("/api/settings")["teams"].items() if v}
+        for team in ("nfl/CHI", "nfl/DET", "nba/CHI", "nfl/CHI"):
+            self.assertEqual(self.put(f"/api/teams/{team}", self.me), 200)
+        self.assertEqual(teams(), {"nfl": ["DET", "CHI"], "nba": ["CHI"]})
+        self.assertEqual(self.http.delete("/api/teams/nfl/DET").status_code, 200)
+        self.assertEqual(teams(), {"nfl": ["CHI"], "nba": ["CHI"]})
+        self.assertEqual(self.put("/api/teams/nfl/XXX", self.me), 422)
+        self.assertEqual(self.put("/api/teams/chess/CHI", self.me), 422)
+        self.assertEqual(self.put("/api/teams/nfl/DET", kids), 403)
+
+
 if __name__ == "__main__":
     unittest.main()

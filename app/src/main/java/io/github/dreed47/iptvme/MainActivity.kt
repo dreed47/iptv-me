@@ -140,7 +140,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, LIVE, SPORTS, GAMES, MOVIES, MOVIE, SERIES, SHOW, EPISODE, SEARCH, UPDATE, NEWS, CAST }
+private enum class Screen { HOME, LIVE, SPORTS, GAMES, TEAM_SPORTS, TEAMS, MOVIES, MOVIE, SERIES, SHOW, EPISODE, SEARCH, UPDATE, NEWS, CAST }
 
 /** A movie or an episode that is on, and where it started. Only an episode has a [show]. */
 private data class Film(val feature: Feature, val startSeconds: Int, val show: Series? = null, val episode: Episode? = null)
@@ -276,6 +276,7 @@ private fun App(
     var sport by remember { mutableStateOf(NFL) }
     var watched by remember { mutableStateOf(false) }       // the player opened after the last visit to the menu bar
     var lastGame by remember { mutableStateOf<String?>(null) }
+    var teamsFrom by remember { mutableStateOf(Screen.GAMES) }      // where Back goes from the teams
     var gamePreset by remember {
         mutableStateOf(Preset.entries.find { it.name == prefs.getString("preset.games", null) } ?: Preset.SMOOTH)
     }
@@ -797,7 +798,7 @@ private fun App(
         }) { found ->
             val current = playing?.title
             val team = teamGame(found, current, Instant.now())
-            if (team == null) return@lookUp say("No game coming up. You choose your teams on the settings page.")
+            if (team == null) return@lookUp say("No game coming up. Choose your teams on the Games page.")
             val game = team.game
             if (game.live && game.playable) {
                 note = ""
@@ -865,6 +866,7 @@ private fun App(
         if (from == Screen.CAST && trail.isNotEmpty()) backToCast()
         else screen = when (screen) {
             Screen.GAMES -> Screen.SPORTS
+            Screen.TEAMS -> teamsFrom
             Screen.MOVIE -> movieFrom
             Screen.SHOW -> showFrom
             Screen.EPISODE -> Screen.SHOW
@@ -975,11 +977,18 @@ private fun App(
                         val items = notices + listOfNotNull(if (!alone) "Switch profile" to onSwitch else null)
                         // A new key puts the focus on the first button when the list goes from empty to full.
                         key(items.isEmpty()) { MenuScreen(if (alone) "IPTV Me" else person.name, items, warning.ifEmpty { "Connecting" }) }
-                    } else key(homeVisit, c.all.isEmpty()) { HomeScreen(
+                    } else key(homeVisit, c.all.isEmpty()) {
+                        val listed = watchlist(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList())
+                        HomeScreen(
                         notices, warning, c, guide ?: emptyMap(), last, continueWatching(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()),
-                        watchlist(library?.movies ?: emptyList(), seriesLibrary?.series ?: emptyList()), streaming, rowsNote(c, kids, address),
+                        listed, streaming, helpsNow(c, listed.isNotEmpty(), streaming.rows.isNotEmpty()), address,
                         noChannels(c.managerOk, kids, address), if (kids || !c.managerOk) null else ::openSearch, onTop = { homeVisit++ }, onChannel = { watch(it) },
                         onFavorite = if (kids) null else { { dropOrKeep(it) } }, onOrder = ::order, onList = { list(it) },
+                        onTeams = { screen = Screen.TEAM_SPORTS },
+                        onHide = {
+                            config = config?.let { now -> now.copy(helps = now.helps - it) }
+                            server.hideHelp(it)
+                        },
                     ) {
                         if (it is Series) openShow(it.id, Screen.HOME)
                         else {
@@ -1015,7 +1024,12 @@ private fun App(
                     val sports = c?.sports ?: listOf(NFL)
                     MenuScreen("Pick a sport", sports.map { it.name to { sport = it; screen = Screen.GAMES } }, start = sports.indexOf(sport).coerceAtLeast(0), top = 8.dp)
                 }
-                Screen.GAMES -> key(jump) { GamesScreen(server, sport, lastGame) { g ->
+                Screen.TEAM_SPORTS -> MenuScreen("Which sport do you follow?", c?.sports.orEmpty().map { it.name to { sport = it; teamsFrom = Screen.TEAM_SPORTS; screen = Screen.TEAMS } }, top = 8.dp)
+                Screen.TEAMS -> TeamsScreen(server, sport, c?.teams?.get(sport.key).orEmpty()) { code, on ->
+                    config = config?.withTeam(sport, code, on)
+                    server.saveTeam(sport, code, on)
+                }
+                Screen.GAMES -> key(jump) { GamesScreen(server, sport, lastGame, onTeams = { teamsFrom = Screen.GAMES; screen = Screen.TEAMS }) { g ->
                     lastGame = g.id
                     playing = Playing.game(g)
                 } }
@@ -1081,7 +1095,7 @@ private fun App(
                 Screen.LIVE -> LIVE
                 Screen.MOVIES -> MOVIES
                 Screen.SERIES -> SERIES
-                Screen.SPORTS, Screen.GAMES -> GAMES
+                Screen.SPORTS, Screen.GAMES, Screen.TEAM_SPORTS, Screen.TEAMS -> GAMES
                 Screen.SEARCH -> SEARCH
                 else -> null
             }
@@ -1102,7 +1116,7 @@ private fun App(
                         }
                     },
                 ),
-                current, within = screen == Screen.GAMES, if (alone) null else ProfileButton(person.name, person.picture?.let { address + it }, onSwitch),
+                current, within = screen in listOf(Screen.GAMES, Screen.TEAM_SPORTS, Screen.TEAMS), if (alone) null else ProfileButton(person.name, person.picture?.let { address + it }, onSwitch),
             ) { content() }
         }
         if (note.isNotEmpty() && (!busy || book.view != null || noteOnTop)) Text(

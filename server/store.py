@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from contextlib import contextmanager
 from urllib.parse import urlsplit
@@ -21,6 +22,7 @@ CHARACTERS_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "st
 CHARACTERS = tuple(sorted(f[:-4] for f in os.listdir(CHARACTERS_FOLDER) if f.endswith(".png")))
 CHARACTERS_VERSION = 1      # raise it when a drawing changes, so nobody keeps the old one
 PHOTO = "photo"             # in people.picture. Anything else there is the name of a character
+HELPS = ("watchlist", "streaming", "teams")      # what Home on the TV explains until it is in use or hidden
 KIDS_KINDS = ("channel", "movie", "series")
 STATION_NETWORKS = ("Fox", "CBS", "NBC", "ABC")
 HISTORY_DAYS = 90
@@ -145,6 +147,7 @@ def character_address(character):
 class Store:
     def __init__(self, path):
         self.path = path
+        self._choosing = threading.Lock()
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with self._db() as con:
             con.executescript(
@@ -176,6 +179,11 @@ class Store:
                     title TEXT NOT NULL,
                     tag TEXT NOT NULL,
                     image TEXT
+                );
+                CREATE TABLE IF NOT EXISTS hidden_helps (
+                    person INTEGER NOT NULL,
+                    name TEXT NOT NULL,
+                    PRIMARY KEY (person, name)
                 );
                 CREATE TABLE IF NOT EXISTS watchlist (
                     person INTEGER NOT NULL,
@@ -288,6 +296,13 @@ class Store:
                 [(k, json.dumps(v)) for k, v in clean.items()],
             )
         return self.settings()
+
+    def save_team(self, sport, code, on):
+        """Add one team or remove it. The others stay, so two people can choose at the same time."""
+        with self._choosing:
+            teams = self.settings()["teams"]
+            others = [c for c in teams.get(sport, []) if c != code]
+            self.save_settings({"teams": {**teams, sport: others + [code] if on else others}})
 
     def reset_settings(self):
         """Back to normal playback. The language, sources, teams, streaming services, what kids see, the TMDB key, channels and history stay."""
@@ -403,7 +418,7 @@ class Store:
             if not con.execute("SELECT 1 FROM people WHERE NOT kids AND id != ?", (person,)).fetchone():
                 raise ValueError("Someone who isn\u2019t a kid has to stay")
             con.execute("DELETE FROM people WHERE id = ?", (person,))
-            for table in ("favorites", "watchlist", "movie_places", "episode_places", "photos"):
+            for table in ("favorites", "watchlist", "movie_places", "episode_places", "photos", "hidden_helps"):
                 con.execute(f"DELETE FROM {table} WHERE person = ?", (person,))
             self._forget_channels(con)
 
@@ -606,6 +621,24 @@ class Store:
                     ON CONFLICT(id) DO UPDATE SET at = excluded.at, ok = excluded.ok, value = COALESCE(excluded.value, value)""",
                 (number, time.time(), int(details is not None), None if details is None else json.dumps(details)),
             )
+
+    def helps(self, person):
+        """What Home on the TV still explains to this person. A help goes away when they hide it, or when it is in use."""
+        with self._db() as con:
+            done = {r["name"] for r in con.execute("SELECT name FROM hidden_helps WHERE person = ?", (person["id"],))}
+            if con.execute("SELECT 1 FROM watchlist WHERE person = ?", (person["id"],)).fetchone():
+                done.add("watchlist")
+        if person["kids"]:
+            done |= {"streaming", "teams"}
+        if any(self.settings()["teams"].values()):
+            done.add("teams")
+        return [name for name in HELPS if name not in done]
+
+    def hide_help(self, person, name):
+        if name not in HELPS:
+            raise ValueError("No such help")
+        with self._db() as con:
+            con.execute("INSERT OR IGNORE INTO hidden_helps (person, name) VALUES (?, ?)", (person, name))
 
     def watchlist(self, person, kind):
         """When this person put each title on their watchlist, by id. kind is "movies" or "series"."""

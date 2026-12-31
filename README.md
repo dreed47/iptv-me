@@ -185,8 +185,8 @@ Stop on a title in **Home**, **Movies** or **Series** to see its picture, year, 
 top. For a channel, the same place shows what's on now, how much is left and what's next.
 
 **Games** lists games from the NFL, college football, the NBA, the NHL and MLB for the next
-week, with the channels that show each one. Choose your teams on the settings page, under
-**Sports**, to put their games first. A team of yours with no game today gets a row that says so.
+week, with the channels that show each one. Choose **Choose your teams** on that page to put their
+games first, or use the settings page, under **Sports**. A team of yours with no game today gets a row that says so.
 
 Fox and CBS show a different NFL or MLB game in each area. Games checks the TV listings: a station
 listed with your game goes first, and one listed with another game is left out. When the
@@ -212,6 +212,9 @@ for titles that you want to find quickly. Pick them on IPTV Manager's **Movies a
 with the library button on the page of a title in the app. Both change the same list. IPTV Manager
 explains [how movies and series work](https://github.com/dreed47/iptv-manager#how-movies-and-series-work)
 in each player.
+
+**Home** explains the watchlist, your teams and the streaming rows until you use them. To hide a block,
+choose **Hide this**. It then stays away for your profile on every TV.
 
 **Your watchlist** is a row on Home. Hold OK on a movie or series to add it, and hold OK again to
 remove it.
