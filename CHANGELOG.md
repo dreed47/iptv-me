@@ -3,6 +3,14 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.43
+
+- Remove a title from Continue watching: hold OK on it, then choose Remove from this row. It comes back when you play it again, or when a series you caught up on gets a new episode.
+- The menu in movies and episodes now has More. It shows how much is loaded ahead and how often the picture stopped. Restart stream opens it again at the same place.
+- Give each TV its own name, such as Living room. While the TV plays something, open Cast on the server's page and choose Rename this TV.
+- Your favorite antenna channels now play on the Watch page too, on a phone, tablet or computer.
+- Update the server before the TV app. Removing titles needs the new server.
+
 ## 0.42
 
 - The server's address now opens a page with four big buttons: **Watch**, **Cast**, **Preferences** and **Server**. It also shows what is playing on your TVs. The settings are behind **Preferences**. An icon you already have on your phone opens the new page.

@@ -266,7 +266,8 @@ four buttons:
 - **Preferences**: the settings page. When this README says *the settings page*, open it here.
 - **Server**: IPTV Manager. Its menu then has a link back to this page.
 
-To give a TV a name of your own, such as *Living room*, choose **Rename this TV** while it plays something.
+To give a TV a name of your own, such as *Living room*, open **Cast** while the TV plays something, and then choose
+**Rename this TV**.
 
 To give it an icon next to your other apps (the page shows these steps on a phone or tablet until you close them):
 
