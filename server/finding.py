@@ -5,6 +5,7 @@ import threading
 import urllib.parse
 import urllib.request
 
+from inside import reach
 from movies import MAX_BYTES, tidy_title
 from streaming import FIND_TIMEOUT_SECONDS
 
@@ -14,7 +15,7 @@ SHORTEST = 2
 
 def fetch_found(base, kind, text, language):
     query = urllib.parse.urlencode({"kind": kind, "q": text, "language": language})
-    with urllib.request.urlopen(f"{base}/api/tv/search?{query}", timeout=FIND_TIMEOUT_SECONDS) as response:
+    with urllib.request.urlopen(reach(f"{base}/api/tv/search?{query}"), timeout=FIND_TIMEOUT_SECONDS) as response:
         return json.loads(response.read(MAX_BYTES))["found"]
 
 

@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -24,16 +24,18 @@ from cast import Cast, blank, filled, grouped
 from finding import Finder, fetch_found
 from games import REGIONAL_SPORTS, Games, fetch_schedule, fetch_search, station_network
 from guide import AddedGuide, Guide
+from inside import reach, use
 from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, pick_title, fetch_movie, fetch_movies
 from playing import Playing
 from series import Series, fetch_series, fetch_series_list
 from store import ANTENNA, CHARACTERS, FEED, LANGUAGES, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, character_address, check_address
 from streaming import CREDIT, KidsStreaming, Streaming, fetch_tmdb, find_titles, with_library
-from updates import Updates
+from updates import RELEASES, Updates
 from watching import Player, SmallReplies, routes
 
 logger = logging.getLogger("uvicorn.error")
 HERE = os.path.dirname(os.path.abspath(__file__))
+APK = "iptv-me.apk"
 LINEUP_FRESH_SECONDS = 60
 EPISODES_WAIT_SECONDS = 3       # for TMDB's words about episodes, before a series opens without them
 LINEUP_MAX_BYTES = 5_000_000
@@ -62,7 +64,7 @@ def country_tag(raw):
 
 
 def get_lineup(base):
-    with urllib.request.urlopen(f"{base}/lineup.json", timeout=8) as response:
+    with urllib.request.urlopen(reach(f"{base}/lineup.json"), timeout=8) as response:
         return json.loads(response.read(LINEUP_MAX_BYTES))
 
 
@@ -119,7 +121,7 @@ def fetch_antenna_guide(base):
 
 
 def fetch_manager_guide(base):
-    with urllib.request.urlopen(f"{base}/epg.xml", timeout=30) as response:
+    with urllib.request.urlopen(reach(f"{base}/epg.xml"), timeout=30) as response:
         return response.read(GUIDE_MAX_BYTES)
 
 
@@ -221,6 +223,7 @@ class Reset(BaseModel):
 
 class Address(BaseModel):
     address: str = Field(max_length=300)
+    inside: str = Field("", max_length=300)     # sent by IPTV Manager when both apps run on one computer
 
 
 class Session(BaseModel):
@@ -320,6 +323,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     app = FastAPI(title="IPTV Me", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.add_middleware(SmallReplies, minimum_size=10_000)     # a day of listings is large, and mostly repeats
     store = Store(os.path.join(data_dir, "iptv-me.db"))
+    use(*store.inside())
     games = Games(store, schedule, search)
     pictures = Pictures(store, pictures)
     streaming = Streaming(store, tmdb_key, tmdb, find)
@@ -468,6 +472,14 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     @app.get("/watch", include_in_schema=False)
     def watch_page():
         return FileResponse(os.path.join(HERE, "static", "watch.html"), headers={"Cache-Control": "no-cache"})
+
+    @app.api_route("/tv", methods=["GET", "HEAD"], include_in_schema=False)
+    def tv_app():
+        """The TV app that matches this server, on an address short enough to type with a remote."""
+        own = os.path.join(data_dir, APK)       # for a build of your own
+        if os.path.isfile(own):
+            return FileResponse(own, media_type="application/vnd.android.package-archive", filename=APK)
+        return RedirectResponse(f"{RELEASES}/download/v{updates.version}/{APK}", status_code=302)
 
     def channel_path(key):
         """Where IPTV Manager serves a channel of the lineup. The Watch page has no antenna channels."""
@@ -725,7 +737,13 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             src.save("", [])                            # an antenna is optional
             return {"address": "", "ok": False, "channels": 0}
         base = checked(check_address, body.address)
-        rows = checked(src.read, base)
+        if kind == "manager" and body.inside:
+            inside = checked(check_address, body.inside)
+            rows = checked(src.read, inside)
+            store.save_inside(base, inside)
+            use(base, inside)
+        else:
+            rows = checked(src.read, base)
         src.save(base, rows)
         return {"address": base, "ok": True, "channels": len(rows)}
 

@@ -8,6 +8,8 @@ import time
 import urllib.error
 import urllib.request
 
+from inside import reach
+
 logger = logging.getLogger("uvicorn.error")
 LIST_FRESH_SECONDS = 60
 DETAILS_FRESH_SECONDS = 30 * 86400
@@ -26,7 +28,7 @@ SAME_GENRE = {
 
 
 def _read(url):
-    with urllib.request.urlopen(url, timeout=25) as response:
+    with urllib.request.urlopen(reach(url), timeout=25) as response:
         return json.loads(response.read(MAX_BYTES))
 
 
@@ -40,7 +42,7 @@ def fetch_movie(base, number):
 
 def pick_title(base, kind, number, on):
     """Pick a title in IPTV Manager, or take it off the picks. kind is "movies" or "series"."""
-    request = urllib.request.Request(f"{base}/api/tv/{kind}/{number}/picked", method="PUT" if on else "DELETE")
+    request = urllib.request.Request(reach(f"{base}/api/tv/{kind}/{number}/picked"), method="PUT" if on else "DELETE")
     with urllib.request.urlopen(request, timeout=60) as response:
         response.read(MAX_BYTES)
 

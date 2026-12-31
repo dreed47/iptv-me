@@ -80,6 +80,8 @@ See [server/README.md](server/README.md).
 1. Download `iptv-me.apk` from the [newest release](https://github.com/dreed47/iptv-me/releases/latest).
 2. Install it on the TV with `adb install iptv-me.apk`. [agent.md](agent.md) has the steps, under
    **Install it on the TV**.
+   Without a computer: install **Downloader** (by AFTVnews) from the TV's app store, and type your
+   settings server's address followed by `/tv`, such as `192.168.1.50:5110/tv`.
 3. Open the app and type the address of the settings server once, such as `192.168.1.50`.
    The app gets everything else from it and keeps a copy for when that server is down.
 

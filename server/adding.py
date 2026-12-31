@@ -6,6 +6,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from inside import reach
 from store import FEED
 
 ANSWER_MAX_BYTES = 2_000_000
@@ -19,7 +20,7 @@ SHORTEST = 2
 def fetch_channels(base, text, language):
     query = urllib.parse.urlencode({"q": text, "language": language})
     try:
-        with urllib.request.urlopen(f"{base}/api/tv/channels/find?{query}", timeout=FIND_TIMEOUT_SECONDS) as response:
+        with urllib.request.urlopen(reach(f"{base}/api/tv/channels/find?{query}"), timeout=FIND_TIMEOUT_SECONDS) as response:
             return json.loads(response.read(ANSWER_MAX_BYTES))["channels"]
     except urllib.error.HTTPError as exc:
         if exc.code == 404:     # an IPTV Manager from before it could do this
@@ -29,7 +30,7 @@ def fetch_channels(base, text, language):
 
 def fetch_current(base, wanted):
     """Where these channels are now, in the same order, with None for one that is gone."""
-    request = urllib.request.Request(f"{base}/api/tv/channels/current", json.dumps({"channels": wanted}).encode(),
+    request = urllib.request.Request(reach(f"{base}/api/tv/channels/current"), json.dumps({"channels": wanted}).encode(),
                                      {"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=FIND_TIMEOUT_SECONDS) as response:
         return json.loads(response.read(ANSWER_MAX_BYTES))["channels"]
@@ -37,7 +38,7 @@ def fetch_current(base, wanted):
 
 def fetch_kept_guide(base, wanted):
     """The coming shows of these channels, in the same order."""
-    request = urllib.request.Request(f"{base}/api/tv/channels/guide", json.dumps({"channels": wanted}).encode(),
+    request = urllib.request.Request(reach(f"{base}/api/tv/channels/guide"), json.dumps({"channels": wanted}).encode(),
                                      {"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=GUIDE_TIMEOUT_SECONDS) as response:

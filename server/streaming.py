@@ -11,6 +11,7 @@ import urllib.request
 from datetime import date, timedelta
 from itertools import chain, zip_longest
 
+from inside import reach
 from movies import MAX_BYTES
 from series import last_nightly
 from store import SERVICES
@@ -49,7 +50,7 @@ def fetch_tmdb(key, path, query):
 def find_titles(base, titles, language):
     """IPTV Manager's copy of each title in one language, or None, in the same order."""
     request = urllib.request.Request(
-        f"{base}/api/tv/find", json.dumps({"titles": titles, "language": language}).encode(), {"Content-Type": "application/json"},
+        reach(f"{base}/api/tv/find"), json.dumps({"titles": titles, "language": language}).encode(), {"Content-Type": "application/json"},
     )
     with urllib.request.urlopen(request, timeout=FIND_TIMEOUT_SECONDS) as response:
         return json.loads(response.read(MAX_BYTES))["found"]

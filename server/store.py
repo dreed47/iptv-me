@@ -294,7 +294,7 @@ class Store:
         with self._db() as con:
             con.execute(
                 """DELETE FROM settings
-                   WHERE key NOT IN ('language', 'teams', 'hidden_services', 'kids_youtube', 'manager_url', 'antenna_url', 'pin')"""
+                   WHERE key NOT IN ('language', 'teams', 'hidden_services', 'kids_youtube', 'manager_url', 'manager_inside', 'antenna_url', 'pin')"""
             )
         return self.settings()
 
@@ -310,6 +310,16 @@ class Store:
     def save_address(self, kind, address):
         with self._db() as con:
             con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (kind + "_url", json.dumps(address)))
+
+    def inside(self):
+        """(IPTV Manager's address for the TV, its address for this server), see inside.py."""
+        with self._db() as con:
+            row = con.execute("SELECT value FROM settings WHERE key = 'manager_inside'").fetchone()
+        return json.loads(row["value"]) if row else ("", "")
+
+    def save_inside(self, address, inside):
+        with self._db() as con:
+            con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('manager_inside', ?)", (json.dumps([address, inside]),))
 
     def people(self):
         with self._db() as con:

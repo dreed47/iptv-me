@@ -3,6 +3,10 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.40
+
+- The settings server now has the TV app at a short address, such as `192.168.1.50:5110/tv`. Type it in the **Downloader** app on the TV to install IPTV Me without a computer.
+
 ## 0.39
 
 - The page of a series shows how many episodes each season has. When some are not there, you see how many, such as **(8 of 10)**, and whether they are missing or haven't aired yet. The full count needs a TMDB key on the settings server.

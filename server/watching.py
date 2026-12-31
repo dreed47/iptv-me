@@ -23,6 +23,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, Response
 
+from inside import reach
+
 logger = logging.getLogger("uvicorn.error")
 PIECE = 6.0             # seconds, about: a piece can only start at a keyframe
 AHEAD = 4               # wait instead of jumping when the wanted piece is this close
@@ -66,7 +68,7 @@ class CantWatch(Exception):
 # ---- Where the pieces of a file can start ------------------------------------------------------
 
 def read_part(url, start, size):
-    request = urllib.request.Request(url, headers={"Range": f"bytes={start}-{start + size - 1}"})
+    request = urllib.request.Request(reach(url), headers={"Range": f"bytes={start}-{start + size - 1}"})
     with urllib.request.urlopen(request, timeout=30) as reply:
         if reply.status != 206:
             raise ValueError("no range support")
@@ -317,7 +319,7 @@ def describe(streams, times, length, is_mp4, language):
 async def probe(url):
     """The streams in a file, from ffprobe."""
     process = await asyncio.create_subprocess_exec(
-        "ffprobe", "-v", "error", "-show_streams", "-of", "json", url,
+        "ffprobe", "-v", "error", "-show_streams", "-of", "json", reach(url),
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
     try:
         out, _ = await asyncio.wait_for(process.communicate(), WAIT_SECONDS)
@@ -466,7 +468,7 @@ async def repack(path, sound=True):
 
 def read_room(base):
     """Whether IPTV Manager has a stream free."""
-    with urllib.request.urlopen(f"{base}/api/active_streams", timeout=10) as reply:
+    with urllib.request.urlopen(reach(f"{base}/api/active_streams"), timeout=10) as reply:
         state = json.loads(reply.read(2_000_000))
     return len(state["streams"]) < (state.get("max_sessions") or 1)
 
@@ -677,7 +679,7 @@ class Player:
         words = [] if info["words"] is None else [
             "-map", f"0:{info['words']}", "-c:s", "webvtt", "-f", "webvtt", "-flush_packets", "1", "words.vtt"]
         await self._run([
-            "-readrate", "1.2", "-readrate_initial_burst", "60", *seek, "-copyts", "-i", self.url,
+            "-readrate", "1.2", "-readrate_initial_burst", "60", *seek, "-copyts", "-i", reach(self.url),
             "-map", f"0:{info['video']}", *sound, "-c:v", "copy", "-output_ts_offset", str(OFFSET),
             "-f", "segment", "-segment_format", "mpegts", "-segment_format_options", "mpegts_copyts=1",
             "-segment_times", ",".join(cuts) or "999999", "-segment_start_number", str(number), "%d.ts", *words])
@@ -762,7 +764,7 @@ class Player:
                 logger.info("Watch page: channel")
                 self.live_hevc, self.live_since = None, time.monotonic()
                 await self._run([
-                    "-i", url, "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
+                    "-i", reach(url), "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
                     "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-f", "hls", "-hls_time", "2",
                     "-hls_list_size", "60", "-hls_start_number_source", "epoch",
                     "-hls_flags", "delete_segments+independent_segments+temp_file",

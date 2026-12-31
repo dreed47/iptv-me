@@ -11,6 +11,7 @@ import urllib.request
 logger = logging.getLogger("uvicorn.error")
 HERE = os.path.dirname(os.path.abspath(__file__))
 FEED = "https://api.github.com/repos/dreed47/iptv-me/releases/latest"
+RELEASES = "https://github.com/dreed47/iptv-me/releases"
 FRESH_SECONDS = 6 * 3600
 RETRY_SECONDS = 900
 MAX_BYTES = 1_000_000
