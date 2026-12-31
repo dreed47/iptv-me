@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IPTV Me and IPTV Manager downloads</title>
+<link rel="icon" href="icon.svg">
+<style>
+:root{color-scheme:light;--page:#f5f5f4;--surface:#fff;--ink:#191919;--soft:#666;--line:#e4e4e2;--app:#257de0;--server:#f47230;--manager:#00b894}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#101010;--surface:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--app:#338ced;--server:#e76624;--manager:#00a888}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:920px;margin:0 auto;padding:32px 16px 48px}
+h1{font-size:26px;line-height:1.2;margin:0 0 6px}
+h2{font-size:18px;margin:0 0 2px}
+p{margin:0;color:var(--soft)}
+a{color:inherit}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;margin-top:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.cards{margin-top:16px}
+.cards .card{min-width:0;margin:0}
+.key{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;background:var(--c)}
+.big{font-size:44px;font-weight:650;line-height:1.1;margin:10px 0 2px}
+table{width:100%;border-collapse:collapse;margin-top:14px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 0;text-align:left;font-weight:400}
+thead th{color:var(--soft);font-size:13px}
+th:first-child{width:1%;white-space:nowrap;padding-right:12px}
+.bar{display:flex;align-items:center;gap:8px}
+.bar i{height:14px;border-radius:0 4px 4px 0;background:var(--c);min-width:2px}
+.beta{color:var(--soft);font-size:13px}
+#legend{display:flex;flex-wrap:wrap;gap:4px 20px;margin:12px 0 4px;font-size:14px}
+#plot{position:relative;margin-top:8px}
+#plot svg{display:block;width:100%;height:auto;touch-action:pan-y}
+#plot text{fill:var(--soft);font-size:13px}
+#tip{position:absolute;top:0;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14px;white-space:nowrap;box-shadow:0 4px 14px #0002}
+footer{margin-top:24px;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>IPTV Me and IPTV Manager downloads</h1>
+<p>How often each version was downloaded from GitHub. This is a rough guide to how many homes use it: one home can download a version more than once, and homes that update with Git aren't counted.</p>
+<div class="cards" id="files"></div>
+<section class="card">
+<h2>All downloads so far</h2>
+<p>All versions together, saved once a day.</p>
+<div id="legend"></div>
+<div id="plot"></div>
+</section>
+<footer><p id="when"></p><p>These are GitHub's own totals. They don't show who downloaded, and the apps send no statistics.
+<a href="https://github.com/dreed47/iptv-me">IPTV Me</a> · <a href="https://github.com/dreed47/iptv-manager">IPTV Manager</a></p></footer>
+</main>
+<script>
+const FILES = [
+  { name: "TV app", repo: "iptv-me", file: "iptv-me.apk", color: "var(--app)" },
+  { name: "IPTV Me server", repo: "iptv-me", file: "iptv-me-server.tar.gz", color: "var(--server)" },
+  { name: "IPTV Manager", repo: "iptv-manager", file: "iptv-manager.tar.gz", color: "var(--manager)" },
+];
+// The saved counts come straight from the branch, so a new day doesn't need a new version of this page.
+const SAVED = location.hostname.endsWith("github.io") ? "https://raw.githubusercontent.com/dreed47/iptv-me/gh-pages/counts.jsonl" : "counts.jsonl";
+const SHOWN = 8;
+
+function make(tag, text, attributes = {}) {
+  const svg = ["svg", "line", "path", "circle", "text", "rect"].includes(tag);
+  const element = svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  if (text != null) element.textContent = text;
+  return element;
+}
+const total = (day, f) => Object.values(day[f.repo] || {}).reduce((sum, files) => sum + (files[f.file] || 0), 0);
+const nice = day => new Date(day + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const byNumber = (a, b) => b.localeCompare(a, undefined, { numeric: true });
+
+async function live(repo) {
+  const answer = await fetch(`https://api.github.com/repos/dreed47/${repo}/releases?per_page=100`);
+  if (!answer.ok) throw new Error(answer.status);
+  const counts = {}, betas = [];
+  for (const release of await answer.json()) {
+    counts[release.tag_name] = Object.fromEntries(release.assets.map(a => [a.name, a.download_count]));
+    if (release.prerelease) betas.push(release.tag_name);
+  }
+  return { counts, betas };
+}
+
+async function saved() {
+  try {
+    const answer = await fetch(SAVED, { cache: "no-cache" });
+    return answer.ok ? (await answer.text()).split("\n").filter(Boolean).map(line => JSON.parse(line)) : [];
+  } catch { return []; }
+}
+
+function showFiles(now, betas) {
+  for (const f of FILES) {
+    // A release without this file isn't zero downloads: nobody could download it.
+    const rows = Object.entries(now[f.repo] || {}).filter(([, files]) => f.file in files).sort(([a], [b]) => byNumber(a, b));
+    const card = make("section", null, { class: "card", style: `--c:${f.color}` });
+    const title = make("h2");
+    title.append(make("span", null, { class: "key" }), f.name);
+    card.append(title);
+    document.getElementById("files").append(card);
+    if (!rows.length) { card.append(make("p", "Counting starts with the next version.")); continue; }
+    const official = rows.find(([tag]) => !betas[f.repo]?.includes(tag)) || rows[0];
+    card.append(make("div", official[1][f.file].toLocaleString(), { class: "big" }), make("p", `${official[1][f.file] === 1 ? "download" : "downloads"} of ${official[0].replace(/^v/, "")}, the newest version`));
+    const most = Math.max(1, ...rows.slice(0, SHOWN).map(([, files]) => files[f.file]));
+    const table = make("table"), head = make("thead"), top = make("tr"), body = make("tbody");
+    top.append(make("th", "Version", { scope: "col" }), make("th", "Downloads", { scope: "col" }));
+    head.append(top);
+    for (const [tag, files] of rows.slice(0, SHOWN)) {
+      const row = make("tr"), name = make("th", tag.replace(/^v/, ""), { scope: "row" }), cell = make("td"), bar = make("div", null, { class: "bar" });
+      if (betas[f.repo]?.includes(tag)) name.append(make("span", " beta", { class: "beta" }));
+      bar.append(make("i", null, { style: `width:${files[f.file] / most * 75}%` }), String(files[f.file].toLocaleString()));
+      cell.append(bar); row.append(name, cell); body.append(row);
+    }
+    table.append(head, body); card.append(table);
+  }
+}
+
+function showDays(days) {
+  const plot = document.getElementById("plot");
+  plot.replaceChildren();
+  if (days.length < 2) { plot.append(make("p", "The chart starts when two days are saved.")); return; }
+  const lines = FILES.filter(f => total(days.at(-1), f));
+  document.getElementById("legend").replaceChildren(...lines.map(f => {
+    const item = make("span"); item.append(make("span", null, { class: "key", style: `--c:${f.color}` }), f.name); return item;
+  }));
+  const width = Math.max(300, plot.clientWidth), height = 260, left = 44, right = 48, top = 12, bottom = 28;
+  const most = Math.max(...days.flatMap(day => lines.map(f => total(day, f))), 4);
+  const unit = 10 ** Math.floor(Math.log10(most / 4)), step = [1, 2, 5, 10].map(n => n * unit).find(n => n * 4 >= most), high = step * 4;
+  const times = days.map(d => Date.parse(d.day)), span = times.at(-1) - times[0];
+  const x = i => left + (times[i] - times[0]) / span * (width - left - right);
+  const y = n => top + (1 - n / high) * (height - top - bottom);
+  const svg = make("svg", null, { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "All downloads so far, by day: " + lines.map(f => `${f.name} ${total(days.at(-1), f)}`).join(", ") });
+  for (let n = 0; n <= high; n += step) svg.append(
+    make("line", null, { x1: left, x2: width - right, y1: y(n), y2: y(n), stroke: "var(--line)" }),
+    make("text", n.toLocaleString(), { x: left - 8, y: y(n) + 4, "text-anchor": "end" }));
+  svg.append(make("text", nice(days[0].day), { x: left, y: height - 6 }), make("text", nice(days.at(-1).day), { x: width - right, y: height - 6, "text-anchor": "end" }));
+  const cross = make("line", null, { y1: top, y2: height - bottom, stroke: "var(--soft)", visibility: "hidden" });
+  svg.append(cross);
+  let last = [];
+  for (const f of lines) {
+    const end = total(days.at(-1), f);
+    svg.append(
+      make("path", null, { d: "M" + days.map((day, i) => `${x(i)} ${y(total(day, f))}`).join("L"), fill: "none", stroke: f.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }),
+      make("circle", null, { cx: x(days.length - 1), cy: y(end), r: 5, fill: f.color, stroke: "var(--surface)", "stroke-width": 2 }));
+    // The number at the end of a line, unless another one is in the way. The tables and the pointer have them all.
+    if (last.every(other => Math.abs(other - y(end)) >= 15)) { svg.append(make("text", end.toLocaleString(), { x: width - right + 10, y: y(end) + 4 })); last.push(y(end)); }
+  }
+  const tip = make("div", null, { id: "tip", hidden: "" });
+  const hide = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); };
+  svg.addEventListener("pointermove", event => {
+    const box = svg.getBoundingClientRect(), at = (event.clientX - box.left) * width / box.width;
+    const i = days.reduce((best, _, n) => Math.abs(x(n) - at) < Math.abs(x(best) - at) ? n : best, 0);
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    tip.replaceChildren(make("strong", nice(days[i].day)), ...lines.map(f => {
+      const row = make("div"); row.append(make("span", null, { class: "key", style: `--c:${f.color}` }), `${f.name}: ${total(days[i], f).toLocaleString()}`); return row;
+    }));
+    tip.hidden = false;
+    tip.style.left = Math.max(0, x(i) > width / 2 ? x(i) - tip.offsetWidth - 12 : x(i) + 12) + "px";
+  });
+  svg.addEventListener("pointerleave", hide);
+  plot.append(svg, tip);
+}
+
+(async () => {
+  const days = await saved();
+  let now, betas = {}, when = "Counted just now.";
+  try {
+    const repos = ["iptv-me", "iptv-manager"], answers = await Promise.all(repos.map(live));
+    now = Object.fromEntries(repos.map((repo, i) => [repo, answers[i].counts]));
+    betas = Object.fromEntries(repos.map((repo, i) => [repo, answers[i].betas]));
+  } catch {
+    now = days.at(-1);
+    when = now ? `GitHub didn't answer. These numbers are from ${nice(now.day)}.` : "GitHub didn't answer. Try again in an hour.";
+  }
+  document.getElementById("when").textContent = when;
+  if (now) showFiles(now, betas);
+  showDays(days);
+  let width = innerWidth;
+  addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; showDays(days); } });
+})();
+</script>
+</body>
+</html>
