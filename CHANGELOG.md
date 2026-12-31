@@ -3,6 +3,11 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.45
+
+- After an update, What's new is now in the menu bar at the top, where the Update button was. It goes away when you have read it.
+- If you use IPTV Manager, update it to 0.6 too. It fixes live TV that could freeze for a moment. The Update now button on the server's main page updates both.
+
 ## 0.44
 
 - Installed with the one command? The server's main page now shows Update now when there is a new version. One press updates both apps. Your settings stay.

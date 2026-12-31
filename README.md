@@ -304,7 +304,7 @@ What to know:
 
 **On the TV:** when a new version is ready, the menu bar at the top has the button **Update to** with its
 number, next to your profile. It shows what changed, and installs only when you choose **Install**. The first time, the TV asks if IPTV Me may
-install apps. Some TVs then close the app: open it and choose **Update to** again. The app closes to update; open it again, and **What's new** is on Home. Kids profiles
+install apps. Some TVs then close the app: open it and choose **Update to** again. The app closes to update; open it again, and **What's new** is in the same place in the menu bar. Kids profiles
 don't see these buttons.
 
 **The settings server:** the settings page says when a new version is ready. Nothing updates by itself.

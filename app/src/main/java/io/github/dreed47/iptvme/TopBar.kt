@@ -179,7 +179,7 @@ fun Modifier.arriveOn(first: FocusRequester): Modifier = focusProperties { onEnt
  * Back goes from the page to the bar, then to Home, unless the page itself has a step back first. A page
  * [within] another one of the same tab has its step back in the app.
  *
- * An [update] is a button with a blue edge at the right of the bar, so every page shows it.
+ * An [update], or what's new in this version, is a button with a blue edge at the right of the bar, so every page shows it.
  */
 @Composable
 fun BarPage(tabs: List<Tab>, current: String, within: Boolean, update: Pair<String, () -> Unit>?, profile: ProfileButton?, content: @Composable () -> Unit) {

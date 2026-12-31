@@ -363,7 +363,7 @@ private fun App(
         }
     }
 
-    // A newer version of the app. Only a button in the menu bar tells about it.
+    // A newer version of the app, or the notes of this one. Only a button in the menu bar tells about them.
     var offer by remember { mutableStateOf(Updates.offer()) }
     var news by remember { mutableStateOf(Updates.news(context)) }
     LaunchedEffect(visible, busy) {
@@ -982,14 +982,13 @@ private fun App(
                 onPlay = { start(between.show, between.episode, between.episode.position) }, onStop = { upNext = null },
             )
         } else {
+            // One place in the menu bar: a newer version goes before the notes of this one.
             val update = if (kids) null else offer?.let { "Update to ${it.version}" to { screen = Screen.UPDATE } }
+                ?: news?.let { "What's new" to { screen = Screen.NEWS } }
             val content: @Composable () -> Unit = { when (screen) {
                 Screen.HOME -> {
                     val warning = problem.ifEmpty { if (c != null && !kids && newer(NEEDS_SERVER, c.version)) "The settings server is older than this app. Update it: see the settings page." else "" }
-                    val notices = listOfNotNull(
-                        if (!kids) news?.let { "What's new" to { screen = Screen.NEWS } } else null,
-                        if (problem.isNotEmpty() && !kids) "Change address" to onAddress else null,
-                    )
+                    val notices = listOfNotNull(if (problem.isNotEmpty() && !kids) "Change address" to onAddress else null)
                     if (c == null) {
                         val items = listOfNotNull(update) + notices + listOfNotNull(if (!alone) "Switch profile" to onSwitch else null)
                         // A new key puts the focus on the first button when the list goes from empty to full.

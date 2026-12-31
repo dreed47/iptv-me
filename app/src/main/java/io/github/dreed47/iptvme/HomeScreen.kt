@@ -67,7 +67,7 @@ val Title.homeKey get() = (if (this is Series) "s:" else "m:") + id
 
 /**
  * The first screen: the viewer's channels, then what they were watching, then their watchlist, then the
- * streaming services. Above them come a [problem], if any, and [notices], buttons such as the one for what's new. It always opens at the top.
+ * streaming services. Above them come a [problem], if any, and [notices], buttons such as the one to change the address. It always opens at the top.
  * Back further down goes to the menu bar and calls [onTop].
  * A viewer without any channels gets the [empty] text and a button for [onSearch] in their place.
  * Holding OK on a title calls [onList], and in "Continue watching" it asks first, because there it can also call [onPutAway]. After a favorite moves, [onOrder] gets the new order.
