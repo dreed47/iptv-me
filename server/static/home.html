@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IPTV Me</title>
+<script>
+// The settings page was at this address before. Old links and bookmarks to it still work.
+if (/^#(cast|channels|profiles|sports|playback|sources)\b/.test(location.hash)) location.replace("/settings" + location.hash);
+</script>
+<meta name="theme-color" content="#f4f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14181d" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v=2">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32x32.png?v=2">
+<link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16x16.png?v=2">
+<link rel="manifest" href="/static/site.webmanifest?v=2">
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#f4f6f8, #14181d); --card: light-dark(#fff, #1e242b);
+  --ink: light-dark(#1a2129, #e8ecf0); --soft: light-dark(#55616e, #a3afbb); --line: light-dark(#d5dbe1, #36404a);
+  --go: light-dark(#0b6b57, #5fd0b4); --on-go: light-dark(#fff, #0d1a17); }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--ink); font: 18px/1.4 system-ui, sans-serif; min-height: 100vh; min-height: 100dvh;
+  max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px;
+  padding: calc(env(safe-area-inset-top) + 24px) 20px calc(env(safe-area-inset-bottom) + 24px); }
+header { display: flex; align-items: center; gap: 14px; }
+header img { width: 56px; height: 56px; border-radius: 13px; }
+h1 { font-size: 28px; }
+span { color: var(--soft); font-size: 16px; display: block; }
+b { display: block; overflow-wrap: anywhere; }
+#now { display: grid; gap: 12px; }
+#now > div { background: var(--card); border-radius: 14px; padding: 14px 16px; min-height: 54px; }
+#now .on { padding-left: 42px; position: relative; }
+#now .on::before { content: ""; position: absolute; left: 16px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--go); }
+#now b { font-size: 20px; }
+a { color: inherit; text-decoration: none; border: 1px solid var(--line); border-radius: 16px; -webkit-tap-highlight-color: transparent; }
+a:active { opacity: .7; }
+a:focus-visible { outline: 3px solid var(--go); outline-offset: 3px; }
+.big { background: var(--card); padding: 22px 20px; }
+.big b { font-size: 26px; }
+#watch { background: var(--go); border-color: var(--go); color: var(--on-go); }
+#watch span { color: inherit; }
+nav { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: auto; padding-top: 16px; }
+nav a { padding: 12px 14px; min-height: 48px; }
+nav b { font-size: 17px; } nav span { font-size: 14px; }
+</style>
+</head>
+<body>
+<header><img src="/static/icon-192.png?v=2" alt=""><h1>IPTV Me</h1></header>
+<div id="now" role="status"><div><span>Looking at your TVs…</span></div></div>
+<a class="big" id="watch" href="/watch"><b>Watch</b><span>Shows and news on this phone or tablet</span></a>
+<a class="big" href="/settings#cast"><b>Cast</b><span>Who is in what you’re watching</span></a>
+<nav aria-label="Set up">
+  <a href="/settings#profiles"><b>Preferences</b><span>Profiles, teams, favorites</span></a>
+  <a id="server" hidden><b>Server</b><span>Provider and channel list</span></a>
+</nav>
+<script>
+const $ = id => document.getElementById(id);
+// The Watch page shows a way back here only when it was opened from here.
+try { sessionStorage.setItem("launcher", "1"); } catch { }
+
+async function get(path) {
+  const reply = await fetch(path, { signal: AbortSignal.timeout(15000) });
+  if (!reply.ok) throw new Error(reply.status);
+  return reply.json();
+}
+
+// Names and titles come from outside, so they are only ever set as text.
+function card(on, ...lines) {
+  const box = document.createElement("div");
+  box.className = on ? "on" : "";
+  box.append(...lines.filter(([, text]) => text).map(([tag, text]) => Object.assign(document.createElement(tag), { textContent: text })));
+  return box;
+}
+
+let shown = "";
+async function drawNow() {
+  if (document.hidden) return;
+  let cards;
+  try {
+    const { playing } = await get("/api/playing");
+    cards = playing.map(p => [true, ["span", `Playing on ${p.tv}`], ["b", p.title], ["span", p.detail]]);
+    if (!cards.length) cards = [[false, ["span", "No TV is playing"]]];
+  } catch { cards = [[false, ["span", "The IPTV Me server doesn’t answer. Trying again…"]]]; }
+  const next = JSON.stringify(cards);
+  if (next === shown) return;            // so a screen reader hears only what changed
+  shown = next;
+  $("now").replaceChildren(...cards.map(c => card(...c)));
+}
+
+async function findServer() {
+  try {
+    const { address } = await get("/api/source/manager");
+    if (/^https?:\/\//.test(address ?? "")) { $("server").href = address; $("server").hidden = false; }
+  } catch { }
+}
+
+drawNow();
+findServer();
+setInterval(drawNow, 15000);
+document.addEventListener("visibilitychange", drawNow);
+</script>
+</body>
+</html>

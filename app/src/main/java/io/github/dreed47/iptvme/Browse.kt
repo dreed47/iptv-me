@@ -140,9 +140,9 @@ fun MenuScreen(title: String, items: List<Pair<String, () -> Unit>>, note: Strin
 
 /** What a viewer without channels reads, and what to do about it. */
 fun noChannels(managerOk: Boolean, kids: Boolean, address: String) = when {
-    kids -> "No channels yet. A grown-up can add them on the settings page: $address"
+    kids -> "No channels yet. A grown-up can add them: open $address and choose Preferences."
     managerOk -> "No channels yet. Search for a channel to start. Hold OK on one to keep it."
-    else -> "IPTV Manager doesn't answer. Check its address on the settings page: $address"
+    else -> "IPTV Manager doesn't answer. To check its address, open $address and choose Preferences, then Sources."
 }
 
 /** What Home explains now. First things first: nothing before there is a channel. Each goes away when it is in use. */
@@ -160,7 +160,7 @@ fun HelpBlock(help: Help, address: String, modifier: Modifier, onOpen: (() -> Un
     val (title, text) = when (help) {
         Help.WATCHLIST -> "Your watchlist" to "Want to save a movie or series for later? Hold OK on it. It then waits for you here."
         Help.STREAMING -> "Popular on Netflix, Prime Video and others" to
-            "Rows with what's popular can show here. They need a free key. On your phone, open $address, choose Playback, then find Streaming rows."
+            "Rows with what's popular can show here. They need a free key. On your phone, open $address, choose Preferences, then Playback, and find Streaming rows."
         Help.TEAMS -> "Your teams" to "Tell IPTV Me which teams you follow. Their games then come first on the Games page."
     }
     Row(

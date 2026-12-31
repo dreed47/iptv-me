@@ -21,6 +21,7 @@ button:active { opacity: .7; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px;
   padding: calc(env(safe-area-inset-top) + 10px) 24px 6px; }
 h1 { font-size: 30px; margin: 0; }
+#launcher { color: var(--go); text-decoration: none; min-height: 48px; display: flex; align-items: center; }
 h2 { font-size: 23px; margin: 26px 0 12px; }
 main { padding: 0 24px calc(env(safe-area-inset-bottom) + 50px); max-width: 1300px; margin: 0 auto; }
 #who { display: flex; align-items: center; gap: 10px; min-height: 52px; }
@@ -73,6 +74,7 @@ video { width: 100%; height: 100%; background: #000; display: block; }
 </head>
 <body>
 <header>
+  <a id="launcher" href="/" hidden>‹ IPTV Me</a>
   <h1 id="title">Watch</h1>
   <button id="back" class="plain" hidden>‹ Back</button>
   <button id="who" hidden></button>
@@ -144,12 +146,16 @@ const partOf = ep => (ep.position && ep.seconds ? ep.position / ep.seconds : 0);
 function view(name) {
   for (const id of ["say", "people", "home", "show"]) $(id).hidden = id !== name;
   $("back").hidden = name !== "show"; $("title").hidden = name === "show";
+  $("launcher").hidden = name === "show" || !fromLauncher;
   $("who").hidden = !person || name === "people";
 }
 function problem(again) {
   $("say").replaceChildren("Can’t reach the server.", make("br"), make("button", { className: "go", textContent: "Try again", onclick: again }));
   view("say");
 }
+// On its own icon this page has no way out, so nothing can change by accident.
+let fromLauncher = false;
+try { fromLauncher = sessionStorage.getItem("launcher") === "1"; } catch { }
 const goTo = state => { history.pushState(state, ""); arrive(state); };
 function arrive(state) {
   if (state?.view !== "play" && !$("play").hidden) shut();

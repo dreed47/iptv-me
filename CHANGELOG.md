@@ -3,6 +3,11 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.42
+
+- The server's address now opens a page with four big buttons: **Watch**, **Cast**, **Preferences** and **Server**. It also shows what is playing on your TVs. The settings are behind **Preferences**. An icon you already have on your phone opens the new page.
+- To put it on a phone, open the address there. On an iPhone, choose **Share**, then **Add to Home Screen**. On Android, open the **⋮** menu, then choose **Add to Home screen**.
+
 ## 0.41
 
 - The TV app now finds your IPTV Me server by itself. Press OK on the server it shows. You can still type the address.

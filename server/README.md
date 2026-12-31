@@ -6,7 +6,8 @@ changes there is the library, when you add or remove a title from the TV. Video 
 straight from those to the TV, so playback on the TV continues if this container is down.
 Only video for the Watch page goes through this server.
 
-- Web page: `http://HOST:5110/`
+- Launcher, for a phone: `http://HOST:5110/`. It leads to the other pages
+- Settings page: `http://HOST:5110/settings`
 - Watch page, for an iPad: `http://HOST:5110/watch`. See [Watch page](#watch-page)
 - TV app reads: `GET /api/config`
 - TV app reports viewing: `POST /api/sessions`

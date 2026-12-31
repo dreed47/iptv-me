@@ -78,8 +78,8 @@ favorites, and the TV app. See [agent.md](agent.md).
 
 1. Set up [IPTV Manager](https://github.com/dreed47/iptv-manager#get-started). You don't need to pick
    channels there: you can find and add them on the TV.
-2. Install the server: see [server/README.md](server/README.md#run). Open its page at
-   `http://<this computer's address>:5110`, and under **Sources** select
+2. Install the server: see [server/README.md](server/README.md#run). Open
+   `http://<this computer's address>:5110`, choose **Preferences**, and under **Sources** select
    **Find it for me**, or enter IPTV Manager's address.
 3. Put the app on the TV: see [Install it on the TV](agent.md#step-6-install-it-on-the-tv).
 4. Open **IPTV Me** on the TV, and press OK on the server it finds. If it finds none, select
@@ -250,6 +250,23 @@ looks for new episodes every night at 5 AM, every 12 hours, and within 5 minutes
 - To mark an episode watched or not watched, open it from the list.
 - Each episode shows the day it aired, and the top of the page shows the date of the latest one. An episode has no
   date when your provider doesn't send one, and the top line hides when the newest episode has none.
+
+## Put it on your phone
+
+Open the server's address, `http://HOST:5110`, on a phone or tablet. It shows what is playing on your TVs, and
+four buttons:
+
+- **Watch**: the [Watch page](#watch-on-an-ipad), to watch on this phone or tablet.
+- **Cast**: who is in what the TV plays.
+- **Preferences**: the settings page. When this README says *the settings page*, open it here.
+- **Server**: IPTV Manager.
+
+To give it an icon next to your other apps:
+
+- **iPhone or iPad**: in Safari, choose **Share**, and then **Add to Home Screen**.
+- **Android**: in Chrome, open the **⋮** menu, and then choose **Add to Home screen**.
+
+Everyone on your home network sees the same four buttons.
 
 ## Watch on an iPad
 

@@ -473,7 +473,12 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
 
     @app.get("/", include_in_schema=False)
-    def page():
+    def home_page():
+        """The buttons that people open from their phone's home screen."""
+        return FileResponse(os.path.join(HERE, "static", "home.html"), headers={"Cache-Control": "no-cache"})
+
+    @app.get("/settings", include_in_schema=False)
+    def settings_page():
         return FileResponse(os.path.join(HERE, "static", "index.html"), headers={"Cache-Control": "no-cache"})
 
     @app.get("/watch", include_in_schema=False)

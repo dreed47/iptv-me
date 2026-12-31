@@ -146,7 +146,7 @@ To change IPTV Manager's address later, use the same calls with `manager`.
 
 ## Step 4: Fill in the settings
 
-Everything is also on the web page `$ME`. All calls take and return JSON. Read first with `GET`.
+Everything is also on the settings page, `$ME/settings`. All calls take and return JSON. Read first with `GET`.
 
 | What | Call |
 |---|---|
@@ -219,6 +219,7 @@ Tell the user, in a few lines:
 
 - the two web pages: IPTV Manager for channels, movies and series; IPTV Me for favorites, profiles,
   teams and playback
+- to give the server an icon on a phone: open `$ME`, then choose **Share** and **Add to Home Screen** on an iPhone, or **⋮** and **Add to Home screen** on Android. It leads to watching, the cast, the settings and IPTV Manager
 - to watch movies, series and live channels on an iPad: open `$ME/watch` in Safari, then choose **Share** and **Add to Home Screen**. One device at a time
 - on the TV: hold OK on a channel to make it a favorite, and hold OK on a favorite to move or remove it; while watching, press Left for the channel list and OK for options; hold Back from anywhere to search, and hold OK on a channel under **More channels** to add it
 - how many people can watch at once
@@ -237,7 +238,7 @@ Tell the user, in a few lines:
 | A channel stops often | Set it to `SMOOTH`, or choose another copy of it in IPTV Manager. |
 | A channel is missing | Search for it on the TV and hold OK to add it for one profile, or add it to the lineup in IPTV Manager for everyone. |
 | Home shows no channels, only **Search for a channel** | That is normal when the lineup in IPTV Manager is empty. Search on the TV, or add channels to the lineup for everyone. |
-| "IPTV Manager doesn't answer" | The settings server can't reach IPTV Manager. Check that it runs, and its address under **Sources** on `$ME`. |
+| "IPTV Manager doesn't answer" | The settings server can't reach IPTV Manager. Check that it runs, and its address under **Sources** on `$ME/settings`. |
 | A channel you added from **Search** shows a letter, not a logo | The provider has no logo for it, or IPTV Manager is too old to send it. After an update, logos of channels added earlier can take a few hours. |
 | No guide for a channel | Choose its guide in IPTV Manager, at `/epg/channel-map`. A channel added from **Search** finds its guide by name, and says **No guide** when there is none. |
 | The app says that it needs a newer server | Run `iptv-me/server/update.sh` when nobody is watching. |

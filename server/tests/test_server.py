@@ -101,7 +101,7 @@ class ServerTest(unittest.TestCase):
 
     def test_language_is_english_until_changed_and_the_page_offers_every_one(self):
         self.assertEqual(self.http.get("/api/config").json()["settings"]["language"], "en")
-        page = self.http.get("/").text
+        page = self.http.get("/settings").text
         for code, name in LANGUAGES.items():
             self.assertIn(f'<option value="{code}">{name}</option>', page)
         self.http.put("/api/settings", json={"changes": {"language": "es"}})
@@ -333,7 +333,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(main.clean_name("AT&T: FOX NEWS \u1d3f\u1d2c\u1d42"), "FOX NEWS")
 
     def test_page_and_health(self):
-        self.assertIn("IPTV Me", self.http.get("/").text)
+        self.assertIn("IPTV Me", self.http.get("/settings").text)
         self.assertEqual(self.http.get("/health").json()["ok"], True)
 
 

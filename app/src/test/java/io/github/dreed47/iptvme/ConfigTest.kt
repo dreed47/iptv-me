@@ -31,8 +31,8 @@ class ConfigTest {
         assertEquals(false, parseConfig("""{$none,"manager_ok":false}""").managerOk)
         val page = "http://10.0.0.5:5110"
         assertEquals(true, noChannels(true, kids = false, page).startsWith("No channels yet. Search"))
-        assertEquals("IPTV Manager doesn't answer. Check its address on the settings page: $page", noChannels(false, kids = false, page))
-        assertEquals("No channels yet. A grown-up can add them on the settings page: $page", noChannels(true, kids = true, page))
+        assertEquals("IPTV Manager doesn't answer. To check its address, open $page and choose Preferences, then Sources.", noChannels(false, kids = false, page))
+        assertEquals("No channels yet. A grown-up can add them: open $page and choose Preferences.", noChannels(true, kids = true, page))
     }
 
     @Test fun homeExplainsWhatIsNotInUseYet() {
