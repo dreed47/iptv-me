@@ -79,9 +79,11 @@ favorites, and the TV app. See [agent.md](agent.md).
 1. Set up [IPTV Manager](https://github.com/dreed47/iptv-manager#get-started). You don't need to pick
    channels there: you can find and add them on the TV.
 2. Install the server: see [server/README.md](server/README.md#run). Open its page at
-   `http://<this computer's address>:5110`, and enter IPTV Manager's address under **Sources**.
+   `http://<this computer's address>:5110`, and under **Sources** select
+   **Find it for me**, or enter IPTV Manager's address.
 3. Put the app on the TV: see [Install it on the TV](agent.md#step-6-install-it-on-the-tv).
-4. Open **IPTV Me** on the TV, and type the server's address, such as `192.168.1.50:5110`.
+4. Open **IPTV Me** on the TV, and press OK on the server it finds. If it finds none, select
+   **Type the address** and enter the server's address, such as `192.168.1.50:5110`.
 5. Choose **Search**, and play a channel, a movie or a series.
 
 ## Server
@@ -95,7 +97,8 @@ See [server/README.md](server/README.md).
    **Install it on the TV**.
    Without a computer: install **Downloader** (by AFTVnews) from the TV's app store, and type your
    settings server's address followed by `/tv`, such as `192.168.1.50:5110/tv`.
-3. Open the app and type the address of the settings server once, such as `192.168.1.50`.
+3. Open the app. It looks for the settings server on your home network. Press OK on the one it
+   finds, or select **Type the address** and enter it once, such as `192.168.1.50`.
    The app gets everything else from it and keeps a copy for when that server is down.
 
 While you watch a channel:

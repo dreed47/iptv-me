@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -485,9 +486,46 @@ fun TeamsScreen(server: Server, sport: Sport, chosen: List<String>, onTeam: (cod
     }
 }
 
+/** Finds the settings server on the home network. [current] is the one in use, or empty. Typing is the way out. */
+@Composable
+fun AddressScreen(current: String, onSave: (address: String) -> Unit) {
+    var typing by remember { mutableStateOf(false) }
+    var search by remember { mutableIntStateOf(0) }
+    var network by remember { mutableStateOf(true) }
+    var found by remember { mutableStateOf<List<Found>?>(null) }     // null while looking
+    LaunchedEffect(search) {
+        found = null
+        found = withContext(Dispatchers.IO) {
+            val own = ownAddresses()
+            network = own.isNotEmpty()
+            findServers(neighbors(own))
+        }
+    }
+    if (typing) {
+        BackHandler { typing = false }
+        TypeAddress(current, onSave)
+        return
+    }
+    val list = found
+    val servers = list.orEmpty().map { server -> ((if (server.address == current) "✓ " else "") + server.label) to { onSave(server.address) } }
+    val again = if (list == null) emptyList() else listOf("Look again" to { search++; Unit })
+    key(list == null) {
+        MenuScreen(
+            "Connect to IPTV Me", servers + again + listOf("Type the address" to { typing = true }),
+            when {
+                list == null -> "Looking for your IPTV Me server on the home network. This takes a few seconds."
+                !network -> "This TV isn't on your home network. Connect it in the TV's settings, then look again."
+                list.isEmpty() -> "No server found. Check that the computer with IPTV Me is on, and on the same network as this TV."
+                list.size == 1 -> "Found it. Press OK to connect."
+                else -> "Found more than one. Pick yours."
+            },
+        )
+    }
+}
+
 /** Asks for the settings server address. It is saved only after that server answers. */
 @Composable
-fun AddressScreen(first: String, onSave: (address: String) -> Unit) {
+private fun TypeAddress(first: String, onSave: (address: String) -> Unit) {
     var typed by remember { mutableStateOf(first.ifEmpty { "http://" }) }
     var problem by remember { mutableStateOf("") }
     var trying by remember { mutableStateOf<String?>(null) }

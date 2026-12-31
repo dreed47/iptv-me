@@ -206,15 +206,9 @@ then `adb connect` with the address on the main page of that setting.
 
 Afterward, suggest that the user turns debugging off again. Updates don't need it.
 
-On first start, the app asks for the address of the settings server: `$ME`. Before you disconnect,
-you can open the app and type it for the user. The box already contains `http://`, so leave that out:
-
-```sh
-adb -s TV-ADDRESS:5555 shell am start -n io.github.dreed47.iptvme/.MainActivity
-sleep 10
-adb -s TV-ADDRESS:5555 shell input text "${ME#http://}"
-adb -s TV-ADDRESS:5555 shell input keyevent 66
-```
+On first start, the app looks for the settings server on the home network and lists what it finds.
+Tell the user to open **IPTV Me** and press OK on the server at `$ME`. If it isn't listed, the TV and
+the server are on different networks. Tell the user to select **Type the address** and enter `$ME`.
 
 **Check:** ask the user to open **IPTV Me**, and play one channel. With two or more profiles, it
 asks who's watching first.

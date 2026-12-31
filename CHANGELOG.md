@@ -3,6 +3,11 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.41
+
+- The TV app now finds your IPTV Me server by itself. Press OK on the server it shows. You can still type the address.
+- The settings page can find IPTV Manager for you. Open **Sources** and select **Find it for me**.
+
 ## 0.40
 
 - The settings server now has the TV app at a short address, such as `192.168.1.50:5110/tv`. Type it in the **Downloader** app on the TV to install IPTV Me without a computer.

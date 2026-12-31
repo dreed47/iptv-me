@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import nearby
 from adding import Adding, fetch_channels, fetch_current, fetch_kept_guide, wanted
 from because import Because
 from cast import Cast, blank, filled, grouped
@@ -735,6 +736,12 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         src = source_named(kind)
         rows, fresh = src.channels()
         return {"address": src.address(), "ok": fresh, "channels": len(rows)}
+
+    @app.post("/api/source/manager/find")
+    def find_manager(request: Request):
+        """Every IPTV Manager on the network that this page was opened on."""
+        host = request.url.hostname
+        return {"found": nearby.find(host), "looked": bool(nearby.around(host))}
 
     @app.post("/api/source/{kind}/test")
     def test_source(kind: str, body: Address):

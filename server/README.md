@@ -41,7 +41,7 @@ docker compose up -d --build
 ```
 
 1. Open the page.
-2. Under **Sources**, enter IPTV Manager's address.
+2. Under **Sources**, select **Find it for me**, or enter IPTV Manager's address.
 3. Optional: under **Sources**, enter your HDHomeRun's address for antenna
    channels.
 4. Under **Antenna channels**, set the network for each local NBC, ABC, CBS and

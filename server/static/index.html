@@ -81,6 +81,7 @@ section > details summary { font-size: 19px; }
 .cast img, .cast i { display: grid; place-items: center; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; background: var(--line); border-radius: 8px; margin-bottom: 6px; font: 700 32px system-ui, sans-serif; color: var(--soft); }
 .cast small { color: var(--soft); font-size: 15px; } .cast .have { color: var(--go); font-weight: 600; }
 #castNav { position: sticky; top: var(--head, 0px); z-index: 1; display: flex; gap: 10px; padding: 8px 0; margin-bottom: 6px; background: var(--card); } #tvs { flex-wrap: wrap; }
+#foundManagers { display: grid; gap: 8px; justify-items: start; margin: 8px 0; }
 #managerStatus, #antennaStatus, #tmdbStatus { min-height: 1.5em; margin-bottom: 6px; }
 a { color: var(--go); }
 #note { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 8px; }
@@ -248,6 +249,8 @@ a { color: var(--go); }
       <button type="submit">Save</button>
     </form>
     <p id="managerStatus" role="status"></p>
+    <button type="button" id="findManager">Find it for me</button>
+    <div id="foundManagers"></div>
     <a id="openManager" target="_blank" rel="noopener" hidden>Open IPTV Manager to change provider feeds</a>
   </section>
   <section>
@@ -338,8 +341,21 @@ function drawSettings() {
     return make("label", {}, label, input);
   }));
 }
+async function findManager() {
+  const button = $("findManager"), found = $("foundManagers");
+  button.disabled = true; found.replaceChildren(); sourceStatus("manager", "Looking on your home network. This takes a few seconds…");
+  try {
+    const r = await call("api/source/manager/find", "POST");
+    sourceStatus("manager", r.found.length ? "Found. Select one to use it." : r.looked ? "No IPTV Manager found on this network. Check that it runs, or type its address."
+      : "Open this page at the computer’s address on your network, such as http://192.168.1.10:5110, and try again. Or type IPTV Manager’s address.", !r.found.length);
+    found.replaceChildren(...r.found.map(address => make("button", { type: "button", onclick: () => {
+      found.replaceChildren(); $("manager").querySelector("input").value = address; $("manager").requestSubmit(); } }, `Use ${address}`)));
+  } catch (e) { sourceStatus("manager", (e instanceof TypeError ? "Can’t reach this server" : e.message) + ".", true); }
+  button.disabled = false;
+}
+$("findManager").onclick = findManager;
 const SOURCES = {
-  manager: { down: "IPTV Manager isn’t answering. The TV uses the last channel list.", empty: "Enter IPTV Manager’s address to start.",
+  manager: { down: "IPTV Manager isn’t answering. The TV uses the last channel list.", empty: "Select Find it for me, or enter IPTV Manager’s address.",
     reload: async () => { channels = (await call("api/channels")).channels; drawChannels(); } },
   antenna: { down: "The HDHomeRun isn’t answering. The TV uses the last channel list.", empty: "No antenna set.",
     reload: async () => { stations = (await call("api/antenna")).channels; drawChannels(); } } };
