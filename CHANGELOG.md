@@ -3,6 +3,13 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.44
+
+- Installed with the one command? The server's main page now shows Update now when there is a new version. One press updates both apps. Your settings stay.
+- If a new version doesn't work, the old one comes back, and the page tells you.
+- To get the button, run the install command from the IPTV Manager page on GitHub one more time.
+- The TV app now shows Update in the menu bar at the top, and looks for a new version when you open it.
+
 ## 0.43
 
 - Remove a title from Continue watching: hold OK on it, then choose Remove from this row. It comes back when you play it again, or when a series you caught up on gets a new episode.
