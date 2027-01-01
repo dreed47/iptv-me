@@ -164,6 +164,7 @@ private const val YOUTUBE = "com.google.android.youtube.tv"
 private const val GUIDE_FRESH_MILLIS = 30 * 60_000L
 private const val HOME_RETRY_MILLIS = 15_000L
 private const val SEARCH_LETTERS = 2
+private const val TYPING_MILLIS = 500L         // a pause this long means the viewer stopped typing
 
 /** Finds out who is watching, then shows the app for that person. A higher [visit] asks again. */
 @Composable
@@ -499,6 +500,7 @@ private fun App(
             return@LaunchedEffect
         }
         searching = "Searching movies and series"
+        delay(TYPING_MILLIS)
         while (true) {
             try {
                 found = coroutineScope {
@@ -528,6 +530,7 @@ private fun App(
             return@LaunchedEffect
         }
         moreSearching = "Searching channels"
+        delay(TYPING_MILLIS)
         while (true) {
             val answer = try {
                 withContext(Dispatchers.IO) { server.findChannels(wanted) }

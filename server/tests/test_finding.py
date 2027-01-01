@@ -1,7 +1,10 @@
 import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -83,6 +86,46 @@ class FindingTest(unittest.TestCase):
     def test_says_when_the_manager_does_not_answer(self):
         self.broken = OSError("away")
         self.assertEqual(self.search("movie", "film").status_code, 502)
+
+    def test_only_the_newest_search_waits(self):
+        started, go_on = threading.Event(), threading.Event()
+        plain = self.found
+
+        def slow(base, kind, text, language):
+            started.set()
+            go_on.wait(20)
+            return plain(base, kind, text, language)
+
+        newest = finding.Newest()
+        finder = finding.Finder(main.Store(os.path.join(self.tmp.name, "other.db")), slow)
+
+        def search(text, kind="movie"):
+            try:
+                with newest.turn(("tv", 1, kind)):
+                    return len(finder.search("http://manager.test", kind, text))
+            except finding.Replaced:
+                return "replaced"
+
+        with ThreadPoolExecutor(5) as pool:
+            jobs = [pool.submit(search, "st")]
+            started.wait(20)
+            for text in ("ste", "stee", "steel"):
+                before = newest.waiting.get(("tv", 1, "movie"))
+                jobs.append(pool.submit(search, text))
+                while newest.waiting.get(("tv", 1, "movie")) is before:
+                    time.sleep(0.01)
+            self.assertEqual([j.result(20) for j in jobs[1:3]], ["replaced", "replaced"])      # at once, before the first ends
+            other = pool.submit(search, "steel", "series")      # another kind doesn't wait for this one
+            go_on.set()
+            self.assertEqual((jobs[0].result(20), jobs[3].result(20), other.result(20)), (2, 2, 1))
+        self.assertEqual(sorted(a[1:3] for a in self.asked), [("movie", "st"), ("movie", "steel"), ("series", "steel")])
+        self.assertEqual((newest.busy, newest.waiting), (set(), {}))
+
+    def test_a_failed_search_lets_the_next_one_in(self):
+        self.broken = OSError("away")
+        self.assertEqual(self.search("movie", "film").status_code, 502)
+        self.broken = None
+        self.assertEqual(self.search("movie", "film").status_code, 200)
 
     def test_remembers_only_so_many(self):
         finder = finding.Finder(main.Store(os.path.join(self.tmp.name, "other.db")),

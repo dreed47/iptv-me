@@ -3,6 +3,11 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.50
+
+- Search waits until you stop typing, then looks once. Before, every letter started a new search, and a lot of them together could stop what the TVs were playing.
+- If you installed both apps with one command, this comes with IPTV Manager 0.9, which also keeps searches from getting in the way of live TV. The Update now button gets both.
+
 ## 0.49
 
 - On the page for your phone, the Watch button is now Watch here, and says what you find there: your favorite channels, and the series and movies on your watchlist.

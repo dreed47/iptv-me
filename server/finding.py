@@ -4,6 +4,7 @@ import json
 import threading
 import urllib.parse
 import urllib.request
+from contextlib import contextmanager
 
 from inside import reach
 from movies import MAX_BYTES, tidy_title
@@ -17,6 +18,41 @@ def fetch_found(base, kind, text, language):
     query = urllib.parse.urlencode({"kind": kind, "q": text, "language": language})
     with urllib.request.urlopen(reach(f"{base}/api/tv/search?{query}"), timeout=FIND_TIMEOUT_SECONDS) as response:
         return json.loads(response.read(MAX_BYTES))["found"]
+
+
+class Replaced(Exception):
+    """The same viewer typed something newer, so nobody waits for this search."""
+
+
+class Newest:
+    """One search at a time for each viewer. Of those that wait, only the newest goes on.
+
+    Every letter typed on a TV starts a search, and the TV drops the one before without telling the server.
+    Without this, the dropped ones pile up in IPTV Manager.
+    """
+
+    def __init__(self):
+        self.changed = threading.Condition()
+        self.busy, self.waiting = set(), {}
+
+    @contextmanager
+    def turn(self, key):
+        """Wait for the search before this one. Raises Replaced when a newer one comes first."""
+        mine = object()
+        with self.changed:
+            self.waiting[key] = mine
+            self.changed.notify_all()
+            self.changed.wait_for(lambda: key not in self.busy or self.waiting.get(key) is not mine)
+            if self.waiting.get(key) is not mine:
+                raise Replaced
+            del self.waiting[key]
+            self.busy.add(key)
+        try:
+            yield
+        finally:
+            with self.changed:
+                self.busy.discard(key)
+                self.changed.notify_all()
 
 
 class Finder:

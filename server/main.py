@@ -23,7 +23,7 @@ from adding import Adding, fetch_channels, fetch_current, fetch_kept_guide, want
 from because import Because
 from button import Button, ask_manager
 from cast import Cast, blank, filled, grouped
-from finding import Finder, fetch_found
+from finding import Finder, Newest, Replaced, fetch_found
 from games import REGIONAL_SPORTS, Games, fetch_schedule, fetch_search, station_network
 from guide import AddedGuide, Guide
 from inside import reach, use
@@ -345,6 +345,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     streaming = Streaming(store, tmdb_key, tmdb, find)
     kids_rows = KidsStreaming(store, tmdb_key, tmdb, find)
     finder = Finder(store, found)
+    newest = Newest()
     adding = Adding(store, same_name, find_channels, current_channels)
     cast = Cast(store, tmdb_key, tmdb, find)
     asking = ThreadPoolExecutor(4, "episodes")
@@ -662,11 +663,14 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         return out
 
     @app.get("/api/channels/find")
-    def find_channels_to_add(person: GrownUp, q: str = Query(max_length=100)):
+    def find_channels_to_add(person: GrownUp, request: Request, q: str = Query(max_length=100)):
         """Channels the provider has that aren't in the house list. Each one can be played, or added as a favorite."""
         rows = store.merge(lineup()[0])
         try:
-            found = adding.search(sources["manager"].address(), q, rows)
+            with newest.turn((request.client.host, person["id"], "channel")):
+                found = adding.search(sources["manager"].address(), q, rows)
+        except Replaced:
+            raise HTTPException(409, "A newer search took its place")
         except Exception as exc:
             logger.warning("Search for channels failed: %s", type(exc).__name__)
             raise HTTPException(502, "IPTV Manager did not answer")
@@ -875,11 +879,15 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         return suitable(library, "movies", "movie", person)
 
     @app.get("/api/search")
-    def search_everything(person: GrownUp, kind: Literal["movie", "series"], q: str = Query(max_length=100)):
+    def search_everything(person: GrownUp, request: Request, kind: Literal["movie", "series"],
+                          q: str = Query(max_length=100)):
         """Everything the provider has that fits the words typed."""
         base = sources["manager"].address()
         try:
-            titles = finder.search(base, kind, q)
+            with newest.turn((request.client.host, person["id"], kind)):
+                titles = finder.search(base, kind, q)
+        except Replaced:
+            raise HTTPException(409, "A newer search took its place")
         except Exception as exc:
             logger.warning("Search failed: %s", type(exc).__name__)
             raise HTTPException(502, "IPTV Manager did not answer")
