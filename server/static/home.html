@@ -48,8 +48,25 @@ a:focus-visible { outline: 3px solid var(--go); outline-offset: 3px; }
   background: none; color: inherit; font: inherit; font-weight: 600; }
 #update #yes { background: var(--go); border-color: var(--go); color: var(--on-go); }
 #update button:focus-visible { outline: 3px solid var(--go); outline-offset: 3px; }
-#remote { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; display: grid; gap: 14px; }
-#remote h2 { font-size: 26px; line-height: 1.4; }
+/* The remote: a button that stays at the bottom of the screen, and a sheet that slides up over the page. */
+body:has(#openRemote:not([hidden])) { padding-bottom: calc(env(safe-area-inset-bottom) + 100px); }
+html:has(#remote[open]) { overflow: hidden; }
+#openRemote { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 18px); z-index: 1;
+  display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 0 30px; border: 0; border-radius: 30px;
+  background: var(--ink); color: var(--bg); font: inherit; font-size: 20px; font-weight: 600; box-shadow: 0 4px 18px #0006;
+  -webkit-tap-highlight-color: transparent; }
+#openRemote:focus-visible { outline: 3px solid var(--go); outline-offset: 3px; }
+#remote { width: 100%; max-width: 560px; max-height: 100dvh; margin: auto auto 0; border: 0; border-radius: 22px 22px 0 0; outline: 0;
+  background: var(--card); color: var(--ink); overflow: auto; overscroll-behavior: contain;
+  padding: 0 20px calc(env(safe-area-inset-bottom) + 20px); }
+#remote[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; animation: up .2s ease-out; }
+#remote::backdrop { background: #0008; }
+@keyframes up { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { #remote[open] { animation: none; } }
+#grip { position: relative; padding: 24px 56px 0 0; touch-action: none; }
+#grip::before { content: ""; position: absolute; top: 10px; left: calc(50% + 28px); width: 44px; height: 5px; margin-left: -50px; border-radius: 3px; background: var(--line); }
+#remote h2 { font-size: 24px; line-height: 1.3; }
+#remote #closeRemote { position: absolute; top: 22px; right: -8px; width: 48px; min-height: 48px; border: 0; background: none; color: var(--soft); font-size: 22px; }
 #remote button, #find input { min-height: 56px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: inherit;
   font: inherit; font-weight: 600; padding: 0 8px; min-width: 0; }
 #remote button { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
@@ -83,9 +100,14 @@ nav b { font-size: 17px; } nav span { font-size: 14px; }
   <p id="updateButtons"><button type="button" id="yes"></button><button type="button" id="no" hidden>Not now</button></p>
 </div>
 <a class="big" id="watch" href="/watch"><b>Watch here</b><span>On this device: your favorite channels, and the series and movies on your watchlist</span></a>
-<section id="remote" aria-labelledby="remoteTitle" hidden>
-  <div><h2 id="remoteTitle">Remote</h2><span id="remoteText" role="status"></span></div>
+<dialog id="remote" aria-labelledby="remoteTitle" autofocus>
+  <div id="grip"><h2 id="remoteTitle">Remote</h2><span id="remoteText" role="status"></span>
+    <button type="button" id="closeRemote" aria-label="Close the remote">✕</button></div>
   <div id="tvs" role="group" aria-label="TV"></div>
+  <form id="find" hidden>
+    <input id="words" type="text" maxlength="100" enterkeyhint="search" autocomplete="off" placeholder="Show, movie, channel or team" aria-label="What to search for on the TV">
+    <button>Send</button>
+  </form>
   <div id="keys" hidden>
     <button type="button" data-key="back">Back</button>
     <button type="button" data-key="up" class="arrow" aria-label="Up">▲</button>
@@ -98,11 +120,7 @@ nav b { font-size: 17px; } nav span { font-size: 14px; }
     <button type="button" data-key="louder" aria-label="Volume up">Vol +</button>
     <button type="button" data-key="play">Play or pause</button>
   </div>
-  <form id="find" hidden>
-    <input id="words" type="text" maxlength="100" enterkeyhint="search" autocomplete="off" placeholder="Show, movie, channel or team" aria-label="What to search for on the TV">
-    <button>Send</button>
-  </form>
-</section>
+</dialog>
 <div id="tip" hidden>
   <b>Add this page to your phone</b>
   <span id="how"></span>
@@ -112,6 +130,9 @@ nav b { font-size: 17px; } nav span { font-size: 14px; }
   <a href="/settings#profiles"><b>Preferences</b><span>Profiles, teams, favorites</span></a>
   <a id="server" hidden><b>Server</b><span>Provider and channel list</span></a>
 </nav>
+<button type="button" id="openRemote" aria-haspopup="dialog" hidden>
+  <svg width="16" height="28" viewBox="0 0 16 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="1" width="14" height="26" rx="5"/><circle cx="8" cy="9" r="2.5"/><path d="M5.5 17h5M5.5 21h5"/></svg>
+  Remote</button>
 <script>
 const $ = id => document.getElementById(id);
 // The Watch page shows a way back here only when it was opened from here.
@@ -236,7 +257,7 @@ async function press(anyway) {
 $("no").onclick = loadUpdate;
 
 // The remote. It reaches the TVs that have the app open, and nothing else on them.
-let tvs = [], chosen = null, tvsShown, sending = Promise.resolve();
+let tvs = [], chosen = null, lost = false, tvsShown, soon, sending = Promise.resolve();
 const recall = () => { try { return localStorage.getItem("remoteTv"); } catch { return null; } };
 function choose(id) {
   chosen = id;
@@ -244,12 +265,16 @@ function choose(id) {
   drawRemote();
 }
 function drawRemote() {
-  const there = tvs.some(t => t.id === chosen);
-  $("remoteText").textContent = !tvs.length ? "Open IPTV Me on a TV to use the remote" : there ? "Works in the IPTV Me app on your TV" : "Pick a TV";
+  const tv = tvs.find(t => t.id === chosen), there = !!tv && !lost;
+  $("remoteText").textContent = lost ? "The IPTV Me server doesn’t answer. Trying again…" : !tvs.length ? "Open IPTV Me on a TV to use the remote" : there ? "Works in the IPTV Me app on your TV" : "Pick a TV";
   $("keys").hidden = !tvs.length;
   if (!tvs.length) openFind(false);
   for (const b of $("remote").querySelectorAll("#keys button, #find button")) b.disabled = !there;
-  const next = JSON.stringify([tvs, chosen]);
+  // Only a movie or an episode can pause. The button says why it does nothing for the rest.
+  const live = there && (tv.kind === "live" || tv.kind === "game"), play = $("keys").querySelector("[data-key=play]");
+  play.disabled = !there || !(tv.kind === "movie" || tv.kind === "series");
+  play.textContent = live ? "Live TV can’t pause" : "Play or pause";
+  const next = JSON.stringify([tvs.map(t => [t.id, t.name]), chosen]);
   if (next === tvsShown) return;         // so a button that has the focus keeps it
   tvsShown = next;
   const names = tvs.map(t => t.name), held = document.activeElement?.dataset?.tv;
@@ -265,13 +290,41 @@ function drawRemote() {
 async function findTvs() {
   if (document.hidden) return;
   let now;
-  try { now = await get("/api/remote"); } catch { now = { on: false, tvs: [] }; }
+  try { now = await get("/api/remote"); } catch { }
+  lost = !now;
+  if (lost) return drawRemote();         // the sheet stays open while the server restarts
   tvs = now.tvs;
   // A TV that goes away is never swapped for another one by itself: the next tap would land on the wrong TV.
   if (!chosen && tvs.length) chosen = tvs.find(t => t.id === recall())?.id ?? (tvs.length === 1 ? tvs[0].id : null);
-  $("remote").hidden = !now.on;
+  $("openRemote").hidden = !now.on;
+  if (!now.on) $("remote").close();
   drawRemote();
 }
+// The phone's Back closes the sheet instead of leaving the page, so an open sheet is a step in the history.
+function openRemote() {
+  if ($("remote").open) return;
+  if (!history.state?.remote) history.pushState({ remote: true }, "");
+  $("remote").showModal();
+  findTvs();
+}
+$("openRemote").onclick = openRemote;
+$("closeRemote").onclick = () => $("remote").close();
+$("remote").onclick = e => { if (e.target === $("remote") && e.clientY < $("remote").getBoundingClientRect().top) $("remote").close(); };
+$("remote").onclose = () => {
+  openFind(false);
+  if (history.state?.remote) history.back();
+};
+addEventListener("popstate", () => history.state?.remote ? $("openRemote").hidden || openRemote() : $("remote").close());
+// A swipe down on the top of the sheet closes it too.
+let from = null;
+$("grip").onpointerdown = e => { if (!e.target.closest("button")) { from = e.clientY; $("grip").setPointerCapture(e.pointerId); } };
+$("grip").onpointermove = e => { if (from !== null) $("remote").style.transform = `translateY(${Math.max(0, e.clientY - from)}px)`; };
+$("grip").onpointerup = $("grip").onpointercancel = e => {
+  const far = from !== null && e.type === "pointerup" && e.clientY - from > 70;
+  from = null;
+  $("remote").style.transform = "";
+  if (far) $("remote").close();
+};
 // One at a time, so they arrive in the order of the taps. A tap that had to wait long is dropped.
 function send(what) {
   const tv = chosen, at = Date.now();
@@ -289,7 +342,12 @@ function openFind(open) {
   $("find").hidden = !open;
   $("search").setAttribute("aria-expanded", open);
 }
-for (const b of document.querySelectorAll("#keys [data-key]")) b.onclick = () => send({ key: b.dataset.key });
+for (const b of document.querySelectorAll("#keys [data-key]")) b.onclick = () => {
+  send({ key: b.dataset.key });
+  // A tap can start or stop something, and then Play/Pause changes.
+  clearTimeout(soon);
+  soon = setTimeout(findTvs, 1500);
+};
 $("search").onclick = () => {
   openFind($("find").hidden);
   if (!$("find").hidden) { $("words").select(); $("words").focus(); }
@@ -299,9 +357,11 @@ $("find").onsubmit = e => {
   const search = $("words").value.trim();
   if (!search || $("find").querySelector("button").disabled) return;
   send({ search });
-  $("words").blur();                     // the phone's keyboard goes away, and the arrows are back in view
+  openFind(false);                       // the phone's keyboard goes away, and the arrows are back in view
 };
 
+// The phone can load the page again while the sheet is open.
+if (history.state?.remote) history.replaceState(null, "");
 drawTip();
 drawNow();
 findTvs();

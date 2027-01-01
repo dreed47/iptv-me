@@ -3,6 +3,11 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.52
+
+- The remote on your phone no longer needs scrolling. Tap Remote at the bottom of the page, and it slides up. To close it, swipe it down, tap outside it or use your phone's Back.
+- Play or pause on the remote is off when what's on can't pause, such as live TV.
+
 ## 0.51
 
 - Your phone is now a remote for IPTV Me. Open the page for your phone, and look under Watch here. Open IPTV Me on the TV first. With more than one TV on, choose which one.

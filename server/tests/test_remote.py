@@ -134,10 +134,23 @@ class RemoteTest(unittest.TestCase):
         for body in ({"key": "ok"}, {"search": "  show \n a "}):
             taps = []
             thread = self.listening(taps)
-            self.assertEqual(self.http.get("/api/remote").json()["tvs"], [{"id": TV, "name": "Den"}])
+            self.assertEqual(self.http.get("/api/remote").json()["tvs"], [{"id": TV, "name": "Den", "kind": None}])
             self.assertEqual(self.http.post(f"/api/remote/{TV}", json=body, headers=OWN).status_code, 200)
             thread.join(5)
             self.assertEqual(taps, [{"search": "show a"} if "search" in body else body])
+
+    def test_the_page_knows_what_can_pause(self):
+        person = self.http.get("/api/people").json()
+        person = (person["people"] if isinstance(person, dict) else person)[0]["id"]
+        thread = self.listening([])
+        for kind in ("live", "movie"):
+            said = self.http.put(f"/api/playing/{TV}", params={"person": person}, json={"tv": "Den", "kind": kind, "id": "1", "title": "Show", "detail": ""})
+            self.assertEqual(said.status_code, 200)
+            self.assertEqual(self.http.get("/api/remote").json()["tvs"][0]["kind"], kind)
+        self.http.delete(f"/api/playing/{TV}")
+        self.assertIsNone(self.http.get("/api/remote").json()["tvs"][0]["kind"])
+        self.http.post(f"/api/remote/{TV}", json={"key": "ok"}, headers=OWN)
+        thread.join(5)
 
     def test_only_the_own_page_and_app(self):
         self.assertEqual(self.http.post(f"/api/remote/{TV}", json={"key": "ok"}).status_code, 403)
@@ -160,7 +173,7 @@ class RemoteTest(unittest.TestCase):
         page = self.http.get("/").text
         for key in ("up", "down", "left", "right", "ok", "back", "play", "louder", "quieter"):
             self.assertIn(f'data-key="{key}"', page)
-        self.assertLess(page.index('id="watch"'), page.index('id="remote"'))
+        self.assertIn('id="openRemote"', page)
 
 
 if __name__ == "__main__":

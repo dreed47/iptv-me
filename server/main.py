@@ -1243,8 +1243,10 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         """The TVs that the remote can reach: those with the app open."""
         if not store.settings()["remote"]:
             return {"on": False, "tvs": []}
-        names = store.tv_names()
-        return {"on": True, "tvs": [{"id": tv, "name": names.get(name, name)} for tv, name in remote.tvs().items()]}
+        names, plays = store.tv_names(), playing.now()
+        # The kind tells the page whether Play/Pause does anything: the app can't pause live TV.
+        return {"on": True, "tvs": [{"id": tv, "name": names.get(name, name), "kind": plays[tv]["kind"] if tv in plays else None}
+                                    for tv, name in remote.tvs().items()]}
 
     # These two are async because a TV waits in the first one. A waiting TV must not use up a thread.
     @app.get("/api/remote/{tv}", dependencies=[Depends(own_page), Depends(remote_is_on)])

@@ -286,11 +286,12 @@ Everyone on your home network sees the same page.
 
 ### Use your phone as a remote
 
-Under **Watch here**, the page has a remote for the app. Open IPTV Me on a TV, and the remote appears. With more than one
-TV on, tap the one to control. It has the arrows, **OK**, **Back**, **Play/Pause** and the volume. **Search** opens a box,
+Open IPTV Me on a TV, and then tap **Remote** at the bottom of the page. The remote slides up over the page. To close it,
+swipe it down or tap outside it. With more than one TV on, tap the one to control. It has the arrows, **OK**, **Back**, **Play/Pause** and the volume. **Search** opens a box,
 so you can type on your phone instead of on the TV.
 
 - It works only while IPTV Me is on the screen. It can't turn the TV on, and can't control other apps or the home screen.
+- **Play/Pause** works for movies and series. Live TV can't pause, so the button is off then.
 - It can't hold a button down, so the menus that open with a long press need the TV's own remote.
 - The volume buttons change the TV's own volume. With [Button Guard](https://github.com/dreed47/button-guard) 0.7 or
   later set to a speaker, they change that speaker.
