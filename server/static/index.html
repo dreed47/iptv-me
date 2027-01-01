@@ -106,16 +106,16 @@ a { color: var(--go); }
 <div id="updateTop"></div>
 <div id="cast-page" role="tabpanel" aria-labelledby="tab-cast" hidden>
   <div id="castHome">
+    <section id="lookBox">
+      <h2>Look up anything</h2>
+      <p>Any show, movie or actor, also from Netflix or Apple TV.</p>
+      <input type="search" id="look" maxlength="100" autocomplete="off" placeholder="Show, movie or actor" aria-label="Find a show, movie or actor">
+      <div id="looked" aria-live="polite"></div>
+    </section>
     <section>
       <h2>Now playing</h2>
       <div class="pick" id="tvs" role="group" aria-label="Which TV" hidden></div>
       <div id="onTv"><p>Looking…</p></div>
-    </section>
-    <section id="lookBox">
-      <h2>Look up anything</h2>
-      <p>For Netflix, Apple TV and everything else. This page only sees what plays in IPTV Me.</p>
-      <input type="search" id="look" maxlength="100" autocomplete="off" placeholder="Show, movie or actor" aria-label="Find a show, movie or actor">
-      <div id="looked" aria-live="polite"></div>
     </section>
   </div>
   <section id="castMore" hidden>
@@ -653,7 +653,7 @@ $("all").onclick = () => { showAll = true; drawChannels(); };
 $("kind").onclick = e => { if (e.target.dataset.kind) { kind = e.target.dataset.kind; showAll = false; drawChannels(); } };
 // Cast: what the TVs play, any title or actor you look up, and what else someone was in.
 // The address holds what is open, as in #cast/person/12/Name, so the phone's own Back button works.
-let castDraw = 0, onTvs = [], tvPicked = null, tvShown = null, naming = false, lookTimer, lookDraw = 0;
+let castDraw = 0, onTvs = [], tvPicked = new URLSearchParams(location.search).get("tv"), tvShown = null, naming = false, lookTimer, lookDraw = 0;
 const scrolled = {};    // how far down each page was when you left it
 const cameFrom = {};    // which page opened each page
 const castGo = (what, number, name) => {

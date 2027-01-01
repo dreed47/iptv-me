@@ -265,8 +265,9 @@ looks for new episodes every night at 5 AM, every 12 hours, and within 5 minutes
 Open the server's address, `http://HOST:5110`, on a phone or tablet. It shows what is playing on your TVs, and
 four buttons:
 
-- **Watch**: the [Watch page](#watch-on-an-ipad), to watch on this phone or tablet.
-- **Cast**: who is in what the TV plays.
+- **Cast**: look up any show, movie or actor. To see who is in what a TV plays, tap that TV above the buttons.
+- **Watch here**: the [Watch page](#watch-on-an-ipad), to watch your favorite channels, and the series and movies on
+  your watchlist, on the device you are holding.
 - **Preferences**: the settings page. When this README says *the settings page*, open it here.
 - **Server**: IPTV Manager. Its menu then has a link back to this page.
 
@@ -286,13 +287,14 @@ The server has a simple page for a browser, made for an iPad: `http://HOST:5110/
 nothing can change by accident. In Safari, choose **Share** and then **Add to Home Screen** to give it its own icon.
 
 1. Choose your profile.
-2. Choose a movie or an episode under **Keep watching**, a series on your watchlist, or a channel under **On now**.
+2. Choose a movie or an episode under **Keep watching**, a series or a movie on your watchlist, or a channel
+   under **On now**.
 
 The page and the TV share your place in each movie and episode. Subtitles are on when the file has them in your language.
 You can turn them off in the player's menu, and the page remembers that.
 
-**On now** has the profile's favorite channels, from IPTV and from your antenna. The series are the ones on the profile's watchlist. Change both on
-the TV: hold **OK** on a channel, or open a series and add it to the watchlist. You can also choose favorite channels
+**On now** has the profile's favorite channels, from IPTV and from your antenna. The series and movies are the ones on the
+profile's watchlist. Change both on the TV: hold **OK** on a channel, or open a title and add it to the watchlist. You can also choose favorite channels
 under **Channels** on the settings page. **Keep watching** has movies you have not finished, and every series that the profile started.
 To remove one, tap its **✕**. It comes back when you play it again. **Undo** brings it back at once.
 

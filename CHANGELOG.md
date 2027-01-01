@@ -3,6 +3,13 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.49
+
+- On the page for your phone, the Watch button is now Watch here, and says what you find there: your favorite channels, and the series and movies on your watchlist.
+- On the same page, tap what a TV is playing to see who is in it. With two TVs on, each one opens its own cast.
+- Cast is now above Watch here. Its page starts with the box to look up any show, movie or actor, above the cast of what is playing.
+- Movies on your watchlist now show on the Watch page too. Before, only series did.
+
 ## 0.48
 
 - New switch on the settings page: Playback, then Get beta versions. With it on, you get new versions before everybody else. It's off unless you turn it on, because a beta can have problems.

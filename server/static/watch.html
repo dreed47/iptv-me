@@ -237,8 +237,11 @@ function drawHome(config, guide) {
   fill("keep", going.sort((a, b) => b.at - a.at).slice(0, 20).map(row => row.card));
   const poster = s => make("button", { className: "poster", onclick: () => goTo({ view: "show", id: s.id }) },
     art(s.poster, s.title, { isNew: s.new > 0 }), make("span", { className: "name", textContent: s.title }));
-  fill("listed", series.filter(s => s.listed).sort((a, b) => b.listed - a.listed).map(poster),
-    "Nothing here yet. On the TV, open a series and add it to your watchlist.");
+  const film = m => make("button", { className: "poster", onclick: () => playMovie(m) },
+    art(m.poster, m.title, { part: partOf(m) }), make("span", { className: "name", textContent: m.title }), make("small", { textContent: "Movie" }));
+  const listed = [...series.filter(s => s.listed).map(s => [s.listed, poster(s)]), ...movies.filter(m => m.listed).map(m => [m.listed, film(m)])];
+  fill("listed", listed.sort((a, b) => b[0] - a[0]).map(row => row[1]),
+    "Nothing here yet. On the TV, open a series or a movie and add it to your watchlist.");
   const byKey = new Map([...config.channels, ...config.antenna].map(c => [c.key ?? c.number, c]));
   const wanted = config.favorites.filter(k => byKey.has(k));
   const now = Date.now() / 1000;

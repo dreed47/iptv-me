@@ -29,10 +29,12 @@ h1 { font-size: 28px; }
 span { color: var(--soft); font-size: 16px; display: block; }
 b { display: block; overflow-wrap: anywhere; }
 #now { display: grid; gap: 12px; }
-#now > div { background: var(--card); border-radius: 14px; padding: 14px 16px; min-height: 54px; }
+#now > * { display: block; background: var(--card); border-radius: 14px; padding: 14px 16px; min-height: 54px; }
 #now .on { padding-left: 42px; position: relative; }
 #now .on::before { content: ""; position: absolute; left: 16px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--go); }
 #now b { font-size: 20px; }
+#now a { padding-right: 84px; }
+#now .go { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--go); font-weight: 600; }
 a { color: inherit; text-decoration: none; border: 1px solid var(--line); border-radius: 16px; -webkit-tap-highlight-color: transparent; }
 a:active { opacity: .7; }
 a:focus-visible { outline: 3px solid var(--go); outline-offset: 3px; }
@@ -57,12 +59,12 @@ nav b { font-size: 17px; } nav span { font-size: 14px; }
 <body>
 <header><img src="/static/icon-192.png?v=2" alt=""><h1>IPTV Me</h1></header>
 <div id="now" role="status"><div><span>Looking at your TVs…</span></div></div>
+<a class="big" id="cast" href="/settings#cast"><b>Cast</b><span id="castText">Look up any show, movie or actor</span></a>
 <div id="update" hidden>
   <div role="status"><b id="updateTitle"></b><span id="updateText"></span></div>
   <p id="updateButtons"><button type="button" id="yes"></button><button type="button" id="no" hidden>Not now</button></p>
 </div>
-<a class="big" id="watch" href="/watch"><b>Watch</b><span>Shows and news on this phone or tablet</span></a>
-<a class="big" href="/settings#cast"><b>Cast</b><span>Who is in what you’re watching</span></a>
+<a class="big" id="watch" href="/watch"><b>Watch here</b><span>On this device: your favorite channels, and the series and movies on your watchlist</span></a>
 <div id="tip" hidden>
   <b>Add this page to your phone</b>
   <span id="how"></span>
@@ -84,10 +86,12 @@ async function get(path) {
 }
 
 // Names and titles come from outside, so they are only ever set as text.
-function card(on, ...lines) {
-  const box = document.createElement("div");
+function card(link, on, ...lines) {
+  const box = document.createElement(link ? "a" : "div");
+  if (link) box.href = link;
   box.className = on ? "on" : "";
   box.append(...lines.filter(([, text]) => text).map(([tag, text]) => Object.assign(document.createElement(tag), { textContent: text })));
+  if (link) box.append(Object.assign(document.createElement("span"), { className: "go", textContent: "Cast ›" }));
   return box;
 }
 
@@ -96,10 +100,12 @@ async function drawNow() {
   if (document.hidden) return;
   let cards;
   try {
-    const { playing } = await get("/api/playing");
-    cards = playing.map(p => [true, ["span", `Playing on ${p.tv}`], ["b", p.title], ["span", p.detail]]);
-    if (!cards.length) cards = [[false, ["span", "No TV is playing"]]];
-  } catch { cards = [[false, ["span", "The IPTV Me server doesn’t answer. Trying again…"]]]; }
+    const { playing, cast } = await get("/api/playing");
+    $("castText").textContent = cast ? "Look up any show, movie or actor" : "Who is in what your TV plays";
+    // Each TV opens its own cast. A game has none, and without the TMDB key nothing has.
+    cards = playing.map(p => [cast && p.kind !== "game" && `/settings?tv=${encodeURIComponent(p.id)}#cast`, true, ["span", `Playing on ${p.tv}`], ["b", p.title], ["span", p.detail]]);
+    if (!cards.length) cards = [[null, false, ["span", "No TV is playing"]]];
+  } catch { cards = [[null, false, ["span", "The IPTV Me server doesn’t answer. Trying again…"]]]; }
   const next = JSON.stringify(cards);
   if (next === shown) return;            // so a screen reader hears only what changed
   shown = next;

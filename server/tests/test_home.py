@@ -22,7 +22,7 @@ class HomeTest(unittest.TestCase):
         self.assertEqual(self.home.status_code, 200)
         self.assertEqual(self.home.headers["cache-control"], "no-cache")
         links = re.findall(r'<a [^>]*href="([^"]+)"', self.home.text)
-        self.assertEqual(links, ["/watch", "/settings#cast", "/settings#profiles"])
+        self.assertEqual(links, ["/settings#cast", "/watch", "/settings#profiles"])
         settings = self.http.get("/settings").text
         for link in links:
             page, _, tab = link.partition("#")
