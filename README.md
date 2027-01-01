@@ -124,6 +124,9 @@ are on now or later today, movies and series. A show that starts later opens its
 include everything your IPTV provider has, and so does **More channels**. A wrong letter or two still finds the title, and "and" finds "&".
 A kids profile finds only what it is allowed to see.
 
+Search finds games too, in every sport on the **Games** page. Type a city, a team or both. Press OK to watch a game
+that is on, or to open a later one on the **Games** page. A kids profile has no games.
+
 **More channels** are the ones that aren't in IPTV Manager's list. Press OK to watch one. Hold OK to add it
 to your own channels: it gets a star, and shows on **Home** and in **Live TV** for your profile only. Take the star
 off and it leaves. Adding one doesn't change IPTV Manager's list, Plex or Jellyfin.

@@ -145,6 +145,8 @@ data class Game(
     val id: String, val title: String, val start: Instant, val live: Boolean, val mine: Boolean,
     val networks: String, val options: List<GameOption>, val antenna: List<Channel> = emptyList(),
     val antennaOther: Boolean = false,
+    /** Both teams with their place, such as "Pittsburgh Steelers". Empty from an older settings server. */
+    val teams: List<String> = emptyList(),
 ) {
     val playable get() = options.isNotEmpty() || antenna.isNotEmpty()
 }
@@ -237,6 +239,7 @@ fun parseGames(json: String): Games {
                     .map { GameOption(cleanName(it.getString("label")), it.getString("path"), it.getBoolean("other_game")) },
                 antenna = antennaChannels(g),
                 antennaOther = (g.optJSONArray("antenna") ?: JSONArray()).objects().any { it.optBoolean("other_game") },
+                teams = g.optJSONArray("full")?.let { names -> (0 until names.length()).map { names.getString(it) } } ?: emptyList(),
             )
         },
         if (o.isNull("problem")) null else o.getString("problem"),

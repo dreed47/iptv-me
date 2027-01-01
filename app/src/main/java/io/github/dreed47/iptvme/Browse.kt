@@ -375,9 +375,12 @@ fun rememberPicture(url: String): ImageRequest {
 fun pictureRequest(context: Context, url: String): ImageRequest = ImageRequest.Builder(context).data(url)
     .httpHeaders(NetworkHeaders.Builder().set("User-Agent", "Mozilla/5.0").build()).build()
 
-/** Reads the schedule again every minute, so "Live now" stays true while the list is open. */
+/**
+ * Reads the schedule again every minute, so "Live now" stays true while the list is open.
+ * With [found], a game from the search opened the page, and Back returns to the search at once.
+ */
 @Composable
-fun GamesScreen(server: Server, sport: Sport, last: String?, onTeams: () -> Unit, onPick: (Game) -> Unit) {
+fun GamesScreen(server: Server, sport: Sport, last: String?, found: Boolean, onTeams: () -> Unit, onPick: (Game) -> Unit) {
     var games by remember { mutableStateOf<Games?>(null) }
     var problem by remember { mutableStateOf("") }
     LaunchedEffect(server, sport) {
@@ -415,7 +418,7 @@ fun GamesScreen(server: Server, sport: Sport, last: String?, onTeams: () -> Unit
         if (rows.isNotEmpty()) {
             val top = remember { FocusRequester() }
             val state = rememberLazyListState((start - 2).coerceAtLeast(0))
-            BackToTop(state.canScrollBackward) {
+            BackToTop(state.canScrollBackward && !found) {
                 state.scrollToItem(0)
                 top.requestSoon()
             }

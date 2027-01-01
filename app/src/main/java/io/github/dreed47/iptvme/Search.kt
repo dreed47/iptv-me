@@ -84,12 +84,14 @@ data class SearchResults(
     val movies: List<Movie> = emptyList(), val series: List<Series> = emptyList(),
     /** Channels from outside the house list. */
     val more: List<Channel> = emptyList(),
+    val games: List<TeamGame> = emptyList(),
 ) {
-    val empty get() = channels.isEmpty() && airings.isEmpty() && movies.isEmpty() && series.isEmpty()
+    val empty get() = games.isEmpty() && channels.isEmpty() && airings.isEmpty() && movies.isEmpty() && series.isEmpty()
 }
 
 /** Everything the app itself can search. Making one takes a moment on a slow TV, so make it, and use it, off the main thread. */
-class SearchIndex(channels: List<Channel>, guide: Guide, movies: List<Movie>, series: List<Series>) {
+class SearchIndex(channels: List<Channel>, guide: Guide, movies: List<Movie>, series: List<Series>, games: List<TeamGame> = emptyList()) {
+    private val games = Split(games.sortedWith(compareBy({ !it.game.live }, { it.game.start }))) { listOf(it.game.title) + it.game.teams }
     private val channels = Split(channels) { listOf(it.name, it.network.orEmpty(), it.number) }
     private val airings = Split(channels.flatMap { c -> guide[c.key].orEmpty().map { Airing(c, it) } }) { listOf(it.show.title, it.show.episode) }
     private val movies = split(movies)
@@ -102,6 +104,7 @@ class SearchIndex(channels: List<Channel>, guide: Guide, movies: List<Movie>, se
         fun look(wanted: List<String>, together: Boolean, fits: (String, String) -> Boolean) = SearchResults(
             typed, channels.matching(wanted, together, fits), soonest(airings.matching(wanted, together, fits), now, end),
             movies.matching(wanted, together, fits), series.matching(wanted, together, fits),
+            games = games.matching(wanted, together, fits).sortedBy { !it.game.live },
         )
         return look(words, false, starts).takeUnless { it.empty } ?: look(telling, true, starts).takeUnless { it.empty } ?: look(telling, true, nearly)
     }

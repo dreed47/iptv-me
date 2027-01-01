@@ -246,7 +246,7 @@ Tell the user, in a few lines:
   teams and playback
 - to give the server an icon on a phone: open `$ME`, then choose **Share** and **Add to Home Screen** on an iPhone, or **⋮** and **Add to Home screen** on Android. It leads to watching, the cast, the settings and IPTV Manager
 - to watch movies, series and live channels on an iPad: open `$ME/watch` in Safari, then choose **Share** and **Add to Home Screen**. One device at a time
-- on the TV: hold OK on a channel to make it a favorite, and hold OK on a favorite to move or remove it; while watching, press Left for the channel list and OK for options; hold Back from anywhere to search, and hold OK on a channel under **More channels** to add it
+- on the TV: hold OK on a channel to make it a favorite, and hold OK on a favorite to move or remove it; while watching, press Left for the channel list and OK for options; hold Back from anywhere to search, type a city or a team in the search to find its next game, and hold OK on a channel under **More channels** to add it
 - how many people can watch at once
 - how to update the app: the menu bar on the TV shows a button when a new version is ready. The first time, the TV
   asks if IPTV Me may install apps. Some TVs then close the app: open it and choose **Update to** again

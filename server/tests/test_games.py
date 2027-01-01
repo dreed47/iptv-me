@@ -275,6 +275,13 @@ class OtherSportsTest(unittest.TestCase):
             bowl("2", tbd, tbd)]}, "ncaaf")
         self.assertEqual([(g["title"], g["networks"]) for g in found], [("Oklahoma St vs Texas", ["ESPN"])])
         self.assertEqual(found[0]["names"][0], ["Oklahoma St", "Oklahoma State"])
+        self.assertEqual(found[0]["full"], ["Oklahoma State Cats", "Texas Cats"])
+
+    def test_full_names_for_the_search(self):
+        self.assertEqual(games.full_name({"abbreviation": "PIT", "name": "Steelers", "location": "Pittsburgh",
+                                          "displayName": "Pittsburgh Steelers"}), "Pittsburgh Steelers")
+        self.assertEqual(games.full_name({"abbreviation": "PIT", "name": "Steelers"}), "Steelers")
+        self.assertEqual(games.full_name({"abbreviation": "PIT"}), "PIT")
 
     def test_more_networks(self):
         lineup = [{"number": str(n), "name": name} for n, name in enumerate((

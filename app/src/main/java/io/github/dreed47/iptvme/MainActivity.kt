@@ -164,6 +164,7 @@ private const val YOUTUBE = "com.google.android.youtube.tv"
 private const val GUIDE_FRESH_MILLIS = 30 * 60_000L
 private const val HOME_RETRY_MILLIS = 15_000L
 private const val SEARCH_LETTERS = 2
+private const val GAMES_MILLIS = 60_000L         // the settings server keeps its answer this long
 private const val TYPING_MILLIS = 500L         // a pause this long means the viewer stopped typing
 
 /** Finds out who is watching, then shows the app for that person. A higher [visit] asks again. */
@@ -288,6 +289,8 @@ private fun App(
     var sport by remember { mutableStateOf(NFL) }
     var watched by remember { mutableStateOf(false) }       // the player opened after the last visit to the menu bar
     var lastGame by remember { mutableStateOf<String?>(null) }
+    var gamesFrom by remember { mutableStateOf(Screen.SPORTS) }     // where Back goes from the games
+    var gamesFound by remember(server) { mutableStateOf(emptyMap<Sport, List<Game>>()) }    // for the search
     var teamsFrom by remember { mutableStateOf(Screen.GAMES) }      // where Back goes from the teams
     var gamePreset by remember {
         mutableStateOf(Preset.entries.find { it.name == prefs.getString("preset.games", null) } ?: Preset.SMOOTH)
@@ -492,7 +495,7 @@ private fun App(
         if (wanted.length < SEARCH_LETTERS) {
             foundFor = null
             found = Streaming()
-            searching = if (wanted.isEmpty()) "Type the name of a channel, show, movie or series" else ""
+            searching = if (wanted.isEmpty()) if (kids) "Type the name of a channel, show, movie or series" else "Type the name of a team, channel, show, movie or series" else ""
             return@LaunchedEffect
         }
         if (kids) {                                  // only what is already on their pages
@@ -824,6 +827,12 @@ private fun App(
     suspend fun teamGames(): List<Pair<Sport, Games>> = coroutineScope {
         config?.sports.orEmpty().map { s -> async { tryRead { server.games(s) }?.let { s to it } } }.awaitAll().filterNotNull()
     }
+    LaunchedEffect(server, visible, searchOn, kids) {
+        while (visible && searchOn && !kids) {
+            gamesFound = gamesFound + teamGames().associate { (sport, games) -> sport to games.games }   // one that didn't answer keeps its games
+            delay(GAMES_MILLIS)
+        }
+    }
     fun openTeam() {
         if (kids) return say("Games aren't on a kids profile")
         say("Looking for your team's game")
@@ -845,6 +854,7 @@ private fun App(
                 screen = Screen.GAMES
             }
             sport = team.sport
+            gamesFrom = Screen.SPORTS
             lastGame = game.id
             jump++
         }
@@ -897,7 +907,7 @@ private fun App(
         val from = if (screen == Screen.MOVIE) movieFrom else if (screen == Screen.SHOW) showFrom else null
         if (from == Screen.CAST && trail.isNotEmpty()) backToCast()
         else screen = when (screen) {
-            Screen.GAMES -> Screen.SPORTS
+            Screen.GAMES -> gamesFrom
             Screen.TEAMS -> teamsFrom
             Screen.MOVIE -> movieFrom
             Screen.SHOW -> showFrom
@@ -1053,14 +1063,14 @@ private fun App(
                 }
                 Screen.SPORTS -> {
                     val sports = c?.sports ?: listOf(NFL)
-                    MenuScreen("Pick a sport", sports.map { it.name to { sport = it; screen = Screen.GAMES } }, start = sports.indexOf(sport).coerceAtLeast(0), top = 8.dp)
+                    MenuScreen("Pick a sport", sports.map { it.name to { sport = it; gamesFrom = Screen.SPORTS; screen = Screen.GAMES } }, start = sports.indexOf(sport).coerceAtLeast(0), top = 8.dp)
                 }
                 Screen.TEAM_SPORTS -> MenuScreen("Which sport do you follow?", c?.sports.orEmpty().map { it.name to { sport = it; teamsFrom = Screen.TEAM_SPORTS; screen = Screen.TEAMS } }, top = 8.dp)
                 Screen.TEAMS -> TeamsScreen(server, sport, c?.teams?.get(sport.key).orEmpty()) { code, on ->
                     config = config?.withTeam(sport, code, on)
                     server.saveTeam(sport, code, on)
                 }
-                Screen.GAMES -> key(jump) { GamesScreen(server, sport, lastGame, onTeams = { teamsFrom = Screen.GAMES; screen = Screen.TEAMS }) { g ->
+                Screen.GAMES -> key(jump) { GamesScreen(server, sport, lastGame, gamesFrom == Screen.SEARCH, onTeams = { teamsFrom = Screen.GAMES; screen = Screen.TEAMS }) { g ->
                     lastGame = g.id
                     playing = Playing.game(g)
                 } }
@@ -1073,11 +1083,22 @@ private fun App(
                     }
                 }
                 Screen.SEARCH -> if (c != null) SearchScreen(
+                    if (kids) emptyList() else remember(gamesFound) { gamesFound.flatMap { (sport, games) -> games.map { TeamGame(sport, it) } } },
                     c.all, guide ?: emptyMap(), withFound(library?.mine.orEmpty(), kidsTitles.filterIsInstance<Movie>()),
                     withFound(seriesLibrary?.mine.orEmpty(), kidsTitles.filterIsInstance<Series>()),
                     if (kids) emptyList() else found.rows.flatMap { it.titles }, foundFor,
                     more, moreFor, if (kids) null else { { favorite(it) } }, searched, searching.ifEmpty { moreSearching }, typed, picked, listening, onListening = { listening = false },
-                    onType = { typed = it }, onPick = { picked = it }, onList = { list(it) }, onChannel = { watch(it) },
+                    onType = { typed = it }, onPick = { picked = it }, onList = { list(it) },
+                    onGame = { (of, game) ->
+                        if (game.live && game.playable) playing = Playing.game(game)
+                        else {
+                            sport = of
+                            lastGame = game.id
+                            gamesFrom = Screen.SEARCH
+                            screen = Screen.GAMES
+                        }
+                    },
+                    onChannel = { watch(it) },
                 ) {
                     if (it is Series) openShow(it.id, Screen.SEARCH)
                     else {

@@ -1,5 +1,6 @@
 package io.github.dreed47.iptvme
 
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
@@ -19,6 +20,24 @@ class SearchTest {
         assertEquals(listOf(movies), found("171"))
         assertTrue(found("").isEmpty())
         assertTrue(found("ews").isEmpty())
+    }
+
+    @Test fun gamesAreFoundByCityOrTeamAndTheOnesOnNowComeFirst() {
+        fun game(id: String, title: String, start: String, live: Boolean, vararg teams: String) =
+            TeamGame(Sport("nfl", "NFL"), Game(id, title, Instant.parse(start), live, false, "", emptyList(), teams = teams.toList()))
+        val games = listOf(
+            game("late", "Steelers at Ravens", "2027-01-10T18:00:00Z", false, "Pittsburgh Steelers", "Baltimore Ravens"),
+            game("next", "Steelers at Titans", "2027-01-03T18:00:00Z", false, "Pittsburgh Steelers", "Tennessee Titans"),
+            game("on", "Jets at Titans", "2027-01-04T18:00:00Z", true, "New York Jets", "Tennessee Titans"),
+            game("old", "Bears at Lions", "2027-01-03T18:00:00Z", false),
+        )
+        fun found(typed: String) = SearchIndex(emptyList(), emptyMap(), emptyList(), emptyList(), games).search(typed, 0)
+        for (typed in listOf("pittsburgh", "steelers", "Pittsburgh Steelers", "steel"))
+            assertEquals(typed, listOf("next", "late"), found(typed).games.map { it.game.id })
+        assertEquals(listOf("on", "next"), found("tennessee").games.map { it.game.id })
+        assertEquals(listOf("old"), found("bears").games.map { it.game.id })
+        assertFalse(found("bears").empty)
+        assertTrue(found("chicago").empty)
     }
 
     @Test fun foundChannelsAreNarrowedWhileTyping() {

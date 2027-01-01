@@ -91,13 +91,14 @@ class ConfigTest {
     @Test fun readsGames() {
         val g = parseGames(
             """{"problem":null,"games":[{"id":"1","title":"Panthers at Steelers","start":"2026-12-27T18:00Z","live":false,
-            "mine":true,"teams":["CAR","PIT"],"networks":["Fox"],"options":[
+            "mine":true,"teams":["CAR","PIT"],"full":["Carolina Panthers","Pittsburgh Steelers"],"networks":["Fox"],"options":[
             {"label":"Game channel","path":"/api/tv/channels/7/stream","other_game":false},
             {"label":"FOX","path":"/auto/v9","other_game":true}]}]}"""
         )
         assertNull(g.problem)
         assertEquals(Instant.parse("2026-12-27T18:00:00Z"), g.games[0].start)
         assertEquals("Fox", g.games[0].networks)
+        assertEquals(listOf("Carolina Panthers", "Pittsburgh Steelers"), g.games[0].teams)
         assertEquals(GameOption("FOX", "/auto/v9", true), g.games[0].options[1])
         assertEquals(emptyList<String>(), g.idle)               // an older settings server has no such list
     }
@@ -140,6 +141,7 @@ class ConfigTest {
             "mine":true,"networks":["Fox"],"options":[{"label":"Game channel","path":"/s/7","other_game":false}],
             "antenna":[{"key":"ant:8.1","number":"8.1","name":"FOX","url":"http://box.example/v8.1","preset":null,"other_game":true}]}]}"""
         ).games[0]
+        assertEquals(emptyList<String>(), g.teams)              // an older settings server sends no full names
         val p = Playing.game(g)
         assertEquals(listOf("Antenna 8.1 FOX (may show a different game)", "IPTV: Game channel"), p.options.map { it.note })
         assertEquals("ant:8.1", p.option.channel.key)

@@ -90,6 +90,12 @@ def team_names(team, sport):
     return list(dict.fromkeys(names))
 
 
+def full_name(team):
+    """The place and the name, such as "Pittsburgh Steelers", so a viewer can search for either."""
+    parts = team.get("displayName") or " ".join(filter(None, (team.get("location"), team.get("name"))))
+    return parts or team["abbreviation"]
+
+
 def parse_schedule(data, sport="nfl"):
     games = []
     for event in data["events"]:
@@ -107,6 +113,7 @@ def parse_schedule(data, sport="nfl"):
                 "state": event["status"]["type"]["state"],
                 "title": f"{away[0]} {'vs' if match.get('neutralSite') and sport == 'ncaaf' else 'at'} {home[0]}",
                 "names": [away, home],
+                "full": [full_name(teams["away"]), full_name(teams["home"])],
                 "teams": codes,
                 "networks": [n for b in match.get("broadcasts") or [] if b.get("market", "national") == "national"
                              for n in b.get("names") or []],
@@ -369,6 +376,7 @@ class Games:
                     problem = "IPTV Manager is not answering"
             games.append({
                 "id": game["id"], "title": game["title"], "start": game["start"],
+                "full": game.get("full") or [],        # a schedule saved by an older version has none
                 "live": game["state"] == "in" or (not fresh and start <= now),
                 "teams": game["teams"], "networks": game["networks"],
                 "options": game_channels(game, channels, sport, now) + network_channels(game, lineup, sport),

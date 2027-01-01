@@ -5,6 +5,7 @@ The notes of each version appear on the TV and on the settings page, so they are
 
 ## 0.50
 
+- Search finds games. Type a city, a team or both, such as "pittsburgh steelers", and a Games row shows what is on now and what comes up. Press OK to watch a game that is on, or to open a later one on the Games page. Kids profiles don't have it, the same as the Games page.
 - Search waits until you stop typing, then looks once. Before, every letter started a new search, and a lot of them together could stop what the TVs were playing.
 - If you installed both apps with one command, this comes with IPTV Manager 0.9, which also keeps searches from getting in the way of live TV. The Update now button gets both.
 

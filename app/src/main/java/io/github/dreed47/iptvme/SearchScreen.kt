@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
 
 private const val TYPING_PAUSE_MILLIS = 350L
 private const val ASSISTANT_MILLIS = 500L
@@ -79,7 +80,7 @@ class SearchMemory {
 private class Results(val name: String, val keys: List<String>, val tile: @Composable (Int, Modifier) -> Unit)
 
 /**
- * One search for everything: channels, what is on them, movies and series. [movies] and [series] are the viewer's own titles,
+ * One search for everything: games, channels, what is on them, movies and series. [games] is empty for kids. [movies] and [series] are the viewer's own titles,
  * [others] is what the provider has for the words [othersFor], and [status] says how that search is going. [more] and [moreFor]
  * are the same for channels from outside the house list. [onFavorite] is null for kids. [typed] follows the
  * text box after a short pause. [last] is the result that was open, so coming back lands on it. [onPick] gets the key of a
@@ -87,17 +88,17 @@ private class Results(val name: String, val keys: List<String>, val tile: @Compo
  */
 @Composable
 fun SearchScreen(
-    channels: List<Channel>, guide: Guide, movies: List<Movie>, series: List<Series>, others: List<Title>, othersFor: String?,
+    games: List<TeamGame>, channels: List<Channel>, guide: Guide, movies: List<Movie>, series: List<Series>, others: List<Title>, othersFor: String?,
     more: List<Channel>, moreFor: String?, onFavorite: ((Channel) -> Unit)?, memory: SearchMemory, status: String, typed: String, last: String?, listen: Boolean, onListening: () -> Unit, onType: (String) -> Unit, onPick: (String) -> Unit, onList: (Title) -> Unit,
-    onChannel: (Channel) -> Unit, onTitle: (Title) -> Unit,
+    onGame: (TeamGame) -> Unit, onChannel: (Channel) -> Unit, onTitle: (Title) -> Unit,
 ) {
     val now = rememberNow()
     var text by remember { mutableStateOf(typed) }
     val words = typed.trim()
     var index by remember { mutableStateOf<SearchIndex?>(null) }
-    LaunchedEffect(channels, memory.dropped, guide, movies, series) {
+    LaunchedEffect(games, channels, memory.dropped, guide, movies, series) {
         val all = channels + memory.dropped.filter { d -> channels.none { it.key == d.key } }
-        index = withContext(Dispatchers.Default) { SearchIndex(all, guide, movies, series) }
+        index = withContext(Dispatchers.Default) { SearchIndex(all, guide, movies, series, games) }
     }
     LaunchedEffect(index, words, others, othersFor, more, moreFor, now) {
         val from = index ?: return@LaunchedEffect
@@ -144,6 +145,13 @@ fun SearchScreen(
         }
     }
     val rows = listOf(
+        Results("Games", results.games.map { it.key }) { i, modifier ->
+            val g = results.games[i]
+            GameTile(g, now, modifier.width(350.dp)) {
+                onPick(g.key)
+                onGame(g)
+            }
+        },
         channels("Channels", results.channels), channels("More channels", results.more),
         Results("On now or later today", airings.map { it.key }) { i, modifier ->
             val a = airings[i]
@@ -261,6 +269,23 @@ fun SearchScreen(
     LaunchedEffect(Unit) {
         val to = if (back) result else box
         bar?.arrive(to) ?: to.requestSoon()
+    }
+}
+
+/** A game in the results. One that isn't on yet says when it starts. */
+@Composable
+private fun GameTile(g: TeamGame, now: Long, modifier: Modifier, onPick: () -> Unit) {
+    Button(
+        onPick, modifier.height(tall(100)),
+        shape = ButtonDefaults.shape(RoundedCornerShape(12.dp)), scale = ButtonDefaults.scale(focusedScale = 1.03f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.fillMaxSize(), Arrangement.Center) {
+            Text(g.game.title, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val time = if (g.game.live) "Live now" else gameTime(g.game.start, Instant.ofEpochSecond(now))
+            Text(time, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            val where = if (g.game.playable) g.game.networks else "No channel yet"
+            Text(listOf(g.sport.name, where).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
