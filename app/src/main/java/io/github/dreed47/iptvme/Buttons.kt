@@ -15,8 +15,8 @@ enum class ButtonAction(val alias: String) {
     }
 }
 
-/** One press of a button. A second press for the same thing is a new one. */
-class ButtonPress(val action: ButtonAction)
+/** One press of a button. A second press for the same thing is a new one. A search can bring its [words] along. */
+class ButtonPress(val action: ButtonAction, val words: String = "")
 
 data class TeamGame(val sport: Sport, val game: Game) {
     val key get() = "g:${sport.key}:${game.id}"

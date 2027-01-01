@@ -311,7 +311,12 @@ fun MoviePlayerScreen(
     BackHandler { if (menu && more) more = false else if (menu) closeMenu() else onClose() }
     LaunchedEffect(presses) { if (presses > 0) { bar = true; delay(4_000); bar = false } }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent { e ->
+        // The button that paused the movie also plays it again.
+        if (!menu || covered || (e.key != Key.MediaPlayPause && e.key != Key.MediaPlay)) return@onPreviewKeyEvent false
+        if (e.type == KeyEventType.KeyUp) closeMenu()
+        true
+    }) {
         AndroidView(
             factory = { PlayerView(it).apply { useController = false; isFocusable = false } },
             update = { it.player = film.player },

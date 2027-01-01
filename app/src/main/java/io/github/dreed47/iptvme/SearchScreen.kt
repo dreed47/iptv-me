@@ -84,12 +84,12 @@ private class Results(val name: String, val keys: List<String>, val tile: @Compo
  * [others] is what the provider has for the words [othersFor], and [status] says how that search is going. [more] and [moreFor]
  * are the same for channels from outside the house list. [onFavorite] is null for kids. [typed] follows the
  * text box after a short pause. [last] is the result that was open, so coming back lands on it. [onPick] gets the key of a
- * result before it opens. [listen] empties the text box and opens the keyboard, where the mic button types what it hears.
+ * result before it opens. [sent] holds words that came from the phone, until [onSent]. [listen] empties the text box and opens the keyboard, where the mic button types what it hears.
  */
 @Composable
 fun SearchScreen(
     games: List<TeamGame>, channels: List<Channel>, guide: Guide, movies: List<Movie>, series: List<Series>, others: List<Title>, othersFor: String?,
-    more: List<Channel>, moreFor: String?, onFavorite: ((Channel) -> Unit)?, memory: SearchMemory, status: String, typed: String, last: String?, listen: Boolean, onListening: () -> Unit, onType: (String) -> Unit, onPick: (String) -> Unit, onList: (Title) -> Unit,
+    more: List<Channel>, moreFor: String?, onFavorite: ((Channel) -> Unit)?, memory: SearchMemory, status: String, typed: String, last: String?, sent: ButtonPress?, onSent: () -> Unit, listen: Boolean, onListening: () -> Unit, onType: (String) -> Unit, onPick: (String) -> Unit, onList: (Title) -> Unit,
     onGame: (TeamGame) -> Unit, onChannel: (Channel) -> Unit, onTitle: (Title) -> Unit,
 ) {
     val now = rememberNow()
@@ -188,6 +188,14 @@ fun SearchScreen(
     fun go() {
         onType(text)
         going = true
+    }
+    LaunchedEffect(sent) {
+        if (sent == null) return@LaunchedEffect
+        text = sent.words
+        picked = null
+        box.requestFocus()                                      // in case nothing matches
+        go()
+        onSent()
     }
     val window = LocalWindowInfo.current
     val view = LocalView.current

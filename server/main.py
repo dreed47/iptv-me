@@ -16,7 +16,7 @@ from typing import Annotated, Literal
 from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 import nearby
 from adding import Adding, fetch_channels, fetch_current, fetch_kept_guide, wanted
@@ -29,6 +29,7 @@ from guide import AddedGuide, Guide
 from inside import reach, use
 from movies import DETAILS_PAUSE_SECONDS, FINISHED_PART, STARTED_SECONDS, WATCH_SECONDS, Movies, pick_title, fetch_movie, fetch_movies
 from playing import Playing
+from remote import Full, Remote
 from series import Series, fetch_series, fetch_series_list
 from store import ANTENNA, CHARACTERS, FEED, LANGUAGES, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, character_address, check_address
 from streaming import CREDIT, KidsStreaming, Streaming, check_key, fetch_tmdb, find_titles, with_library
@@ -246,6 +247,23 @@ class TvName(BaseModel):
     name: str = Field(max_length=40)                        # empty for the TV's own name
 
 
+class Tap(BaseModel):
+    """One button of the remote, or words to search for."""
+    key: Literal["up", "down", "left", "right", "ok", "back", "play", "louder", "quieter"] | None = None
+    search: str | None = Field(default=None, max_length=100)
+
+    @field_validator("search")
+    @classmethod
+    def one_line(cls, text):
+        return text and " ".join(text.split())
+
+    @model_validator(mode="after")
+    def one_of_them(self):
+        if bool(self.key) == bool(self.search):
+            raise ValueError("send a key or words to search for")
+        return self
+
+
 class OnTv(BaseModel):
     tv: str = Field(max_length=60)                          # the name of the TV
     kind: Literal["live", "movie", "series", "game"]
@@ -351,6 +369,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     asking = ThreadPoolExecutor(4, "episodes")
     pin_check = PinCheck(store)
     playing = Playing()
+    remote = Remote()
     updates = updates or Updates(on=False)      # only the real app looks for releases
     updates.follow(store.settings()["beta"])
     button = button or Button()
@@ -1209,6 +1228,38 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             title = one_title(sources["manager"].address(), what["kind"], what["id"], person["id"])
             groups = from_tmdb(cast.of, what["kind"], title, what["season"], what["episode"]) if title else []
         return {"groups": groups, "credit": CREDIT}
+
+    def remote_is_on():
+        if not store.settings()["remote"]:
+            raise HTTPException(404, "The remote is turned off in the settings")
+
+    def own_page(x_iptv_me: Annotated[str, Header()] = ""):
+        # Other websites can't send this header, so a page somewhere else can't press buttons here.
+        if not x_iptv_me:
+            raise HTTPException(403, "Only the IPTV Me page and the TV app can do this")
+
+    @app.get("/api/remote")
+    def remote_tvs():
+        """The TVs that the remote can reach: those with the app open."""
+        if not store.settings()["remote"]:
+            return {"on": False, "tvs": []}
+        names = store.tv_names()
+        return {"on": True, "tvs": [{"id": tv, "name": names.get(name, name)} for tv, name in remote.tvs().items()]}
+
+    # These two are async because a TV waits in the first one. A waiting TV must not use up a thread.
+    @app.get("/api/remote/{tv}", dependencies=[Depends(own_page), Depends(remote_is_on)])
+    async def remote_listen(request: Request, tv: Annotated[str, Path(min_length=8, max_length=64)], name: Annotated[str, Query(min_length=1, max_length=60)]):
+        """For the TV app: what was tapped. The answer waits for a tap."""
+        try:
+            return {"taps": await remote.listen(tv, name, request.is_disconnected)}
+        except Full:
+            raise HTTPException(503, "Too many TVs")
+
+    @app.post("/api/remote/{tv}", dependencies=[Depends(own_page), Depends(remote_is_on)])
+    async def remote_tap(tv: Annotated[str, Path(max_length=64)], body: Tap):
+        if not remote.tap(tv, {"key": body.key} if body.key else {"search": body.search}):
+            raise HTTPException(404, "IPTV Me isn't open on that TV")
+        return {"ok": True}
 
     @app.get("/api/lookup")
     def look_up(person: GrownUp, q: str = Query(min_length=2, max_length=100)):

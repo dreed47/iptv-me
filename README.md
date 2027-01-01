@@ -282,7 +282,19 @@ To give it an icon next to your other apps (the page shows these steps on a phon
 - **iPhone or iPad**: in Safari, choose **Share**, and then **Add to Home Screen**.
 - **Android**: in Chrome, open the **⋮** menu, and then choose **Add to Home screen**.
 
-Everyone on your home network sees the same four buttons.
+Everyone on your home network sees the same page.
+
+### Use your phone as a remote
+
+Under **Watch here**, the page has a remote for the app. Open IPTV Me on a TV, and the remote appears. With more than one
+TV on, tap the one to control. It has the arrows, **OK**, **Back**, **Play/Pause** and the volume. **Search** opens a box,
+so you can type on your phone instead of on the TV.
+
+- It works only while IPTV Me is on the screen. It can't turn the TV on, and can't control other apps or the home screen.
+- It can't hold a button down, so the menus that open with a long press need the TV's own remote.
+- The volume buttons change the TV's own volume. With [Button Guard](https://github.com/dreed47/button-guard) 0.7 or
+  later set to a speaker, they change that speaker.
+- Anyone on your home network can use it. To turn it off, use the settings page, under **Playback**.
 
 ## Watch on an iPad
 

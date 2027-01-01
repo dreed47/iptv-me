@@ -86,7 +86,12 @@ class MainActivity : ComponentActivity() {
         }
         setContent { MaterialTheme(colorScheme = darkColorScheme()) {
             CompositionLocalProvider(LocalIdle provides idle) {
-                Household(request, visit, mic, held, press, { press = null }, onScreen, untouched, idle)
+                // The remote on the phone page. Back doesn't go through the keys: newer Android versions wouldn't pass it on.
+                Household(request, visit, mic, held, press, { press = null }, onScreen, untouched, idle) { server ->
+                    RemoteControl(server, onScreen, idle, window.decorView, { onBackPressedDispatcher.onBackPressed() }) {
+                        press = ButtonPress(ButtonAction.SEARCH, it)
+                    }
+                }
             }
         } }
     }
@@ -171,7 +176,7 @@ private const val TYPING_MILLIS = 500L         // a pause this long means the vi
 @Composable
 private fun Household(
     request: String?, visit: Int, mic: Int, held: Int, press: ButtonPress?, onPressed: () -> Unit, visible: Boolean, untouched: Untouched,
-    idle: Idle,
+    idle: Idle, remote: @Composable (Server) -> Unit,
 ) {
     val prefs = LocalContext.current.getSharedPreferences("settings", Context.MODE_PRIVATE)
     var address by remember { mutableStateOf(prefs.getString("server", null) ?: fullAddress(BuildConfig.SERVER)) }
@@ -219,6 +224,7 @@ private fun Household(
         if (tried && person == null && asking == null) people?.all?.singleOrNull()?.let { pick(it) }
     }
     BackHandler(changing && address.isNotEmpty()) { changing = false }
+    remote(server)
 
     Box(Modifier.fillMaxSize().background(Color(0xFF0B1620))) {
         val p = person
@@ -305,6 +311,7 @@ private fun App(
     var movieFrom by remember { mutableStateOf(Screen.MOVIES) }
     var typed by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf<String?>(null) }     // the search result that was opened last
+    var sent by remember { mutableStateOf<ButtonPress?>(null) }         // words from the phone, for an open search page too
     var listening by remember { mutableStateOf(false) }      // the mic button or holding Back asked for an empty text box
     var streaming by remember(server) { mutableStateOf(Streaming()) }
     var note by remember { mutableStateOf("") }              // a short message over whatever is on
@@ -896,7 +903,9 @@ private fun App(
             ButtonAction.SEARCH -> {
                 stopAll()
                 openSearch()
-                listening = true
+                typed = press.words
+                sent = if (press.words.isEmpty()) null else press
+                listening = press.words.isEmpty()
             }
             ButtonAction.RESUME -> keepWatching()
         }
@@ -1087,7 +1096,7 @@ private fun App(
                     c.all, guide ?: emptyMap(), withFound(library?.mine.orEmpty(), kidsTitles.filterIsInstance<Movie>()),
                     withFound(seriesLibrary?.mine.orEmpty(), kidsTitles.filterIsInstance<Series>()),
                     if (kids) emptyList() else found.rows.flatMap { it.titles }, foundFor,
-                    more, moreFor, if (kids) null else { { favorite(it) } }, searched, searching.ifEmpty { moreSearching }, typed, picked, listening, onListening = { listening = false },
+                    more, moreFor, if (kids) null else { { favorite(it) } }, searched, searching.ifEmpty { moreSearching }, typed, picked, sent, onSent = { sent = null }, listening, onListening = { listening = false },
                     onType = { typed = it }, onPick = { picked = it }, onList = { list(it) },
                     onGame = { (of, game) ->
                         if (game.live && game.playable) playing = Playing.game(game)

@@ -8,6 +8,8 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <queries>
         <package android:name="com.google.android.youtube.tv" />
+        <!-- Turns the volume of a speaker, see Remote.kt. -->
+        <package android:name="io.github.dreed47.buttonguard" />
     </queries>
     <!-- IPTV Manager is plain http on the home network. -->
     <application

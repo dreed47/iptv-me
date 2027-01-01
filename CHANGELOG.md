@@ -3,6 +3,14 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.51
+
+- Your phone is now a remote for IPTV Me. Open the page for your phone, and look under Watch here. Open IPTV Me on the TV first. With more than one TV on, choose which one.
+- It has the arrows, OK, Back, Play/Pause and the volume. Search lets you type on your phone instead of on the TV.
+- The volume buttons change the TV. If Button Guard controls a Sonos speaker on that TV, they change the speaker. That needs Button Guard 0.7.
+- It works only inside IPTV Me. It can't turn the TV on or control other apps.
+- To turn it off, use the settings page: Playback, then Remote.
+
 ## 0.50
 
 - Search finds games. Type a city, a team or both, such as "pittsburgh steelers", and a Games row shows what is on now and what comes up. Press OK to watch a game that is on, or to open a later one on the Games page. Kids profiles don't have it, the same as the Games page.

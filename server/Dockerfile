@@ -12,4 +12,4 @@ COPY . .
 
 EXPOSE 5110
 
-CMD ["uvicorn", "main:from_env", "--factory", "--host", "0.0.0.0", "--port", "5110", "--no-access-log", "--timeout-keep-alive", "5"]
+CMD ["uvicorn", "main:from_env", "--factory", "--host", "0.0.0.0", "--port", "5110", "--no-access-log", "--timeout-keep-alive", "5", "--timeout-graceful-shutdown", "3"]

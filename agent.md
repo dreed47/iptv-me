@@ -159,6 +159,7 @@ Everything is also on the settings page, `$ME/settings`. All calls take and retu
 | Teams | `PUT /api/settings` with `{"changes":{"teams":{"nfl":["CHI"],"nba":["CHI"]}}}`. This replaces the teams of every sport. To add or remove one, use `PUT` or `DELETE /api/teams/nfl/CHI`. Get the codes from `GET /api/sports`. |
 | Language | `PUT /api/settings` with `{"changes":{"language":"en"}}` (`en`, `es`, `fr`, `de`, `it`, `pt`, `nl`, `pl` or `tr`) |
 | Turn the screensaver off | `PUT /api/settings` with `{"changes":{"screensaver":false}}` |
+| Turn off the remote on the phone page | `PUT /api/settings` with `{"changes":{"remote":false}}` |
 | Get beta versions | `PUT /api/settings` with `{"changes":{"beta":true}}`. Only if the user asks: a beta can stop TV from working. |
 | Hide a streaming service | `PUT /api/settings` with `{"changes":{"hidden_services":["hulu"]}}` |
 | Kids channels | `PUT /api/kids/channel/NUMBER` with `{"allowed":true}` |

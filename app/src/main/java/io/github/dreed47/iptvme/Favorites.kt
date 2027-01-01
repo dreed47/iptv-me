@@ -124,6 +124,7 @@ fun ContinueMenu(t: Title, onRemove: () -> Unit, onList: () -> Unit, onClose: ()
 private fun HoldMenu(name: String, choices: List<Pair<String, () -> Unit>>, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     Dialog(onClose) {
+        TapsComeHere(onClose)
         val focusManager = LocalFocusManager.current
         // OK is still down from the hold. Letting go must not choose the first button.
         val leaving = remember { Leaving(focusManager).apply { hold() } }

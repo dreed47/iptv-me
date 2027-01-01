@@ -113,6 +113,7 @@ private fun ViewMenu(view: View, onClose: () -> Unit, onPick: (View) -> Unit) {
     val focus = remember { FocusRequester() }
     val below = with(LocalDensity.current) { 40.dp.roundToPx() }
     Popup(Alignment.TopStart, IntOffset(0, below), onClose, PopupProperties(focusable = true)) {
+        TapsComeHere(onClose)
         Column(
             Modifier.background(Color(0xFF1C2C3A), RoundedCornerShape(16.dp)).border(1.dp, quiet, RoundedCornerShape(16.dp)).padding(10.dp),
             Arrangement.spacedBy(6.dp),

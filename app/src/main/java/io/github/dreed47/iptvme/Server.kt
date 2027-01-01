@@ -1,6 +1,11 @@
 package io.github.dreed47.iptvme
 
 import android.util.Log
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -141,7 +146,28 @@ class Server(val address: String, private val person: String? = null) {
         }
     }
 
-    private fun request(method: String, path: String, body: JSONObject?, readTimeout: Int): String {
+    /**
+     * Waits until someone taps the remote on the phone page, or for about 20 seconds. Stopping the wait hangs up, so the
+     * page stops showing this TV at once.
+     */
+    suspend fun taps(tv: String, name: String): List<Tap> = withContext(Dispatchers.IO) {
+        val path = "/api/remote/$tv?name=${URLEncoder.encode(name, "UTF-8")}"
+        var line: HttpURLConnection? = null
+        val hangUp = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                line?.disconnect()
+            }
+        }
+        try {
+            parseTaps(request("GET", path, null, 30_000) { line = it })
+        } finally {
+            hangUp.cancel()
+        }
+    }
+
+    private fun request(method: String, path: String, body: JSONObject?, readTimeout: Int, onLine: (HttpURLConnection) -> Unit = {}): String {
         val c = try {
             URL(address + withPerson(path, person)).openConnection() as? HttpURLConnection
         } catch (e: IllegalArgumentException) {
@@ -150,6 +176,8 @@ class Server(val address: String, private val person: String? = null) {
         c.requestMethod = method
         c.connectTimeout = 8_000
         c.readTimeout = readTimeout
+        c.setRequestProperty("X-IPTV-Me", "1")           // another web page can't send this, so the remote asks for it
+        onLine(c)
         try {
             if (body != null) {
                 c.doOutput = true

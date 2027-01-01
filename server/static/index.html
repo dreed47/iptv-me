@@ -224,6 +224,11 @@ a { color: var(--go); }
     <div id="services"></div>
   </section>
   <section>
+    <h2>Remote</h2>
+    <label class="row"><span>Show a remote on the phone page</span><input type="checkbox" id="remote"></label>
+    <p>It presses buttons in the IPTV Me app while the app is open on a TV. Anyone on your home network can use it.</p>
+  </section>
+  <section>
     <h2>Screensaver</h2>
     <label class="row"><span>Show pictures from your library</span><input type="checkbox" id="screensaver"></label>
     <p>It starts after five minutes without a button press in the app, never while something plays. Any button closes it.</p>
@@ -342,6 +347,8 @@ function drawSettings() {
     input.onchange = () => saveSettings({ hidden_services: input.checked ? hidden.filter(s => s !== service) : [...hidden, service] });
     return make("label", {}, name, input);
   }));
+  $("remote").checked = settings.remote;
+  $("remote").onchange = e => saveSettings({ remote: e.target.checked });
   $("screensaver").checked = settings.screensaver;
   $("screensaver").onchange = e => saveSettings({ screensaver: e.target.checked });
   $("beta").checked = settings.beta;
