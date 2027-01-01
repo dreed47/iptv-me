@@ -331,6 +331,12 @@ iptv-me/server/update.sh
 You can update the server first and the app later. If you update the app first and it needs a newer
 server, it tells you on Home. IPTV Manager has its own updates: see its Dashboard.
 
+**Beta versions:** to try new versions before everybody else, open the settings page, choose **Playback**, and turn on
+**Get beta versions**. A beta can have problems, and can stop TV from working until the next version. The switch is for
+the TV app and the server. With the one-command install it covers IPTV Manager too, from version 0.8. If you set it up
+another way, run `iptv-me/server/update.sh --beta` to get a beta of the server. After you turn the switch off, you keep
+the version you have until a newer official one comes.
+
 The TV asks GitHub for the newest version when you open the app, and every six hours while it stays open.
 It waits at least 15 minutes between two questions. The server asks a few times a day. They send nothing about you
 or your home. See [CHANGELOG.md](CHANGELOG.md) for all versions.

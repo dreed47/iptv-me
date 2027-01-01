@@ -73,6 +73,15 @@ class UpdatesTest(unittest.TestCase):
             self.assertEqual(opened.call_args.args[0].full_url, feed)
         self.assertTrue(updates.FEED.endswith("/releases/latest"))
 
+    def test_the_switch_asks_again_at_once(self):
+        copy = self.make()
+        self.assertEqual(copy.state()["latest"], "0.19")
+        self.answer = {"tag_name": "0.20", "body": ""}
+        copy.follow(False)
+        self.assertEqual(copy.state()["latest"], "0.19")
+        copy.follow(True)
+        self.assertEqual((copy.beta, copy.state()["latest"]), (True, "0.20"))
+
     def test_off_never_asks(self):
         self.assertFalse(self.make(on=False).state()["available"])
         self.assertEqual(self.asked, 0)

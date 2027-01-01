@@ -121,7 +121,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(store.settings()["teams"], {**DEFAULTS["teams"], "nfl": ["CIN"]})
 
     def test_reset_keeps_language_teams_and_channels(self):
-        self.http.put("/api/settings", json={"changes": {"language": "es", "fast_seconds": 5, "teams": {"nfl": ["CIN"]}, "hidden_services": ["max", "hulu"], "kids_youtube": True, "screensaver": False}})
+        self.http.put("/api/settings", json={"changes": {"language": "es", "fast_seconds": 5, "teams": {"nfl": ["CIN"]}, "hidden_services": ["max", "hulu"], "kids_youtube": True, "screensaver": False, "beta": True}})
         self.http.put("/api/channels/9", json={"shown": False})
         self.assertEqual(self.http.post("/api/settings/reset", json={"confirm": False}).status_code, 422)
         s = self.http.post("/api/settings/reset", json={"confirm": True}).json()
@@ -129,6 +129,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(s["hidden_services"], ["hulu", "max"])
         self.assertTrue(s["kids_youtube"])
         self.assertFalse(s["screensaver"])
+        self.assertTrue(s["beta"])
         self.assertNotIn("9", self.numbers())
 
     def test_a_tmdb_key_is_tested_saved_and_never_shown(self):

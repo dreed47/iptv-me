@@ -7,7 +7,6 @@ import re
 import threading
 import time
 import urllib.request
-from functools import partial
 
 logger = logging.getLogger("uvicorn.error")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -56,10 +55,16 @@ class Updates:
     def __init__(self, fetch=None, on=True, version=None, clock=time.monotonic, beta=False):
         self.version = version or installed()
         self.beta = beta        # a home that tries new versions before everybody else
-        self._fetch, self._on, self._clock = fetch or partial(fetch_release, beta), on, clock
+        self._fetch, self._on, self._clock = fetch or (lambda: fetch_release(self.beta)), on, clock
         self._lock = threading.Lock()
         self._next = None
         self._latest, self._notes = None, ""
+
+    def follow(self, beta):
+        """Somebody turned beta versions on or off, so what GitHub said before doesn't count anymore."""
+        with self._lock:
+            if beta != self.beta:
+                self.beta, self._next, self._latest, self._notes = beta, None, None, ""
 
     def _refresh(self):
         with self._lock:

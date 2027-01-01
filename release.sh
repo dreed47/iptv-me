@@ -1,8 +1,8 @@
 #!/bin/sh
 # Builds the signed app of the version in server/VERSION. For the owner of the signing key only.
 # Usage: ./release.sh            test, build and check. Nothing leaves this computer.
-#        ./release.sh --beta     the same, and then put it on GitHub as a pre-release. Only a server with UPDATE_BETA=on
-#                                in .env, and its TVs, offer it. Push the commit to the branch beta first, not to master.
+#        ./release.sh --beta     the same, and then put it on GitHub as a pre-release. Only a home with Get beta versions
+#                                turned on, and its TVs, offer it. Push the commit to the branch beta first, not to master.
 #        ./release.sh --official make the beta of this version official: every household is offered the same files.
 #                                Push the commit to master first.
 #        ./release.sh --publish  build it and make it official at once.

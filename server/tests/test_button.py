@@ -26,7 +26,7 @@ class ButtonTest(unittest.TestCase):
         self.flag = os.path.join(self.folder, "ask", "now")
         self.late = 0
         self.latest = "0.19"
-        self.manager = {"/api/update": {"available": True, "latest": "0.5"}, "/api/active_streams": {"streams": []}}
+        self.manager = {"/api/update?beta=off": {"available": True, "latest": "0.5"}, "/api/active_streams": {"streams": []}}
         self.asked = []
         os.mkdir(os.path.join(tmp.name, "data"))
         self.http = TestClient(main.create_app(
@@ -37,6 +37,16 @@ class ButtonTest(unittest.TestCase):
     def ask(self, address, path):
         self.asked.append(path)
         return self.manager.get(path, {})
+
+    def test_beta_versions_cover_both_apps(self):
+        self.assertFalse(self.http.get("/api/config").json()["beta"])
+        self.http.put("/api/settings", json={"changes": {"beta": True}}, headers=MINE)
+        self.assertTrue(self.http.get("/api/config").json()["beta"])
+        self.assertTrue(self.http.get("/api/update").json()["beta"])
+        self.says("ready\n")
+        self.page()
+        self.assertIn("/api/update?beta=on", self.asked)
+        self.assertEqual(self.http.put("/api/settings", json={"changes": {"beta": "yes"}}, headers=MINE).status_code, 422)
 
     def says(self, text):
         with open(os.path.join(self.folder, "said", "state"), "w", encoding="utf-8") as f:

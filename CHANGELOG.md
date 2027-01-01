@@ -3,6 +3,11 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.48
+
+- New switch on the settings page: Playback, then Get beta versions. With it on, you get new versions before everybody else. It's off unless you turn it on, because a beta can have problems.
+- If you installed both apps with one command, this needs IPTV Manager 0.8. The Update now button gets both.
+
 ## 0.47
 
 - Small changes behind the scenes. Nothing looks or works differently.

@@ -351,6 +351,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     pin_check = PinCheck(store)
     playing = Playing()
     updates = updates or Updates(on=False)      # only the real app looks for releases
+    updates.follow(store.settings()["beta"])
     button = button or Button()
 
     def not_picked(kind):
@@ -524,11 +525,11 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     @app.get("/api/update")
     def update():
         # The command that updates this install, when IPTV Manager came with it.
-        return {**updates.state(), "command": os.environ.get("UPDATE_COMMAND", ""), "button": button.there()}
+        return {**updates.state(), "command": os.environ.get("UPDATE_COMMAND", ""), "button": button.there(), "beta": updates.beta}
 
     def newer():
         """The apps that have a newer release. Both came with one install, so one press updates both."""
-        manager = ask(sources["manager"].address(), "/api/update")
+        manager = ask(sources["manager"].address(), "/api/update?beta=" + ("on" if updates.beta else "off"))
         both = (("IPTV Me", updates.state()), ("IPTV Manager", manager))
         return [f"{name} {str(app.get('latest'))[:20]}" for name, app in both if app.get("available") is True]
 
@@ -1037,6 +1038,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         saved = checked(store.save_settings, body.changes)
         if "language" in body.changes:
             wake.set()          # make the streaming rows again now
+        updates.follow(saved["beta"])
         return saved
 
     @app.post("/api/settings/reset")
@@ -1266,6 +1268,5 @@ def from_env():
     """The real app, started by uvicorn --factory. Tests build their own on a temp folder."""
     return create_app(os.path.join(HERE, "data"), os.environ.get("IPTV_MANAGER_URL", ""), watch=WATCH_SECONDS,
                       tmdb_key=os.environ.get("TMDB_KEY", "").strip(),
-                      updates=Updates(on=os.environ.get("UPDATE_CHECK", "on").strip().lower() != "off",
-                                      beta=os.environ.get("UPDATE_BETA", "").strip().lower() == "on"),
+                      updates=Updates(on=os.environ.get("UPDATE_CHECK", "on").strip().lower() != "off"),
                       button=Button(os.environ.get("UPDATE_BUTTON", "")))

@@ -229,6 +229,12 @@ a { color: var(--go); }
     <p>It starts after five minutes without a button press in the app, never while something plays. Any button closes it.</p>
   </section>
   <section>
+    <h2>Beta versions</h2>
+    <label class="row"><span>Get beta versions</span><input type="checkbox" id="beta"></label>
+    <p class="warn">A beta is a new version that isn’t finished testing. It can stop TV from working until the next version comes.</p>
+    <p>This is for IPTV Me on every TV, and for this server. You still choose when to install. If you turn it off, you keep the version you have until a newer official one comes.</p>
+  </section>
+  <section>
     <h2>Normal picture mode</h2>
     <p>Used for IPTV channels and games you haven’t set. Antenna channels normally use Fast.</p>
     <select id="default_preset" class="wide" aria-label="Normal picture mode"></select>
@@ -338,6 +344,8 @@ function drawSettings() {
   }));
   $("screensaver").checked = settings.screensaver;
   $("screensaver").onchange = e => saveSettings({ screensaver: e.target.checked });
+  $("beta").checked = settings.beta;
+  $("beta").onchange = e => saveSettings({ beta: e.target.checked }).then(loadUpdate);
   $("kidsYouTube").checked = settings.kids_youtube;
   $("kidsYouTube").onchange = e => saveSettings({ kids_youtube: e.target.checked });
   $("language").value = settings.language;
@@ -783,11 +791,12 @@ async function loadUpdate() {
   try {
     const u = await call("api/update");
     $("version").textContent = `IPTV Me ${u.version}`;
+    $("update").hidden = true;
     if (!u.available && !u.notes) return;
     $("updateTitle").textContent = u.available ? "Update available" : "What’s new";
     $("updateState").textContent = u.available ? `${u.latest}, you have ${u.version}` : u.version;
     $("updateNotes").textContent = u.notes || "No notes for this version.";
-    if (u.command) $("updateCommand").textContent = u.command;
+    $("updateCommand").textContent = u.command || "iptv-me/server/update.sh" + (u.beta ? " --beta" : "");
     if (u.button) {
       $("updateButton").hidden = false;
       $("updateRun").textContent = "If that doesn’t work, run this on the computer that hosts it, when nobody is watching:";

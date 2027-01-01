@@ -58,7 +58,8 @@ watching, run:
 ```
 
 It gets the newest version, builds it, and restarts the server. Your settings stay. If the build
-fails, the running copy stays up. To never ask GitHub, set `UPDATE_CHECK=off` in `.env` and run
+fails, the running copy stays up. With **Get beta versions** on, run `./update.sh --beta` to get a
+beta. To never ask GitHub, set `UPDATE_CHECK=off` in `.env` and run
 `docker compose up -d`.
 
 The one-command install has an **Update now** button on the main page. The container can't update itself: the

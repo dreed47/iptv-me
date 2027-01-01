@@ -63,6 +63,7 @@ DEFAULTS = {
     "hidden_services": [],      # streaming services left off the home screen, so a new one starts as shown
     "screensaver": True,        # pictures from the library after five minutes without a button press
     "kids_youtube": False,      # a button to the YouTube app, which has its own profiles, on the kids' home screen
+    "beta": os.environ.get("UPDATE_BETA", "").strip().lower() == "on",      # versions that aren't official yet
 }
 
 
@@ -108,7 +109,7 @@ def check(key, value):
         if not isinstance(value, str) or value not in LANGUAGES:
             raise ValueError("language must be one of " + ", ".join(LANGUAGES))
         return value
-    if key in ("quick_start", "screensaver", "kids_youtube"):
+    if key in ("quick_start", "screensaver", "kids_youtube", "beta"):
         if not isinstance(value, bool):
             raise ValueError(f"{key} must be true or false")
         return value
@@ -317,11 +318,11 @@ class Store:
             self.save_settings({"teams": {**teams, sport: others + [code] if on else others}})
 
     def reset_settings(self):
-        """Back to normal playback. The language, sources, teams, streaming services, screensaver, what kids see, the TMDB key, channels and history stay."""
+        """Back to normal playback. The language, sources, teams, streaming services, screensaver, beta versions, what kids see, the TMDB key, channels and history stay."""
         with self._db() as con:
             con.execute(
                 """DELETE FROM settings
-                   WHERE key NOT IN ('language', 'teams', 'hidden_services', 'screensaver', 'kids_youtube', 'manager_url', 'manager_inside', 'antenna_url', 'tmdb_key', 'pin')"""
+                   WHERE key NOT IN ('language', 'teams', 'hidden_services', 'screensaver', 'beta', 'kids_youtube', 'manager_url', 'manager_inside', 'antenna_url', 'tmdb_key', 'pin')"""
             )
         return self.settings()
 
