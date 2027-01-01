@@ -210,7 +210,7 @@ fun HomeScreen(
         if (listed.isNotEmpty()) item(key = WATCHLIST) {
             Column(Modifier.wholeInView()) {
                 Row(Modifier.padding(horizontal = 48.dp), verticalAlignment = Alignment.Bottom) {
-                    Text("Your watchlist", color = white, fontSize = 22.sp)
+                    Text(YOUR_WATCHLIST, color = white, fontSize = 22.sp)
                     Text("Hold OK on a title to take it off", Modifier.padding(start = 20.dp), quiet, 18.sp)
                 }
                 Posters(WATCHLIST, listed, ::mixedBadge)

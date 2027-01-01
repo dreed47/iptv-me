@@ -45,5 +45,14 @@
         <activity-alias android:name=".ButtonKeepWatching" android:targetActivity=".MainActivity" android:exported="true" android:label="Keep watching">
             <intent-filter><action android:name="io.github.dreed47.buttonguard.ACTION" /></intent-filter>
         </activity-alias>
+        <activity-alias android:name=".ButtonProfile" android:targetActivity=".MainActivity" android:exported="true" android:label="Who’s watching">
+            <intent-filter><action android:name="io.github.dreed47.buttonguard.ACTION" /></intent-filter>
+            <meta-data android:name="io.github.dreed47.buttonguard.CHOICES" android:value="io.github.dreed47.iptvme.choices" />
+        </activity-alias>
+        <!-- The profiles for that last one. It checks who asks, see Choices.kt. -->
+        <provider
+            android:name=".Choices"
+            android:authorities="io.github.dreed47.iptvme.choices"
+            android:exported="true" />
     </application>
 </manifest>

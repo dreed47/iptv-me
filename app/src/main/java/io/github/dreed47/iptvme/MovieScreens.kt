@@ -79,14 +79,13 @@ val accent = Color(0xFF6FC3FF)
 /** Where the viewer was in the rows, so coming back from a title lands on the same poster. */
 data class Spotted(val row: String, val id: String)
 
-/** Movies or series, as [name] says, in rows of posters. [titles] is null until the list arrives. */
+/** Movies or series, as [name] says, in rows of posters. [rows] is null until the list arrives. [credit] goes under the last row. */
 @Composable
-fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, problem: String, last: Spotted?, onList: (T) -> Unit, onPutAway: (T) -> Unit, onPick: (Spotted) -> Unit) {
-    val rows = remember(titles) { titleRows(titles ?: emptyList(), "All ${name.lowercase()}") }
-    if (rows.isEmpty()) {
+fun <T : Title> TitlesScreen(name: String, rows: List<TitleRow<T>>?, credit: String, ok: Boolean, problem: String, last: Spotted?, onList: (T) -> Unit, onPutAway: (T) -> Unit, onPick: (Spotted) -> Unit) {
+    if (rows.isNullOrEmpty()) {
         val note = problem.ifEmpty {
             when {
-                titles == null -> "Getting your ${name.lowercase()}"
+                rows == null -> "Getting your ${name.lowercase()}"
                 !ok -> "Can't reach IPTV Manager. Still trying."
                 else -> "No ${name.lowercase()} yet. Pick some on the Library page in IPTV Manager."
             }
@@ -96,21 +95,18 @@ fun <T : Title> TitlesScreen(name: String, titles: List<T>?, ok: Boolean, proble
     }
     // A new key opens the page again at the top, with every row at its start.
     var visit by remember { mutableIntStateOf(0) }
-    key(visit) { TitleRows(rows, problem, if (visit == 0) last else null, { visit++ }, onList, onPutAway, onPick) }
+    key(visit) { TitleRows(rows, credit, problem, if (visit == 0) last else null, { visit++ }, onList, onPutAway, onPick) }
 }
 
 @Composable
 private fun <T : Title> TitleRows(
-    rows: List<TitleRow<T>>, problem: String, last: Spotted?, onTop: () -> Unit,
+    rows: List<TitleRow<T>>, credit: String, problem: String, last: Spotted?, onTop: () -> Unit,
     onList: (T) -> Unit, onPutAway: (T) -> Unit, onPick: (Spotted) -> Unit,
 ) {
-    // Decided once: a background refresh must not move the viewer.
-    val first = remember {
-        rows.withIndex().firstOrNull { (_, r) -> r.name == last?.row && r.titles.any { it.id == last.id } }?.let { (i, _) -> i to last!!.id }
-            ?: (0 to rows[0].titles[0].id)
-    }
+    // Decided once, by name: a background refresh or a row that arrives late must not move the viewer.
+    val first = remember { last?.takeIf { l -> rows.any { r -> r.name == l.row && r.titles.any { it.id == l.id } } } ?: Spotted(rows[0].name, rows[0].titles[0].id) }
     val focus = remember { FocusRequester() }
-    val state = rememberLazyListState(if (first.first == 0) 0 else first.first + 1)
+    val state = rememberLazyListState(remember { rows.indexOfFirst { it.name == first.row }.let { if (it == 0) 0 else it + 1 } })
     val bar = LocalBar.current
     BackHandler(state.canScrollBackward && bar?.inPage != false) {
         bar?.goUp()
@@ -118,18 +114,21 @@ private fun <T : Title> TitleRows(
     }
     val focusManager = LocalFocusManager.current
     val leaving = remember { Leaving(focusManager) }
+    fun leave(row: String, t: T) {
+        val titles = rows.find { it.name == row }?.titles.orEmpty()
+        leaving.leave(titles.indexOfFirst { it.id == t.id }, titles.size)
+    }
     var going by remember { mutableStateOf<T?>(null) }              // the title in "Continue watching" whose menu is open
     going?.let { t ->
         ContinueMenu(
             t, onRemove = {
-                val titles = rows.find { it.name == CONTINUE_WATCHING }?.titles.orEmpty()
-                leaving.leave(titles.indexOfFirst { it.id == t.id }, titles.size)
+                leave(CONTINUE_WATCHING, t)
                 onPutAway(t)
             },
             onList = { onList(t) }, onClose = { going = null },
         )
     }
-    val preview = remember { Preview(rows[first.first].titles.find { it.id == first.second }) }
+    val preview = remember { Preview(rows.first { it.name == first.row }.titles.find { it.id == first.id }) }
     CompositionLocalProvider(LocalPreview provides preview) { Column(Modifier.fillMaxSize()) {
     DetailsStrip(preview)
     LazyColumn(
@@ -140,9 +139,9 @@ private fun <T : Title> TitleRows(
             Text(problem.ifEmpty { "Hold OK on a title to add it to your watchlist, or to take it off" }, Modifier.padding(horizontal = 48.dp), quiet, 18.sp)
         }
         itemsIndexed(rows, key = { _, r -> r.name }) { i, row ->
-            val here = i == first.first
-            val at = if (here) row.titles.indexOfFirst { it.id == first.second }.coerceAtLeast(0) else 0
-            Column {
+            val here = row.name == first.row
+            val at = if (here) row.titles.indexOfFirst { it.id == first.id }.coerceAtLeast(0) else 0
+            Column(Modifier.wholeInView()) {
                 Row(Modifier.padding(horizontal = 48.dp), verticalAlignment = Alignment.Bottom) {
                     Text(row.name, color = white, fontSize = 22.sp)
                     if (row.name == CONTINUE_WATCHING) Text("Hold OK on a title to remove it", Modifier.padding(start = 20.dp), quiet, 18.sp)
@@ -153,9 +152,16 @@ private fun <T : Title> TitleRows(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     itemsIndexed(row.titles, key = { _, m -> m.id }) { j, m ->
-                        Poster(m, if (here && j == at) Modifier.focusRequester(focus) else Modifier, checked(m.badge, m), { if (row.name == CONTINUE_WATCHING) going = m else onList(m) }) { onPick(Spotted(row.name, m.id)) }
+                        Poster(m, if (here && j == at) Modifier.focusRequester(focus) else Modifier, checked(m.badge, m), {
+                            if (row.name == CONTINUE_WATCHING) going = m
+                            else {
+                                if (row.name == YOUR_WATCHLIST) leave(YOUR_WATCHLIST, m)
+                                onList(m)
+                            }
+                        }) { onPick(Spotted(row.name, m.id)) }
                     }
                 }
+                if (i == rows.lastIndex && credit.isNotEmpty()) Text(credit, Modifier.padding(horizontal = 48.dp), quiet, 14.sp)
             }
         }
     }

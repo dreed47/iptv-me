@@ -3,6 +3,13 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.53
+
+- Games is now called Sports, and it comes right after Live TV in the menu. It starts with the next games of your teams, from every sport. The sports are below them.
+- Movies and Series now also show your watchlist and what's popular on the streaming services.
+- Pages open by themselves as you move along the menu. Press Down to go into the page. Search still opens with OK.
+- A button on your remote can open a profile, and each profile can have its own button. This needs Button Guard 0.8.
+
 ## 0.52
 
 - The remote on your phone no longer needs scrolling. Tap Remote at the bottom of the page, and it slides up. To close it, swipe it down, tap outside it or use your phone's Back.

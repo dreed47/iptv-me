@@ -95,6 +95,7 @@ data class Library(val movies: List<Movie>, val ok: Boolean = true, val loading:
 data class TitleRow<T : Title>(val name: String, val titles: List<T>)
 
 const val CONTINUE_WATCHING = "Continue watching"
+const val YOUR_WATCHLIST = "Your watchlist"
 private const val NEWEST = 20
 private const val SMALLEST_GENRE = 3
 private const val STARTED_SECONDS = 60
@@ -119,15 +120,26 @@ fun movie(o: JSONObject) = Movie(
     o.optBoolean("picked", true), o.words("id_4k").takeIf { it.isNotEmpty() && it != o.getString("id") }, o.optLong("listed"),
 )
 
-/** Small genres get no row of their own. Everything is still in the last row, called [all]. */
+/** The rows of the library. Small genres get no row of their own. Everything is still in the last row, called [all]. */
 fun <T : Title> titleRows(titles: List<T>, all: String): List<TitleRow<T>> {
     val genres = titles.flatMap { it.genres }.distinct().sorted()
     return listOf(
-        TitleRow(CONTINUE_WATCHING, titles.filter { it.watched > 0 }.sortedByDescending { it.watched }),
         TitleRow("Recently added", titles.sortedByDescending { it.added }.take(NEWEST)),
     ).filter { it.titles.isNotEmpty() } +
         genres.map { g -> TitleRow(g, titles.filter { g in it.genres }) }.filter { it.titles.size >= SMALLEST_GENRE } +
         listOf(TitleRow(all, titles)).filter { it.titles.isNotEmpty() }
+}
+
+/**
+ * Movies or Series: what the viewer started and put on their watchlist, then the [library], then what is [popular] on
+ * the streaming services. [titles] has every title of this kind that the viewer touched, also outside the library.
+ */
+fun <T : Title> pageRows(titles: List<T>, library: List<T>, popular: List<TitleRow<T>>, all: String): List<TitleRow<T>> {
+    val own = listOf(
+        TitleRow(CONTINUE_WATCHING, titles.filter { it.watched > 0 }.sortedByDescending { it.watched }),
+        TitleRow(YOUR_WATCHLIST, titles.filter { it.listed > 0 }.sortedByDescending { it.listed }),
+    )
+    return (own + titleRows(library, all) + popular).filter { it.titles.isNotEmpty() }.distinctBy { it.name }
 }
 
 /** 7680 as "2:08:00", for the time bar. */

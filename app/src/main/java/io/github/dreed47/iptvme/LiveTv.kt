@@ -104,7 +104,8 @@ fun LiveTvScreen(
             }
         } }
     }
-    LaunchedEffect(Unit) { if (back == null) here.requestSoon() }
+    val bar = LocalBar.current
+    LaunchedEffect(Unit) { if (back == null) bar?.arrive(here) ?: here.requestSoon() }
 }
 
 /** Channels or guide, in a small menu right below the button of a source. Back closes it. */

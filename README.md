@@ -112,7 +112,8 @@ While you watch a channel:
 Captions show only when the channel carries them, and stay on or off for every channel until you
 change them. Change everything else on the settings server's web page.
 
-The menu bar at the top is on every main page, and the page you are on has a
+The menu bar at the top is on every main page. A page opens when you stop on its name for a moment, and Down goes into it.
+Press OK to open **Search** or **YouTube**. The page you are on has a
 blue line under its name. The white button is always the one you are pointing at. **Live TV** has
 all channels: choose **Antenna** or **IPTV**, then **Channels** or **Guide** in the small menu that opens.
 Press Down to go to the list. The app remembers your choice for each profile. With only an antenna, or
@@ -124,8 +125,8 @@ are on now or later today, movies and series. A show that starts later opens its
 include everything your IPTV provider has, and so does **More channels**. A wrong letter or two still finds the title, and "and" finds "&".
 A kids profile finds only what it is allowed to see.
 
-Search finds games too, in every sport on the **Games** page. Type a city, a team or both. Press OK to watch a game
-that is on, or to open a later one on the **Games** page. A kids profile has no games.
+Search finds games too, in every sport on the **Sports** page. Type a city, a team or both. Press OK to watch a game
+that is on, or to open a later one on the **Sports** page. A kids profile has no games.
 
 **More channels** are the ones that aren't in IPTV Manager's list. Press OK to watch one. Hold OK to add it
 to your own channels: it gets a star, and shows on **Home** and in **Live TV** for your profile only. Take the star
@@ -144,7 +145,8 @@ say the name. Google's assistant may show up first, because the TV gives it the 
 A remote's spare buttons, such as the ones for streaming apps, can open **Guide**, **My team**, **Search** and
 **Keep watching** from anywhere. You choose the buttons in [Button Guard](https://github.com/dreed47/button-guard), a separate app. **My team** plays your
 favorite team's live game, or tells you when the next one starts. **Keep watching** picks up the movie or episode
-that you watched last. For other button apps: each action is an exported activity that answers the intent action
+that you watched last. **Open** with the name of a profile opens that profile, so each profile can have its own button. A
+profile that asks for a PIN still asks for it, and **Who’s watching** shows all profiles. These need Button Guard 0.8. For other button apps: each action is an exported activity that answers the intent action
 `io.github.dreed47.buttonguard.ACTION`, and its label is the name of the action.
 
 **Cast** answers "What else did they play in?" Choose it on the page of a movie, series or episode, or in
@@ -190,11 +192,12 @@ Home. On the menu bar of Home, press it twice to close the app.
 Stop on a title in **Home**, **Movies** or **Series** to see its picture, year, rating and a short plot at the
 top. For a channel, the same place shows what's on now, how much is left and what's next.
 
-**Games** lists games from the NFL, college football, the NBA, the NHL and MLB for the next
-week, with the channels that show each one. Choose **Choose your teams** on that page to put their
-games first, or use the settings page, under **Sports**. A team of yours with no game today gets a row that says so.
+**Sports** starts with the next games of your teams, from every sport. Below them, pick a sport to see all its
+games: the NFL, college football, the NBA, the NHL or MLB, for the next week, with the channels that show each one.
+To choose your teams, select **Choose your teams** on that page, or use the settings page, under **Sports**.
+A team of yours with no game today is named too.
 
-Fox and CBS show a different NFL or MLB game in each area. Games checks the TV listings: a station
+Fox and CBS show a different NFL or MLB game in each area. **Sports** checks the TV listings: a station
 listed with your game goes first, and one listed with another game is left out. When the
 listings don't say, the channel has the note "may show a different game".
 
@@ -210,7 +213,7 @@ There are three ways to get to a movie or series:
 | --- | --- | --- |
 | **Search** | Everything your IPTV provider has in your language, except adult titles | Everyone's. A kids profile finds only what it is allowed to see |
 | **Live TV** | The channels in IPTV Manager's list, and the ones you added from **Search** | The list is everyone's, except the kids'. Channels you added are only yours |
-| **Movies** and **Series** | Your library: the titles you picked | Everyone's, and shared with each media server that uses it |
+| **Movies** and **Series** | Your library: the titles you picked. The pages also show your watchlist and the streaming rows | The library is everyone's, and shared with each media server that uses it |
 | **Your watchlist** | Titles you want to watch | One profile's. It stays in this app |
 
 You don't need to pick a title to watch it: search for it and press Play. The library is the shelf

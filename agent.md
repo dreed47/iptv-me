@@ -50,7 +50,7 @@ What depends on what:
   themselves, from Search on the TV. Those stay in IPTV Me. The house list is shared with Plex, Jellyfin and
   Emby. IPTV Me can hide channels and mark favorites without touching the others.
 - Movies and series need no picking: search in the app finds and plays everything the provider has.
-  The **Movies** and **Series** pages show only the library, which is the short list picked on IPTV
+  The **Movies** and **Series** pages show the library, which is the short list picked on IPTV
   Manager's `/library` page or in the app. A media server that uses the library sees changes to it
   too. The watchlist is separate, one for each profile.
 - The provider allows a fixed number of streams at once, often one, for the whole house.
@@ -155,7 +155,7 @@ Everything is also on the settings page, `$ME/settings`. All calls take and retu
 | Favorites | `PUT /api/channels/NUMBER?person=ID` with `{"favorite":true}`. Give each profile 5 to 10. New favorites go to the end. |
 | Order of favorites | `PUT /api/favorites?person=ID` with `{"channels":["NUMBER","NUMBER"]}`, first to last (`ant:8.1` for an antenna channel). `GET` on the same address lists them. |
 | Hide a channel | `PUT /api/channels/NUMBER` with `{"shown":false}` |
-| Antenna networks | `PUT /api/channels/ant:8.1` with `{"network":"NBC"}` (`Fox`, `CBS`, `NBC` or `ABC`). Games then offers the free antenna channel first. |
+| Antenna networks | `PUT /api/channels/ant:8.1` with `{"network":"NBC"}` (`Fox`, `CBS`, `NBC` or `ABC`). **Sports** then offers the free antenna channel first. |
 | Teams | `PUT /api/settings` with `{"changes":{"teams":{"nfl":["CHI"],"nba":["CHI"]}}}`. This replaces the teams of every sport. To add or remove one, use `PUT` or `DELETE /api/teams/nfl/CHI`. Get the codes from `GET /api/sports`. |
 | Language | `PUT /api/settings` with `{"changes":{"language":"en"}}` (`en`, `es`, `fr`, `de`, `it`, `pt`, `nl`, `pl` or `tr`) |
 | Turn the screensaver off | `PUT /api/settings` with `{"changes":{"screensaver":false}}` |
@@ -271,7 +271,7 @@ Tell the user, in a few lines:
 | The app says that it needs a newer server | Run `iptv-me/server/update.sh` when nobody is watching. |
 | The Watch page says that another device is watching | One device can use it at a time. Stop the other one, or wait 40 seconds after it is closed. |
 | No streaming rows | Open the settings page, **Playback**, **Streaming rows**: it asks for a TMDB key when there is none. The first build of the rows takes a while. |
-| **Movies** or **Series** is empty | That page shows only the library. Pick titles on IPTV Manager's `/library` page, or search for a title in the app and play it. |
+| **Movies** or **Series** is empty | That page shows the library, the watchlist and the streaming rows. Pick titles on IPTV Manager's `/library` page, or search for a title in the app and play it. |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The app on the TV was built by hand, so it has another signing key. Remove it and install the published one. Ask first: this erases what is stored on the TV, such as the server address and captions choice. |
 
 More: [README.md](README.md), [server/README.md](server/README.md).

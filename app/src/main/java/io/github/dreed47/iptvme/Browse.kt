@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -36,7 +38,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,8 +76,10 @@ import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONException
 
 val white = Color(0xFFF2F2F2)
@@ -162,7 +168,7 @@ fun HelpBlock(help: Help, address: String, modifier: Modifier, onOpen: (() -> Un
         Help.WATCHLIST -> "Your watchlist" to "Want to save a movie or series for later? Hold OK on it. It then waits for you here."
         Help.STREAMING -> "Popular on Netflix, Prime Video and others" to
             "Rows with what's popular can show here. They need a free key. On your phone, open $address, choose Preferences, then Playback, and find Streaming rows."
-        Help.TEAMS -> "Your teams" to "Tell IPTV Me which teams you follow. Their games then come first on the Games page."
+        Help.TEAMS -> "Your teams" to "Tell IPTV Me which teams you follow. Their games then come first on the Sports page."
     }
     Row(
         modifier.padding(horizontal = 48.dp).fillMaxWidth().background(Color(0xFF1C2C3A), RoundedCornerShape(14.dp)).padding(horizontal = 24.dp, vertical = 16.dp),
@@ -432,15 +438,87 @@ fun GamesScreen(server: Server, sport: Sport, last: String?, found: Boolean, onT
                         Box(Modifier.width(36.dp)) { Star() }
                         Text("$g", Modifier.weight(1f), fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("No game today", Modifier.width(400.dp), fontSize = 20.sp)
-                    } else Button({ if (g.playable) onPick(g) }, modifier) {
-                        Box(Modifier.width(36.dp)) { if (g.mine) Star() }
-                        Text(g.title, Modifier.weight(1f), fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (g.live) "Live now" else gameTime(g.start, Instant.now()), Modifier.width(230.dp), fontSize = 20.sp)
-                        Text(if (!g.playable) "No channel yet" else g.networks, Modifier.width(170.dp), fontSize = 20.sp, maxLines = 1)
-                    }
+                    } else GameButton(g, modifier, { Box(Modifier.width(36.dp)) { if (g.mine) Star() } }) { if (g.playable) onPick(g) }
                 }
             }
             LaunchedEffect(Unit) { focus.requestSoon() }
+        }
+    }
+}
+
+/** One game in a list, after what [before] shows. */
+@Composable
+private fun GameButton(g: Game, modifier: Modifier, before: @Composable () -> Unit, onPick: () -> Unit) {
+    Button(onPick, modifier) {
+        before()
+        Text(g.title, Modifier.weight(1f), fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (g.live) "Live now" else gameTime(g.start, Instant.now()), Modifier.width(230.dp), fontSize = 20.sp)
+        Text(if (!g.playable) "No channel yet" else g.networks, Modifier.width(170.dp), fontSize = 20.sp, maxLines = 1)
+    }
+}
+
+private const val FIRST_GAMES_MILLIS = 2_000L
+
+/** The place of "Choose your teams" on the Sports page. */
+const val TEAMS_SPOT = "choose teams"
+
+/**
+ * The games of the favorite teams in every sport, then the sports. [found] is null until the games arrive, and [follows]
+ * says whether there are favorite teams. [last] is the game, sport or [TEAMS_SPOT] that the viewer chose before, to come
+ * back to.
+ */
+@Composable
+fun SportsScreen(
+    sports: List<Sport>, found: Map<Sport, Games>?, follows: Boolean, last: String?,
+    onTeams: () -> Unit, onGame: (TeamGame) -> Unit, onSport: (Sport) -> Unit,
+) {
+    val games = remember(found) { teamGames(found.orEmpty()) }
+    val idle = found.orEmpty().values.flatMap { it.idle }.sorted()
+    val ready by rememberUpdatedState(found != null || !follows)
+    // Decided when the games are there, or when they take too long. After that, nothing moves the viewer.
+    var first by remember { mutableStateOf<String?>(null) }
+    val now by rememberUpdatedState(games.map { it.key } + sports.map { it.key } + TEAMS_SPOT)
+    val focus = remember { FocusRequester() }
+    val top = remember { FocusRequester() }
+    val state = rememberLazyListState()
+    val bar = LocalBar.current
+    LaunchedEffect(Unit) {
+        withTimeoutOrNull(FIRST_GAMES_MILLIS) { snapshotFlow { ready }.first { it } }
+        first = last?.takeIf { it in now } ?: now.firstOrNull()
+        if (bar?.inPage != true) bar?.arrive(focus) ?: focus.requestSoon()
+    }
+    BackToTop(state.canScrollBackward) {
+        state.scrollToItem(0)
+        top.requestSoon()
+    }
+    fun at(key: String) = if (key == first) Modifier.focusRequester(focus) else Modifier
+    LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(start = 48.dp, end = 48.dp, top = 8.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "teams") {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Text("Your teams", color = white, fontSize = 26.sp)
+                Button(onTeams, Modifier.focusRequester(top).then(at(TEAMS_SPOT))) { Text("Choose your teams", fontSize = 18.sp) }
+            }
+        }
+        val note = when {
+            !follows -> "Choose the teams you follow. Their games then show here."
+            found == null -> "Finding your teams' games"
+            games.isEmpty() && idle.isEmpty() -> "No games in the next few days"
+            else -> null
+        }
+        if (note != null) item(key = "note") { Text(note, color = quiet, fontSize = 20.sp) }
+        items(games, key = { it.key }) { g ->
+            GameButton(g.game, Modifier.fillMaxWidth().then(at(g.key)), { Text(g.sport.name, Modifier.width(160.dp), fontSize = 18.sp, maxLines = 1) }) { onGame(g) }
+        }
+        if (idle.isNotEmpty()) item(key = "idle") {
+            Text("No game today: ${idle.joinToString(", ")}", color = quiet, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        item(key = "sports") {
+            Column(Modifier.padding(top = 10.dp)) {
+                Text("All games by sport", color = white, fontSize = 26.sp)
+                FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(14.dp), Arrangement.spacedBy(12.dp)) {
+                    sports.forEach { s -> Button({ onSport(s) }, at(s.key)) { Text(s.name, Modifier.padding(vertical = 4.dp), fontSize = 22.sp) } }
+                }
+            }
         }
     }
 }

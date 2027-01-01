@@ -6,6 +6,10 @@ import org.json.JSONObject
 data class Streaming(val rows: List<TitleRow<Title>> = emptyList(), val credit: String = "", val loading: Boolean = false) {
     fun movie(id: String?): Movie? = rows.firstNotNullOfOrNull { r -> r.titles.firstOrNull { it is Movie && it.id == id } as Movie? }
 
+    /** The rows with only the titles of one kind: [T] is Movie or Series. A row with none is left out. */
+    inline fun <reified T : Title> only(): List<TitleRow<T>> =
+        rows.map { TitleRow(it.name, it.titles.filterIsInstance<T>()) }.filter { it.titles.isNotEmpty() }
+
     fun withPlace(id: String, position: Int, length: Int, now: Long) =
         changed { if (it is Movie && it.id == id) it.at(position, length, now) else it }
 

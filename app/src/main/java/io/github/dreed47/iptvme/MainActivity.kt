@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -51,6 +52,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -149,7 +151,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readPress(intent: Intent) {
-        press = ButtonAction.of(intent.component?.className)?.let { ButtonPress(it) }
+        press = ButtonAction.of(intent.component?.className)?.let { ButtonPress(it, intent.getStringExtra(CHOICE).orEmpty()) }
     }
 }
 
@@ -223,6 +225,23 @@ private fun Household(
     LaunchedEffect(people, tried, person == null) {
         if (tried && person == null && asking == null) people?.all?.singleOrNull()?.let { pick(it) }
     }
+    // A button for one profile. The profile that is open already stays as it is. A button for a profile that is gone, or
+    // for none, asks who is watching.
+    val wanted = press?.takeIf { it.action == ButtonAction.PROFILE }
+    LaunchedEffect(wanted, address, visit) {
+        if (wanted == null || address.isEmpty()) return@LaunchedEffect
+        changing = false
+        if (person == null || person?.id != wanted.words) {
+            asking = null
+            if (person != null) {
+                person = null
+                tried = false                        // ask the server again: a profile can have become a kid's
+            }
+            snapshotFlow { tried && people != null }.first { it }
+            people?.find(wanted.words)?.let { pick(it) }
+        }
+        onPressed()
+    }
     BackHandler(changing && address.isNotEmpty()) { changing = false }
     remote(server)
 
@@ -248,7 +267,7 @@ private fun Household(
                 )
             }
             waiting != null -> PinScreen(waiting.name, server, onBack = { asking = null }) { enter(waiting) }
-            everyone == null || (everyone.size == 1 && !tried) -> key(problem.isEmpty()) {
+            everyone == null || (!tried && (everyone.size == 1 || wanted != null)) -> key(problem.isEmpty()) {
                 MenuScreen("IPTV Me", if (problem.isEmpty()) emptyList() else listOf("Change address" to { changing = true }), problem.ifEmpty { "Connecting" })
             }
             else -> key(everyone.map { it.id }) { WhoScreen(address, everyone, last, problem, onAddress = { changing = true }) { pick(it) } }
@@ -263,7 +282,7 @@ const val HOME = "Home"
 private const val LIVE = "Live TV"
 private const val MOVIES = "Movies"
 private const val SERIES = "Series"
-private const val GAMES = "Games"
+private const val SPORTS = "Sports"
 
 private const val LEAVE = "Press Back again to close IPTV Me"
 
@@ -296,8 +315,10 @@ private fun App(
     var watched by remember { mutableStateOf(false) }       // the player opened after the last visit to the menu bar
     var lastGame by remember { mutableStateOf<String?>(null) }
     var gamesFrom by remember { mutableStateOf(Screen.SPORTS) }     // where Back goes from the games
-    var gamesFound by remember(server) { mutableStateOf(emptyMap<Sport, List<Game>>()) }    // for the search
+    var gamesFound by remember(server) { mutableStateOf<Map<Sport, Games>?>(null) }    // in every sport, for Sports and the search
     var teamsFrom by remember { mutableStateOf(Screen.GAMES) }      // where Back goes from the teams
+    var followFrom by remember { mutableStateOf(Screen.HOME) }      // where Back goes from the sports to follow
+    var sportsSpot by remember { mutableStateOf<String?>(null) }    // the game or sport that was chosen on Sports
     var gamePreset by remember {
         mutableStateOf(Preset.entries.find { it.name == prefs.getString("preset.games", null) } ?: Preset.SMOOTH)
     }
@@ -341,6 +362,8 @@ private fun App(
     var moreSearching by remember(server) { mutableStateOf("") }
     val searched = remember(server) { SearchMemory() }
     val kidsTitles = remember(streaming, kids) { if (kids) streaming.rows.flatMap { it.titles } else emptyList() }
+    val movieRows = remember(library, streaming) { pageRows(library?.movies.orEmpty(), library?.mine.orEmpty(), streaming.only<Movie>(), "All movies") }
+    val seriesRows = remember(seriesLibrary, streaming) { pageRows(seriesLibrary?.series.orEmpty(), seriesLibrary?.mine.orEmpty(), streaming.only<Series>(), "All series") }
     val book = remember(server) { CastBook() }
     var trail by remember(server) { mutableStateOf(emptyList<Crumb>()) }
     var likeBack by remember { mutableStateOf<String?>(null) }   // the title to return to in "More like this"
@@ -476,9 +499,10 @@ private fun App(
         }
     }
 
-    // The streaming rows are extra too: Home works without them.
-    LaunchedEffect(server, visible, moviesOn == Screen.HOME, config?.like) {
-        while (visible && moviesOn == Screen.HOME) {
+    // The streaming rows are extra too: the pages work without them.
+    val rowsOn = !busy && screen in listOf(Screen.HOME, Screen.MOVIES, Screen.SERIES)
+    LaunchedEffect(server, visible, rowsOn, config?.like) {
+        while (visible && rowsOn) {
             try {
                 streaming = withContext(Dispatchers.IO) { server.streaming() }
                 if (!streaming.loading) break
@@ -834,10 +858,21 @@ private fun App(
     suspend fun teamGames(): List<Pair<Sport, Games>> = coroutineScope {
         config?.sports.orEmpty().map { s -> async { tryRead { server.games(s) }?.let { s to it } } }.awaitAll().filterNotNull()
     }
-    LaunchedEffect(server, visible, searchOn, kids) {
-        while (visible && searchOn && !kids) {
-            gamesFound = gamesFound + teamGames().associate { (sport, games) -> sport to games.games }   // one that didn't answer keeps its games
+    val gamesOn = searchOn || !busy && screen == Screen.SPORTS
+    LaunchedEffect(server, visible, gamesOn, kids) {
+        while (visible && gamesOn && !kids) {
+            teamGames().ifEmpty { null }?.let { gamesFound = gamesFound.orEmpty() + it }   // one that didn't answer keeps its games
             delay(GAMES_MILLIS)
+        }
+    }
+    /** Plays a game that is on. Any other one shows in the list of its sport. */
+    fun openGame(of: TeamGame, from: Screen) {
+        if (of.game.live && of.game.playable) playing = Playing.game(of.game)
+        else {
+            sport = of.sport
+            lastGame = of.game.id
+            gamesFrom = from
+            screen = Screen.GAMES
         }
     }
     fun openTeam() {
@@ -846,7 +881,7 @@ private fun App(
         lookUp({ teamGames().ifEmpty { null } }) { found ->
             val current = playing?.title
             val team = teamGame(found, current, Instant.now())
-            if (team == null) return@lookUp say("No game coming up. Choose your teams on the Games page.")
+            if (team == null) return@lookUp say("No game coming up. Choose your teams on the Sports page.")
             val game = team.game
             if (game.live && game.playable) {
                 note = ""
@@ -894,7 +929,7 @@ private fun App(
     }
     // A button on the remote that the viewer set up in another app, such as Button Guard.
     LaunchedEffect(press, config != null) {
-        if (press == null || config == null) return@LaunchedEffect
+        if (press == null || press.action == ButtonAction.PROFILE || config == null) return@LaunchedEffect
         onPressed()
         answering?.cancel()
         when (press.action) {
@@ -908,6 +943,7 @@ private fun App(
                 listening = press.words.isEmpty()
             }
             ButtonAction.RESUME -> keepWatching()
+            ButtonAction.PROFILE -> {}               // it's the household's, see there
         }
     }
 
@@ -918,6 +954,7 @@ private fun App(
         else screen = when (screen) {
             Screen.GAMES -> gamesFrom
             Screen.TEAMS -> teamsFrom
+            Screen.TEAM_SPORTS -> followFrom
             Screen.MOVIE -> movieFrom
             Screen.SHOW -> showFrom
             Screen.EPISODE -> Screen.SHOW
@@ -1034,7 +1071,7 @@ private fun App(
                         listed, streaming, helpsNow(c, listed.isNotEmpty(), streaming.rows.isNotEmpty()), address,
                         noChannels(c.managerOk, kids, address), if (kids || !c.managerOk) null else ::openSearch, onTop = { homeVisit++ }, onChannel = { watch(it) },
                         onFavorite = if (kids) null else { { dropOrKeep(it) } }, onOrder = ::order, onList = { list(it) }, onPutAway = ::putAway,
-                        onTeams = { screen = Screen.TEAM_SPORTS },
+                        onTeams = { followFrom = Screen.HOME; screen = Screen.TEAM_SPORTS },
                         onHide = {
                             config = config?.let { now -> now.copy(helps = now.helps - it) }
                             server.hideHelp(it)
@@ -1070,9 +1107,18 @@ private fun App(
                         screen = Screen.HOME
                     }), it.notes)
                 }
-                Screen.SPORTS -> {
-                    val sports = c?.sports ?: listOf(NFL)
-                    MenuScreen("Pick a sport", sports.map { it.name to { sport = it; gamesFrom = Screen.SPORTS; screen = Screen.GAMES } }, start = sports.indexOf(sport).coerceAtLeast(0), top = 8.dp)
+                Screen.SPORTS -> SportsScreen(
+                    c?.sports ?: listOf(NFL), gamesFound, c?.teams.orEmpty().values.any { it.isNotEmpty() }, sportsSpot,
+                    onTeams = { sportsSpot = TEAMS_SPOT; followFrom = Screen.SPORTS; screen = Screen.TEAM_SPORTS },
+                    onGame = {
+                        sportsSpot = it.key
+                        openGame(it, Screen.SPORTS)
+                    },
+                ) {
+                    sportsSpot = it.key
+                    sport = it
+                    gamesFrom = Screen.SPORTS
+                    screen = Screen.GAMES
                 }
                 Screen.TEAM_SPORTS -> MenuScreen("Which sport do you follow?", c?.sports.orEmpty().map { it.name to { sport = it; teamsFrom = Screen.TEAM_SPORTS; screen = Screen.TEAMS } }, top = 8.dp)
                 Screen.TEAMS -> TeamsScreen(server, sport, c?.teams?.get(sport.key).orEmpty()) { code, on ->
@@ -1084,7 +1130,7 @@ private fun App(
                     playing = Playing.game(g)
                 } }
                 Screen.MOVIES -> key(library == null) {
-                    TitlesScreen("Movies", library?.mine, library?.ok != false, libraryProblem, spotted, onList = { list(it) }, onPutAway = ::putAway) {
+                    TitlesScreen("Movies", library?.let { movieRows }, streaming.credit, library?.ok != false, libraryProblem, spotted, onList = { list(it) }, onPutAway = ::putAway) {
                         spotted = it
                         movieId = it.id
                         movieFrom = Screen.MOVIES
@@ -1092,21 +1138,13 @@ private fun App(
                     }
                 }
                 Screen.SEARCH -> if (c != null) SearchScreen(
-                    if (kids) emptyList() else remember(gamesFound) { gamesFound.flatMap { (sport, games) -> games.map { TeamGame(sport, it) } } },
+                    if (kids) emptyList() else remember(gamesFound) { gamesFound.orEmpty().flatMap { (sport, games) -> games.games.map { TeamGame(sport, it) } } },
                     c.all, guide ?: emptyMap(), withFound(library?.mine.orEmpty(), kidsTitles.filterIsInstance<Movie>()),
                     withFound(seriesLibrary?.mine.orEmpty(), kidsTitles.filterIsInstance<Series>()),
                     if (kids) emptyList() else found.rows.flatMap { it.titles }, foundFor,
                     more, moreFor, if (kids) null else { { favorite(it) } }, searched, searching.ifEmpty { moreSearching }, typed, picked, sent, onSent = { sent = null }, listening, onListening = { listening = false },
                     onType = { typed = it }, onPick = { picked = it }, onList = { list(it) },
-                    onGame = { (of, game) ->
-                        if (game.live && game.playable) playing = Playing.game(game)
-                        else {
-                            sport = of
-                            lastGame = game.id
-                            gamesFrom = Screen.SEARCH
-                            screen = Screen.GAMES
-                        }
-                    },
+                    onGame = { openGame(it, Screen.SEARCH) },
                     onChannel = { watch(it) },
                 ) {
                     if (it is Series) openShow(it.id, Screen.SEARCH)
@@ -1124,7 +1162,7 @@ private fun App(
                 }
                 Screen.SERIES -> key(seriesLibrary == null) {
                     TitlesScreen(
-                        "Series", seriesLibrary?.mine, seriesLibrary?.ok != false, seriesProblem, seriesSpotted,
+                        "Series", seriesLibrary?.let { seriesRows }, streaming.credit, seriesLibrary?.ok != false, seriesProblem, seriesSpotted,
                         onList = { list(it) }, onPutAway = ::putAway,
                     ) {
                         seriesSpotted = it
@@ -1156,7 +1194,7 @@ private fun App(
                 Screen.LIVE -> LIVE
                 Screen.MOVIES -> MOVIES
                 Screen.SERIES -> SERIES
-                Screen.SPORTS, Screen.GAMES, Screen.TEAM_SPORTS, Screen.TEAMS -> GAMES
+                Screen.SPORTS, Screen.GAMES, Screen.TEAM_SPORTS, Screen.TEAMS -> SPORTS
                 Screen.SEARCH -> SEARCH
                 else -> null
             }
@@ -1166,11 +1204,11 @@ private fun App(
                 listOfNotNull(
                     Tab(HOME) { if (screen == Screen.HOME) homeVisit++ else screen = Screen.HOME },
                     if (!kids || c.all.isNotEmpty()) Tab(LIVE) { watched = false; screen = Screen.LIVE } else null,
-                    if (!kids || !library?.mine.isNullOrEmpty()) Tab(MOVIES) { screen = Screen.MOVIES } else null,
-                    if (!kids || !seriesLibrary?.mine.isNullOrEmpty()) Tab(SERIES) { screen = Screen.SERIES } else null,
-                    if (!kids) Tab(GAMES) { screen = Screen.SPORTS } else null,
-                    if (kids && c.settings.kidsYouTube) Tab("YouTube") { if (!context.openApp(YOUTUBE)) note = "This TV has no YouTube app" } else null,
-                    Tab(SEARCH) {
+                    if (!kids) Tab(SPORTS) { sportsSpot = null; screen = Screen.SPORTS } else null,
+                    if (!kids || movieRows.isNotEmpty()) Tab(MOVIES) { screen = Screen.MOVIES } else null,
+                    if (!kids || seriesRows.isNotEmpty()) Tab(SERIES) { screen = Screen.SERIES } else null,
+                    if (kids && c.settings.kidsYouTube) Tab("YouTube", follows = false) { if (!context.openApp(YOUTUBE)) note = "This TV has no YouTube app" } else null,
+                    Tab(SEARCH, follows = false) {
                         if (screen != Screen.SEARCH) {
                             listening = false
                             openSearch()

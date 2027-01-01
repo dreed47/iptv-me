@@ -8,14 +8,20 @@ import java.time.Instant
  * To add one, add it here and there, under the same [alias].
  */
 enum class ButtonAction(val alias: String) {
-    GUIDE("ButtonGuide"), TEAM("ButtonTeam"), SEARCH("ButtonSearch"), RESUME("ButtonKeepWatching");
+    GUIDE("ButtonGuide"), TEAM("ButtonTeam"), SEARCH("ButtonSearch"), RESUME("ButtonKeepWatching"), PROFILE("ButtonProfile");
 
     companion object {
         fun of(className: String?) = entries.find { it.alias == className?.substringAfterLast('.') }
     }
 }
 
-/** One press of a button. A second press for the same thing is a new one. A search can bring its [words] along. */
+/** With an action that has choices, such as the profiles: the id of the one that the viewer chose for the button. */
+const val CHOICE = "io.github.dreed47.buttonguard.CHOICE"
+
+/**
+ * One press of a button. A second press for the same thing is a new one. A search can bring its [words] along, and for a
+ * profile they are its id.
+ */
 class ButtonPress(val action: ButtonAction, val words: String = "")
 
 data class TeamGame(val sport: Sport, val game: Game) {
@@ -33,6 +39,13 @@ fun teamGame(found: List<Pair<Sport, Games>>, playing: String?, now: Instant): T
     if (watchable.isNotEmpty()) return watchable[(watchable.indexOfFirst { it.game.title == playing } + 1) % watchable.size]
     return on.firstOrNull() ?: mine.filter { it.game.start > now }.minByOrNull { it.game.start }
 }
+
+private const val MOST_TEAM_GAMES = 6
+
+/** The games of the favorite teams in every sport, for the top of the Sports page: what's on first, then the next ones. */
+fun teamGames(found: Map<Sport, Games>): List<TeamGame> =
+    found.flatMap { (sport, games) -> games.games.filter { it.mine }.map { TeamGame(sport, it) } }
+        .sortedWith(compareBy({ !it.game.live }, { it.game.live && !it.game.playable }, { it.game.start })).take(MOST_TEAM_GAMES)
 
 /** The movie or series to carry on with: the last one watched. A series that was seen to its end has nothing left. */
 fun toResume(movies: List<Movie>, series: List<Series>): Title? =

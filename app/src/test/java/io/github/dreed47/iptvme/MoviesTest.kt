@@ -5,8 +5,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MoviesTest {
-    private fun movie(id: String, title: String, added: String = "", genres: List<String> = emptyList(), position: Int = 0, watched: Long = 0, year: String? = null) =
-        Movie(id, title, year, added = added, genres = genres, position = position, watched = watched)
+    private fun movie(id: String, title: String, added: String = "", genres: List<String> = emptyList(), position: Int = 0, watched: Long = 0, year: String? = null, listed: Long = 0) =
+        Movie(id, title, year, added = added, genres = genres, position = position, watched = watched, listed = listed)
 
     @Test fun readsMovies() {
         val l = parseMovies("""{"ok":false,"loading":true,"movies":[
@@ -23,10 +23,23 @@ class MoviesTest {
             movie("3", "C", "2026-02", listOf("Drama"), 100, 9),
         )
         assertEquals(
-            listOf("Continue watching" to "31", "Recently added" to "231", "Drama" to "123", "All movies" to "123"),
+            listOf("Recently added" to "231", "Drama" to "123", "All movies" to "123"),
             titleRows(list, "All movies").map { r -> r.name to r.titles.joinToString("") { it.id } },
         )
         assertEquals(emptyList<TitleRow<Movie>>(), titleRows(emptyList<Movie>(), "All movies"))
+    }
+
+    @Test fun putsTheViewersRowsFirstAndPopularLast() {
+        val library = listOf(movie("1", "A"), movie("2", "B", listed = 3))
+        val touched = library + listOf(movie("8", "Started", watched = 9), movie("9", "Saved", listed = 7))
+        val show = Series("6", "F")
+        val popular = Streaming(listOf(TitleRow("Popular on A", listOf(movie("5", "E"), show)), TitleRow("New on A", listOf(show)))).only<Movie>()
+        fun rows(vararg of: List<TitleRow<Movie>>) = of.flatMap { rows -> rows.map { r -> r.name to r.titles.joinToString("") { it.id } } }
+        assertEquals(
+            listOf("Continue watching" to "8", "Your watchlist" to "92", "Recently added" to "12", "All movies" to "12", "Popular on A" to "5"),
+            rows(pageRows(touched, library, popular, "All movies")),
+        )
+        assertEquals(listOf("Popular on A" to "5"), rows(pageRows(emptyList(), emptyList(), popular, "All movies")))   // no library
     }
 
     @Test fun findsMoviesByAnyWord() {

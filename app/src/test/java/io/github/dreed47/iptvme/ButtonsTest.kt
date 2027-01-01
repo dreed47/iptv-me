@@ -28,6 +28,13 @@ class ButtonsTest {
         assertEquals(ButtonAction.entries.map { it.alias }.toSet(), listed)
     }
 
+    @Test fun aButtonCanOpenEachProfile() {
+        val saved = """{"people":[{"id":1,"name":"Ann","kids":false},{"id":3,"name":"Kids","kids":true}],"pin":true}"""
+        assertEquals(listOf("1" to "Open Ann", "3" to "Open Kids"), profileChoices(saved))
+        assertEquals(emptyList<Any>(), profileChoices(null))
+        assertEquals(emptyList<Any>(), profileChoices("damaged"))
+    }
+
     @Test fun aGameThatIsOnComesFirst() {
         assertEquals("nhl On", pick(null, NFL to game("Soon", 1), NFL to game("Other", -1, live = true, mine = false), nhl to game("On", -1, live = true)))
         assertEquals("nhl On", pick("On", NFL to game("Soon", 1), nhl to game("On", -1, live = true)))
@@ -58,5 +65,15 @@ class ButtonsTest {
         assertEquals("Going", toResume(listOf(movie), listOf(seen, going))?.title)
         assertEquals("Movie", toResume(listOf(movie), listOf(seen))?.title)
         assertNull(toResume(listOf(Movie("1", "New")), listOf(seen)))
+    }
+
+    @Test fun putsTheTeamsGamesOnTheSportsPage() {
+        val found = mapOf(
+            NFL to Games(listOf(game("Sunday", 30), game("Other", 1, mine = false), game("Blocked", -2, live = true, playable = false)), null),
+            nhl to Games(listOf(game("Tonight", 3), game("On now", -1, live = true)), null),
+        )
+        assertEquals(listOf("On now", "Blocked", "Tonight", "Sunday"), teamGames(found).map { it.game.title })
+        assertEquals(6, teamGames(mapOf(NFL to Games(List(9) { game("$it", it.toLong()) }, null))).size)
+        assertEquals(emptyList<TeamGame>(), teamGames(emptyMap()))
     }
 }
