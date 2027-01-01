@@ -36,7 +36,7 @@
         <activity-alias android:name=".ButtonGuide" android:targetActivity=".MainActivity" android:exported="true" android:label="Guide">
             <intent-filter><action android:name="io.github.dreed47.buttonguard.ACTION" /></intent-filter>
         </activity-alias>
-        <activity-alias android:name=".ButtonTeam" android:targetActivity=".MainActivity" android:exported="true" android:label="My team">
+        <activity-alias android:name=".ButtonTeam" android:targetActivity=".MainActivity" android:exported="true" android:label="Your teams">
             <intent-filter><action android:name="io.github.dreed47.buttonguard.ACTION" /></intent-filter>
         </activity-alias>
         <activity-alias android:name=".ButtonSearch" android:targetActivity=".MainActivity" android:exported="true" android:label="Search">

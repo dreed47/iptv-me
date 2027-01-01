@@ -9,6 +9,7 @@ The notes of each version appear on the TV and on the settings page, so they are
 - Movies and Series now also show your watchlist and what's popular on the streaming services.
 - Pages open by themselves as you move along the menu. Press Down to go into the page. Search still opens with OK.
 - A button on your remote can open a profile, and each profile can have its own button. This needs Button Guard 0.8.
+- The button "My team" is now called "Your teams", like the rest of the app. When no game is on, it opens the Sports page at your next game. Buttons that you set up before keep working.
 
 ## 0.52
 

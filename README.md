@@ -142,9 +142,9 @@ Hold Back on the remote to open an empty search page from anywhere, even while s
 episode keeps its place. The mic button opens an empty search page too, except while something plays. Hold it again to
 say the name. Google's assistant may show up first, because the TV gives it the button before the app.
 
-A remote's spare buttons, such as the ones for streaming apps, can open **Guide**, **My team**, **Search** and
-**Keep watching** from anywhere. You choose the buttons in [Button Guard](https://github.com/dreed47/button-guard), a separate app. **My team** plays your
-favorite team's live game, or tells you when the next one starts. **Keep watching** picks up the movie or episode
+A remote's spare buttons, such as the ones for streaming apps, can open **Guide**, **Your teams**, **Search** and
+**Keep watching** from anywhere. You choose the buttons in [Button Guard](https://github.com/dreed47/button-guard), a separate app. **Your teams** plays your
+team's live game. When no game is on, it opens the Sports page at the next one. **Keep watching** picks up the movie or episode
 that you watched last. **Open** with the name of a profile opens that profile, so each profile can have its own button. A
 profile that asks for a PIN still asks for it, and **Who’s watching** shows all profiles. These need Button Guard 0.8. For other button apps: each action is an exported activity that answers the intent action
 `io.github.dreed47.buttonguard.ACTION`, and its label is the name of the action.

@@ -877,27 +877,35 @@ private fun App(
     }
     fun openTeam() {
         if (kids) return say("Games aren't on a kids profile")
-        say("Looking for your team's game")
+        say("Looking for your teams' games")
         lookUp({ teamGames().ifEmpty { null } }) { found ->
             val current = playing?.title
             val team = teamGame(found, current, Instant.now())
-            if (team == null) return@lookUp say("No game coming up. Choose your teams on the Sports page.")
+            gamesFound = gamesFound.orEmpty() + found
+            if (team == null) {
+                val follows = config?.teams.orEmpty().values.any { it.isNotEmpty() }
+                say(if (follows) "No game coming up for your teams" else "Choose your teams on the Sports page")
+                if (busy) return@lookUp
+                stopAll()
+                sportsSpot = if (follows) null else TEAMS_SPOT
+                screen = Screen.SPORTS
+                jump++
+                return@lookUp
+            }
             val game = team.game
             if (game.live && game.playable) {
                 note = ""
                 if (game.title == current) return@lookUp say("You're watching ${game.title}")
                 stopAll()
-                screen = Screen.GAMES
                 playing = Playing.game(game)
             } else {
                 say(if (game.live) "${game.title} is on now, but no channel has it yet" else "Next game: ${game.title}, ${gameTime(game.start, Instant.now())}")
                 if (busy) return@lookUp                  // what plays goes on
                 stopAll()
-                screen = Screen.GAMES
             }
-            sport = team.sport
-            gamesFrom = Screen.SPORTS
-            lastGame = game.id
+            // Your teams, with this game selected. After a game that plays, Back leads there too.
+            sportsSpot = team.key
+            screen = Screen.SPORTS
             jump++
         }
     }
@@ -1107,7 +1115,7 @@ private fun App(
                         screen = Screen.HOME
                     }), it.notes)
                 }
-                Screen.SPORTS -> SportsScreen(
+                Screen.SPORTS -> key(jump) { SportsScreen(
                     c?.sports ?: listOf(NFL), gamesFound, c?.teams.orEmpty().values.any { it.isNotEmpty() }, sportsSpot,
                     onTeams = { sportsSpot = TEAMS_SPOT; followFrom = Screen.SPORTS; screen = Screen.TEAM_SPORTS },
                     onGame = {
@@ -1119,7 +1127,7 @@ private fun App(
                     sport = it
                     gamesFrom = Screen.SPORTS
                     screen = Screen.GAMES
-                }
+                } }
                 Screen.TEAM_SPORTS -> MenuScreen("Which sport do you follow?", c?.sports.orEmpty().map { it.name to { sport = it; teamsFrom = Screen.TEAM_SPORTS; screen = Screen.TEAMS } }, top = 8.dp)
                 Screen.TEAMS -> TeamsScreen(server, sport, c?.teams?.get(sport.key).orEmpty()) { code, on ->
                     config = config?.withTeam(sport, code, on)
