@@ -48,6 +48,22 @@ class UpdatesTest {
         assertEquals(5 * minute, untilNextCheck(10 * minute, opened = false, answer = false))
     }
 
+    @Test fun aPressAsksNowButNotAgainAndAgain() {
+        assertTrue(asksAgain(null, answer = false))
+        assertFalse(asksAgain(59_000, answer = true))
+        assertTrue(asksAgain(60_000, answer = true))
+        assertTrue(asksAgain(1_000, answer = false))
+    }
+
+    @Test fun aPressAlwaysGetsAnAnswer() {
+        assertTrue(checkResult(false, release(), "0.18")!!.startsWith("No answer from GitHub"))
+        assertTrue(checkResult(true, null, "0.18")!!.startsWith("No answer from GitHub"))
+        assertEquals("You have the newest version, 0.19.", checkResult(true, release(), "0.19"))
+        assertEquals("You have the newest version, 0.20.", checkResult(true, release(), "0.20"))
+        assertEquals("Version 0.19 isn't ready for TVs yet. Try again later.", checkResult(true, release(digest = ""), "0.18"))
+        assertNull(checkResult(true, release(), "0.18"))
+    }
+
     @Test fun readsARelease() {
         val r = release()
         assertEquals("0.19", r.version)

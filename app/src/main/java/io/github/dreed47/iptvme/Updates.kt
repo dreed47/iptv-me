@@ -41,6 +41,7 @@ const val NEEDS_SERVER = "0.17"
 
 private const val CHECK_MILLIS = 6 * 3600_000L
 private const val RETRY_MILLIS = 15 * 60_000L
+private const val PRESS_MILLIS = 60_000L
 private const val MAX_FEED_BYTES = 1_000_000
 private const val MAX_APK_BYTES = 100_000_000L
 private const val NOTE_LINES = 9
@@ -100,6 +101,17 @@ class UpdateProblem(message: String) : Exception(message)
 fun untilNextCheck(age: Long?, opened: Boolean, answer: Boolean): Long =
     if (age == null) 0 else ((if (opened || !answer) RETRY_MILLIS else CHECK_MILLIS) - age).coerceAtLeast(0)
 
+/** Whether a press of "Check for updates" asks GitHub again. An [answer] from a moment ago is still good. */
+fun asksAgain(age: Long?, answer: Boolean) = age == null || !answer || age >= PRESS_MILLIS
+
+/** What the viewer reads after "Check for updates". Null when the update itself can open. [known] is the newest version. */
+fun checkResult(answered: Boolean, known: Release?, mine: String): String? = when {
+    !answered || known == null -> "No answer from GitHub. Check the internet connection, or try again later."
+    !newer(known.version, mine) -> "You have the newest version, $mine."
+    known.apk == null -> "Version ${known.version} isn't ready for TVs yet. Try again later."
+    else -> null
+}
+
 /** Asks GitHub for a newer version and installs it when the viewer says so. GitHub learns nothing about this home. */
 object Updates {
     @Volatile var known: Release? = null
@@ -109,9 +121,9 @@ object Updates {
     private var askedBeta = false
 
     /** Blocking. Asks when it is time to. The viewer has just [opened] the app, or it was open already. Returns how long to wait before the next time.
-     *  A [beta] home is offered versions that aren't official yet. */
-    @Synchronized fun look(context: Context, opened: Boolean, beta: Boolean): Long {
-        if (beta != askedBeta || untilNextCheck(age(), opened, answered) == 0L) {
+     *  A [beta] home is offered versions that aren't official yet. [pressed] means the viewer wants to know now. */
+    @Synchronized fun look(context: Context, opened: Boolean, beta: Boolean, pressed: Boolean = false): Long {
+        if (beta != askedBeta || (if (pressed) asksAgain(age(), answered) else untilNextCheck(age(), opened, answered) == 0L)) {
             askedBeta = beta
             // What an update that was cut off left behind. Later on, the file can be one that is being installed.
             if (asked == null) file(context).delete()
@@ -132,6 +144,12 @@ object Updates {
             asked = SystemClock.elapsedRealtime()
         }
         return untilNextCheck(age(), false, answered).coerceAtLeast(1_000)
+    }
+
+    /** Blocking. The viewer asks for a newer version. Returns what to tell, or null when [offer] has one. */
+    fun check(context: Context, beta: Boolean): String? = synchronized(this) {
+        look(context, opened = true, beta, pressed = true)
+        checkResult(answered, known, BuildConfig.VERSION_NAME)
     }
 
     private fun age() = asked?.let { SystemClock.elapsedRealtime() - it }

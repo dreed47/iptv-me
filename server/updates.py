@@ -15,6 +15,8 @@ BETA_FEED = "https://api.github.com/repos/dreed47/iptv-me/releases?per_page=10"
 RELEASES = "https://github.com/dreed47/iptv-me/releases"
 FRESH_SECONDS = 6 * 3600
 RETRY_SECONDS = 900
+PRESS_SECONDS = 60          # GitHub answers 60 questions an hour for a whole home, so the button can't ask without end
+PRESS_RETRY_SECONDS = 10
 MAX_BYTES = 1_000_000
 MAX_NOTES = 5000
 
@@ -55,9 +57,10 @@ class Updates:
     def __init__(self, fetch=None, on=True, version=None, clock=time.monotonic, beta=False):
         self.version = version or installed()
         self.beta = beta        # a home that tries new versions before everybody else
-        self._fetch, self._on, self._clock = fetch or (lambda: fetch_release(self.beta)), on, clock
+        self._fetch, self.on, self._clock = fetch or (lambda: fetch_release(self.beta)), on, clock
         self._lock = threading.Lock()
         self._next = None
+        self._asked, self.answered = None, False        # when GitHub was last asked, and if that worked
         self._latest, self._notes = None, ""
 
     def follow(self, beta):
@@ -65,12 +68,22 @@ class Updates:
         with self._lock:
             if beta != self.beta:
                 self.beta, self._next, self._latest, self._notes = beta, None, None, ""
+                self._asked, self.answered = None, False
 
-    def _refresh(self):
+    def check(self):
+        """Somebody wants to know now. Asks GitHub, unless it answered a moment ago. Tells if GitHub answered."""
+        self._refresh(pressed=True)
+        return self.answered
+
+    def _refresh(self, pressed=False):
         with self._lock:
             now = self._clock()
-            if not self._on or (self._next is not None and now < self._next):
+            due = self._next
+            if pressed and self._asked is not None:
+                due = self._asked + (PRESS_SECONDS if self.answered else PRESS_RETRY_SECONDS)
+            if not self.on or (due is not None and now < due):
                 return
+            self._asked, self.answered = now, False
             try:
                 release = self._fetch()
                 tag = release["tag_name"]
@@ -79,6 +92,7 @@ class Updates:
                 self._latest = tag.strip().removeprefix("v")
                 self._notes = str(release.get("body") or "").replace("\r\n", "\n").strip()[:MAX_NOTES]
                 self._next = now + FRESH_SECONDS
+                self.answered = True
             except Exception as e:      # no internet, no release yet, or an answer that makes no sense
                 logger.info("update check failed: %s", type(e).__name__)
                 self._next = now + RETRY_SECONDS

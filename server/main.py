@@ -547,6 +547,16 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         # The command that updates this install, when IPTV Manager came with it.
         return {**updates.state(), "command": os.environ.get("UPDATE_COMMAND", ""), "button": button.there(), "beta": updates.beta}
 
+    @app.post("/api/update/check")
+    def check_update(x_iptv_me: Annotated[str, Header()] = ""):
+        # Like the update button: not for a page of another website.
+        if not x_iptv_me:
+            raise HTTPException(403, "Open IPTV Me's own page to check for updates")
+        if not updates.on:
+            raise HTTPException(409, "This server is set up not to check for updates")
+        answered = updates.check()
+        return {**update(), "answered": answered}
+
     def newer():
         """The apps that have a newer release. Both came with one install, so one press updates both."""
         manager = ask(sources["manager"].address(), "/api/update?beta=" + ("on" if updates.beta else "off"))

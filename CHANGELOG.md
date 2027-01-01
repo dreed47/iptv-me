@@ -3,6 +3,10 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.54
+
+- New button: Check for updates. On the TV, it's at the end of Home. For the server, it's at the end of the settings page. It looks at once, and tells you if you have the newest version or if GitHub didn't answer.
+
 ## 0.53
 
 - Games is now called Sports, and it comes right after Live TV in the menu. It starts with the next games of your teams, from every sport. The sports are below them.

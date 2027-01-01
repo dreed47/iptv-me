@@ -33,6 +33,8 @@ Only video for the Watch page goes through this server.
 
 - Page shows updates: `GET /api/update` (this version, the newest one on GitHub, and what
   changed). `GET /health` also has the version
+- Page and app ask GitHub right away: `POST /api/update/check` with the header `X-IPTV-Me: 1`.
+  The answer also has `answered`, which is false if GitHub didn't reply
 
 ## Run
 

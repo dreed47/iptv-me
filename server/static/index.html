@@ -295,6 +295,8 @@ a { color: var(--go); }
   </details>
 </div>
 <p id="version"></p>
+<button type="button" id="check">Check for updates</button>
+<p id="checked" role="status"></p>
 <p>The streaming rows on the TV and the cast use the TMDB API but are not endorsed or certified by TMDB. Streaming data from JustWatch.</p>
 </main>
 <div id="note" role="status" hidden></div>
@@ -796,24 +798,48 @@ TABS.forEach((t, i) => {
 // Quiet when GitHub can't be reached: an update can wait.
 async function loadUpdate() {
   try {
-    const u = await call("api/update");
-    $("version").textContent = `IPTV Me ${u.version}`;
-    $("update").hidden = true;
-    if (!u.available && !u.notes) return;
-    $("updateTitle").textContent = u.available ? "Update available" : "What’s new";
-    $("updateState").textContent = u.available ? `${u.latest}, you have ${u.version}` : u.version;
-    $("updateNotes").textContent = u.notes || "No notes for this version.";
-    $("updateCommand").textContent = u.command || "iptv-me/server/update.sh" + (u.beta ? " --beta" : "");
-    if (u.button) {
-      $("updateButton").hidden = false;
-      $("updateRun").textContent = "If that doesn’t work, run this on the computer that hosts it, when nobody is watching:";
-    }
-    $("updateHow").hidden = !u.available;
-    $(u.available ? "updateTop" : "updateEnd").append($("update"));
-    $("update").hidden = false;
+    drawUpdate(await call("api/update"));
   } catch { }
 }
+function drawUpdate(u) {
+  $("version").textContent = `IPTV Me ${u.version}`;
+  $("update").hidden = true;
+  if (!u.available && !u.notes) return;
+  $("updateTitle").textContent = u.available ? "Update available" : "What’s new";
+  $("updateState").textContent = u.available ? `${u.latest}, you have ${u.version}` : u.version;
+  $("updateNotes").textContent = u.notes || "No notes for this version.";
+  $("updateCommand").textContent = u.command || "iptv-me/server/update.sh" + (u.beta ? " --beta" : "");
+  if (u.button) {
+    $("updateButton").hidden = false;
+    $("updateRun").textContent = "If that doesn’t work, run this on the computer that hosts it, when nobody is watching:";
+  }
+  $("updateHow").hidden = !u.available;
+  $(u.available ? "updateTop" : "updateEnd").append($("update"));
+  $("update").hidden = false;
+}
 loadUpdate();
+// The button always gets an answer, also when there is nothing new or GitHub can't be reached.
+$("check").onclick = async () => {
+  const say = text => { $("checked").textContent = text; };
+  $("check").disabled = true;
+  say("Checking…");
+  try {
+    const r = await fetch("api/update/check", { method: "POST", headers: { "X-IPTV-Me": "1" }, signal: AbortSignal.timeout(30000) });
+    const u = await r.json();
+    if (!r.ok) say(String(u.detail));
+    else {
+      drawUpdate(u);
+      if (!u.answered) say("The server didn’t get an answer from GitHub. Check its internet connection, or try again later.");
+      else if (!u.available) say("You have the newest version.");
+      else {
+        say(`Version ${u.latest} is ready. See the top of this page.`);
+        $("update").open = true;
+        $("update").scrollIntoView({ block: "center" });
+      }
+    }
+  } catch { say("The IPTV Me server doesn’t answer."); }
+  $("check").disabled = false;
+};
 function drawTmdb(state) {
   $("tmdb").hidden = state.fixed; $("tmdb").open = !state.set;
   $("tmdb").querySelector("summary").textContent = state.set ? "Change the TMDB key" : "Turn on these rows";

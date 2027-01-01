@@ -82,6 +82,42 @@ class UpdatesTest(unittest.TestCase):
         copy.follow(True)
         self.assertEqual((copy.beta, copy.state()["latest"]), (True, "0.20"))
 
+    def test_a_press_asks_now_but_not_again_and_again(self):
+        check = self.make()
+        check.state()
+        self.now += updates.PRESS_SECONDS - 1
+        self.assertTrue(check.check())                   # the answer from a moment ago
+        self.assertEqual(self.asked, 1)
+        self.now += 1
+        self.answer = {"tag_name": "0.20", "body": ""}
+        self.assertTrue(check.check())
+        self.assertEqual((self.asked, check.state()["latest"]), (2, "0.20"))
+        self.now += updates.PRESS_SECONDS
+        self.answer = OSError("no internet")
+        self.assertFalse(check.check())
+        self.assertEqual(check.state()["latest"], "0.20")      # keeps what it knew
+        self.assertFalse(check.check())
+        self.assertEqual(self.asked, 3)
+        self.now += updates.PRESS_RETRY_SECONDS
+        self.answer = {"tag_name": "0.21", "body": ""}
+        self.assertTrue(check.check())
+
+    def test_the_check_button_says_if_github_answered(self):
+        mine = {"X-IPTV-Me": "1"}
+        with tempfile.TemporaryDirectory() as folder:
+            http = TestClient(main.create_app(folder, "", updates=self.make()))
+            self.assertEqual(http.post("/api/update/check").status_code, 403)
+            self.assertEqual(self.asked, 0)
+            said = http.post("/api/update/check", headers=mine).json()
+            self.assertEqual((said["answered"], said["available"], said["latest"], said["button"]), (True, True, "0.19", False))
+            self.now += updates.PRESS_SECONDS
+            self.answer = OSError("no internet")
+            said = http.post("/api/update/check", headers=mine).json()
+            self.assertEqual((said["answered"], said["latest"]), (False, "0.19"))
+        with tempfile.TemporaryDirectory() as folder:
+            http = TestClient(main.create_app(folder, "", updates=self.make(on=False)))
+            self.assertEqual(http.post("/api/update/check", headers=mine).status_code, 409)
+
     def test_off_never_asks(self):
         self.assertFalse(self.make(on=False).state()["available"])
         self.assertEqual(self.asked, 0)

@@ -332,7 +332,11 @@ number, next to your profile. It shows what changed, and installs only when you 
 install apps. Some TVs then close the app: open it and choose **Update to** again. The app closes to update; open it again, and **What's new** is in the same place in the menu bar. Kids profiles
 don't see these buttons.
 
-**The settings server:** the settings page says when a new version is ready. Nothing updates by itself.
+The app looks for a new version by itself when you open it, and a few times a day. To look now, go to the end of Home and
+choose **Check for updates**.
+
+**The settings server:** the settings page says when a new version is ready. The server looks every 6 hours. To look now,
+choose **Check for updates** at the end of the settings page. Nothing updates by itself.
 Update when nobody is watching.
 
 If you installed with one command, choose **Update now** on the server's main page. It updates the server and

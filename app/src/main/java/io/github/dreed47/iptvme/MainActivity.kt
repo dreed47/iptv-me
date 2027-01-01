@@ -1084,6 +1084,13 @@ private fun App(
                             config = config?.let { now -> now.copy(helps = now.helps - it) }
                             server.hideHelp(it)
                         },
+                        onCheck = if (kids) null else { {
+                            val said = withContext(Dispatchers.IO) { Updates.check(context, beta) }
+                            offer = Updates.offer()
+                            news = Updates.news(context)
+                            if (said == null) screen = Screen.UPDATE
+                            said.orEmpty()
+                        } },
                     ) {
                         if (it is Series) openShow(it.id, Screen.HOME)
                         else {
