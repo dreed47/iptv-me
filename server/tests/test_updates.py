@@ -65,11 +65,13 @@ class UpdatesTest(unittest.TestCase):
     def test_a_beta_home_gets_the_newest_of_any_kind_and_others_ask_for_the_official_one(self):
         rows = [{"tag_name": "v0.9"}, {"tag_name": "v0.21", "draft": True}, {"tag_name": "nightly"},
                 {"tag_name": "v0.20", "prerelease": True, "body": "- New"}, {"tag_name": "v0.19"}]
-        for beta, answer, feed, latest in ((True, rows, updates.BETA_FEED, "0.20"), (False, rows[-1], updates.FEED, "0.19")):
+        for app, beta, answer, latest in ((app, *case) for app in (updates.ME, updates.MANAGER)
+                                          for case in ((True, rows, "0.20"), (False, rows[-1], "0.19"))):
+            feed = f"https://api.github.com/repos/dreed47/{app}/releases" + ("?per_page=10" if beta else "/latest")
             reply = mock.MagicMock()
             reply.__enter__.return_value.read.return_value = json.dumps(answer).encode()
             with mock.patch.object(updates.urllib.request, "urlopen", return_value=reply) as opened:
-                self.assertEqual(updates.Updates(version="0.18", beta=beta).state()["latest"], latest)
+                self.assertEqual(updates.Updates(version="0.18", beta=beta, app=app).state()["latest"], latest)
             self.assertEqual(opened.call_args.args[0].full_url, feed)
         self.assertTrue(updates.FEED.endswith("/releases/latest"))
 
@@ -110,6 +112,7 @@ class UpdatesTest(unittest.TestCase):
             self.assertEqual(self.asked, 0)
             said = http.post("/api/update/check", headers=mine).json()
             self.assertEqual((said["answered"], said["available"], said["latest"], said["button"]), (True, True, "0.19", False))
+            self.assertIsNone(said["manager"])           # no IPTV Manager address yet
             self.now += updates.PRESS_SECONDS
             self.answer = OSError("no internet")
             said = http.post("/api/update/check", headers=mine).json()

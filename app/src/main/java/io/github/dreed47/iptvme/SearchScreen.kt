@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,9 +72,14 @@ class SearchMemory {
     /** Added channels that lost their star in this search. They stay in sight, so the star can go back on. */
     var dropped by mutableStateOf(emptyList<Channel>())
 
+    /** Goes up with each [clear], so searching for the same words again fills the results again. */
+    var round by mutableIntStateOf(0)
+        private set
+
     fun clear() {
         results = SearchResults()
         dropped = emptyList()
+        round++
     }
 }
 
@@ -100,7 +106,7 @@ fun SearchScreen(
         val all = channels + memory.dropped.filter { d -> channels.none { it.key == d.key } }
         index = withContext(Dispatchers.Default) { SearchIndex(all, guide, movies, series, games) }
     }
-    LaunchedEffect(index, words, others, othersFor, more, moreFor, now) {
+    LaunchedEffect(index, words, others, othersFor, more, moreFor, now, memory.round) {
         val from = index ?: return@LaunchedEffect
         memory.results = withContext(Dispatchers.Default) {
             val own = from.search(words, now)

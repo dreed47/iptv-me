@@ -3,6 +3,11 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.55
+
+- Check for updates on the settings page now looks for a new version of IPTV Manager too. If there is one, you can update at once and no longer wait for the next check.
+- Searching for the same words twice from your phone no longer leaves the TV with an empty page.
+
 ## 0.54
 
 - New button: Check for updates. On the TV, it's at the end of Home. For the server, it's at the end of the settings page. It looks at once, and tells you if you have the newest version or if GitHub didn't answer.

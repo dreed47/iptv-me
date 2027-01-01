@@ -32,6 +32,7 @@ class ButtonTest(unittest.TestCase):
         self.http = TestClient(main.create_app(
             os.path.join(tmp.name, "data"), "http://manager.test", fetch=lambda base: [], ask=self.ask,
             updates=updates.Updates(lambda: {"tag_name": self.latest, "body": ""}, version="0.18"),
+            manager_updates=updates.Updates(lambda: {"tag_name": "0.5"}, app=updates.MANAGER),
             button=Button(self.folder, clock=lambda: time.time() + self.late)))
 
     def ask(self, address, path):
@@ -70,7 +71,29 @@ class ButtonTest(unittest.TestCase):
         self.assertEqual(self.page()["newer"], ["IPTV Me 0.19", "IPTV Manager 0.5"])
         self.manager = {}
         self.assertEqual(self.page()["newer"], ["IPTV Me 0.19"])
+        self.manager = {"/api/update?beta=off": {"available": True, "latest": "<b>odd", "version": "0.4"}}
+        self.assertEqual(self.page()["newer"], ["IPTV Me 0.19"])
         self.assertTrue(self.http.get("/api/update").json()["button"])
+
+    def test_check_for_updates_finds_a_manager_version_that_the_manager_doesnt_know_yet(self):
+        self.says("ready\n")
+        self.latest = "0.18"
+        self.manager["/api/update?beta=off"] = {"version": "0.4", "latest": "0.4", "available": False, "command": "sh up.sh"}
+        self.assertEqual(self.page()["newer"], [])
+        self.assertEqual(self.press().status_code, 409)
+        said = self.http.post("/api/update/check", headers=MINE).json()
+        self.assertEqual(said["manager"], {"answered": True, "version": "0.4", "latest": "0.5", "available": True, "command": "sh up.sh"})
+        self.assertFalse(said["available"])
+        self.assertEqual(self.page()["newer"], ["IPTV Manager 0.5"])
+        self.assertEqual(self.press().json(), {"doing": "working"})         # no wait
+
+    def test_check_for_updates_when_the_manager_is_new_or_silent(self):
+        self.manager["/api/update?beta=off"] = {"version": "0.5", "latest": "0.4", "available": False}
+        said = self.http.post("/api/update/check", headers=MINE).json()["manager"]
+        self.assertEqual((said["available"], said["latest"]), (False, "0.5"))
+        self.manager = {}
+        said = self.http.post("/api/update/check", headers=MINE).json()["manager"]
+        self.assertEqual((said["version"], said["available"]), (None, False))
 
     def test_a_press_leaves_an_empty_file(self):
         self.says("ready\n")

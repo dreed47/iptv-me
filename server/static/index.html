@@ -297,6 +297,7 @@ a { color: var(--go); }
 <p id="version"></p>
 <button type="button" id="check">Check for updates</button>
 <p id="checked" role="status"></p>
+<p id="checkedMain" hidden><a href="/">Open the main page</a></p>
 <p>The streaming rows on the TV and the cast use the TMDB API but are not endorsed or certified by TMDB. Streaming data from JustWatch.</p>
 </main>
 <div id="note" role="status" hidden></div>
@@ -818,21 +819,33 @@ function drawUpdate(u) {
   $("update").hidden = false;
 }
 loadUpdate();
+function checkedText(u) {
+  const m = u.manager;
+  const silent = "The server didn’t get an answer from GitHub. Check its internet connection, or try again later.";
+  const text = [];
+  if (u.available) text.push(`IPTV Me ${u.latest} is ready. See the top of this page.`);
+  if (m?.available) text.push(`IPTV Manager ${m.latest} is ready. ` + (u.button ? "To update, select Update now on the main page."
+    : `To update it, run ${m.command || "its update.sh"} on the computer that hosts it, when nobody is watching.`));
+  if (!u.answered || (m && !m.answered)) text.push(silent);
+  else if (m && !m.version) text.push((u.available ? "" : "You have the newest version of IPTV Me. ") + "IPTV Manager didn’t say which version it has.");
+  else if (!text.length) text.push(m ? `You have the newest versions: IPTV Me ${u.version} and IPTV Manager ${m.version}.` : "You have the newest version.");
+  return text.join(" ");
+}
 // The button always gets an answer, also when there is nothing new or GitHub can't be reached.
 $("check").onclick = async () => {
   const say = text => { $("checked").textContent = text; };
   $("check").disabled = true;
+  $("checkedMain").hidden = true;
   say("Checking…");
   try {
-    const r = await fetch("api/update/check", { method: "POST", headers: { "X-IPTV-Me": "1" }, signal: AbortSignal.timeout(30000) });
+    const r = await fetch("api/update/check", { method: "POST", headers: { "X-IPTV-Me": "1" }, signal: AbortSignal.timeout(45000) });
     const u = await r.json();
     if (!r.ok) say(String(u.detail));
     else {
       drawUpdate(u);
-      if (!u.answered) say("The server didn’t get an answer from GitHub. Check its internet connection, or try again later.");
-      else if (!u.available) say("You have the newest version.");
-      else {
-        say(`Version ${u.latest} is ready. See the top of this page.`);
+      say(checkedText(u));
+      $("checkedMain").hidden = !(u.button && u.manager?.available);
+      if (u.available) {
         $("update").open = true;
         $("update").scrollIntoView({ block: "center" });
       }

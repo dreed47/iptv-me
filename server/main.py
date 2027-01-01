@@ -33,7 +33,7 @@ from remote import Full, Remote
 from series import Series, fetch_series, fetch_series_list
 from store import ANTENNA, CHARACTERS, FEED, LANGUAGES, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, character_address, check_address
 from streaming import CREDIT, KidsStreaming, Streaming, check_key, fetch_tmdb, find_titles, with_library
-from updates import RELEASES, Updates
+from updates import MANAGER, RELEASES, Updates
 from watching import Player, SmallReplies, routes
 
 logger = logging.getLogger("uvicorn.error")
@@ -344,7 +344,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
                series_list=fetch_series_list, series=fetch_series, watch=0,
                tmdb_key="", tmdb=fetch_tmdb, find=find_titles, pick=pick_title,
                found=fetch_found, find_channels=fetch_channels, current_channels=fetch_current, added_guide=fetch_kept_guide,
-               updates=None, player=None, button=None, ask=ask_manager):
+               updates=None, manager_updates=None, player=None, button=None, ask=ask_manager):
     player = player or Player()
 
     @asynccontextmanager
@@ -371,7 +371,9 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     playing = Playing()
     remote = Remote()
     updates = updates or Updates(on=False)      # only the real app looks for releases
+    manager_updates = manager_updates or Updates(on=False, app=MANAGER)
     updates.follow(store.settings()["beta"])
+    manager_updates.follow(updates.beta)
     button = button or Button()
 
     def not_picked(kind):
@@ -555,13 +557,19 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         if not updates.on:
             raise HTTPException(409, "This server is set up not to check for updates")
         answered = updates.check()
-        return {**update(), "answered": answered}
+        manager = None
+        if sources["manager"].address():
+            manager = {"answered": manager_updates.check(), **manager_update()}
+        return {**update(), "answered": answered, "manager": manager}
+
+    def manager_update():
+        said = ask(sources["manager"].address(), "/api/update?beta=" + ("on" if updates.beta else "off"))
+        return {**manager_updates.compare(said), "command": str(said.get("command") or "")[:200]}
 
     def newer():
         """The apps that have a newer release. Both came with one install, so one press updates both."""
-        manager = ask(sources["manager"].address(), "/api/update?beta=" + ("on" if updates.beta else "off"))
-        both = (("IPTV Me", updates.state()), ("IPTV Manager", manager))
-        return [f"{name} {str(app.get('latest'))[:20]}" for name, app in both if app.get("available") is True]
+        both = (("IPTV Me", updates.state()), ("IPTV Manager", manager_update()))
+        return [f"{name} {app['latest']}" for name, app in both if app["available"]]
 
     @app.get("/api/update/button")
     def update_button():
@@ -1076,6 +1084,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         if "language" in body.changes:
             wake.set()          # make the streaming rows again now
         updates.follow(saved["beta"])
+        manager_updates.follow(saved["beta"])
         return saved
 
     @app.post("/api/settings/reset")
@@ -1337,7 +1346,8 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
 
 def from_env():
     """The real app, started by uvicorn --factory. Tests build their own on a temp folder."""
+    looks = os.environ.get("UPDATE_CHECK", "on").strip().lower() != "off"
     return create_app(os.path.join(HERE, "data"), os.environ.get("IPTV_MANAGER_URL", ""), watch=WATCH_SECONDS,
                       tmdb_key=os.environ.get("TMDB_KEY", "").strip(),
-                      updates=Updates(on=os.environ.get("UPDATE_CHECK", "on").strip().lower() != "off"),
+                      updates=Updates(on=looks), manager_updates=Updates(on=looks, app=MANAGER),
                       button=Button(os.environ.get("UPDATE_BUTTON", "")))

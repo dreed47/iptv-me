@@ -336,7 +336,8 @@ The app looks for a new version by itself when you open it, and a few times a da
 choose **Check for updates**.
 
 **The settings server:** the settings page says when a new version is ready. The server looks every 6 hours. To look now,
-choose **Check for updates** at the end of the settings page. Nothing updates by itself.
+choose **Check for updates** at the end of the settings page. It looks for a new IPTV Manager too, so **Update now** (see
+below) is there at once, without the 6 hours. Nothing updates by itself.
 Update when nobody is watching.
 
 If you installed with one command, choose **Update now** on the server's main page. It updates the server and

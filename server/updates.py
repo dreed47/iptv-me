@@ -10,12 +10,13 @@ import urllib.request
 
 logger = logging.getLogger("uvicorn.error")
 HERE = os.path.dirname(os.path.abspath(__file__))
-FEED = "https://api.github.com/repos/dreed47/iptv-me/releases/latest"      # never a pre-release
-BETA_FEED = "https://api.github.com/repos/dreed47/iptv-me/releases?per_page=10"
+FEED = "https://api.github.com/repos/dreed47/{}/releases/latest"      # never a pre-release
+BETA_FEED = "https://api.github.com/repos/dreed47/{}/releases?per_page=10"
+ME, MANAGER = "iptv-me", "iptv-manager"
 RELEASES = "https://github.com/dreed47/iptv-me/releases"
 FRESH_SECONDS = 6 * 3600
 RETRY_SECONDS = 900
-PRESS_SECONDS = 60          # GitHub answers 60 questions an hour for a whole home, so the button can't ask without end
+PRESS_SECONDS = 120         # GitHub answers 60 questions an hour for a whole home, and a press asks about two apps
 PRESS_RETRY_SECONDS = 10
 MAX_BYTES = 1_000_000
 MAX_NOTES = 5000
@@ -41,10 +42,10 @@ def newest(releases):
     return max((r for r in releases if not r.get("draft") and numbers(r.get("tag_name"))), key=lambda r: numbers(r["tag_name"]))
 
 
-def fetch_release(beta=False):
-    """GitHub's newest release, or with beta the newest one of any kind.
+def fetch_release(beta=False, app=ME):
+    """GitHub's newest release of an app, or with beta the newest one of any kind.
     The request says nothing about this household or its version."""
-    request = urllib.request.Request(BETA_FEED if beta else FEED, headers={"User-Agent": "update-check", "Accept": "application/vnd.github+json"})
+    request = urllib.request.Request((BETA_FEED if beta else FEED).format(app), headers={"User-Agent": "update-check", "Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(request, timeout=8) as reply:
         body = reply.read(MAX_BYTES + 1)
     if len(body) > MAX_BYTES:
@@ -54,10 +55,10 @@ def fetch_release(beta=False):
 
 
 class Updates:
-    def __init__(self, fetch=None, on=True, version=None, clock=time.monotonic, beta=False):
+    def __init__(self, fetch=None, on=True, version=None, clock=time.monotonic, beta=False, app=ME):
         self.version = version or installed()
         self.beta = beta        # a home that tries new versions before everybody else
-        self._fetch, self.on, self._clock = fetch or (lambda: fetch_release(self.beta)), on, clock
+        self._fetch, self.on, self._clock = fetch or (lambda: fetch_release(self.beta, app)), on, clock
         self._lock = threading.Lock()
         self._next = None
         self._asked, self.answered = None, False        # when GitHub was last asked, and if that worked
@@ -74,6 +75,14 @@ class Updates:
         """Somebody wants to know now. Asks GitHub, unless it answered a moment ago. Tells if GitHub answered."""
         self._refresh(pressed=True)
         return self.answered
+
+    def compare(self, said):
+        """An app that runs elsewhere: what it said about itself, and what GitHub said here when somebody pressed
+        the button. That app looks only every few hours, so GitHub can know a newer version. Never asks GitHub."""
+        mine = numbers(said.get("version"))
+        latest = max((v for v in (said.get("latest"), self._latest) if numbers(v)), key=numbers, default=None)
+        return {"version": said["version"] if mine else None, "latest": latest,
+                "available": bool(numbers(latest) > mine if latest and mine else latest and said.get("available") is True)}
 
     def _refresh(self, pressed=False):
         with self._lock:
