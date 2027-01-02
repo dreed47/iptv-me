@@ -413,6 +413,10 @@ and the published app can't replace it until you remove yours.
 
 GitHub counts how often each file of a release is downloaded, and shows only totals. [This page](https://dreed47.github.io/iptv-me/) has the numbers. The apps themselves send no statistics.
 
+## About this project
+
+This is a personal project for my own house, family and friends. You're welcome to use it. I may merge a small pull request now and then, but I don't take feature requests or promise support. If you want more, please fork it and make it yours.
+
 ## Credits
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming data comes
