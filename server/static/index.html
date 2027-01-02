@@ -56,7 +56,7 @@ h3 { font-size: 1rem; margin: 0 0 8px; }
 .row small { color: var(--soft); }
 .row .name small { display: block; font-size: 15px; }
 .row label { padding: 0; min-height: 44px; flex: 1; min-width: 0; justify-content: flex-start; cursor: pointer; }
-.row > button { width: 48px; }
+.row > button { width: 48px; } #auto .row > button { width: auto; }
 .more { padding: 4px 0 14px 42px; } .more select, .more button { min-width: 150px; }
 .grip { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .row.moving { background: var(--bg); border-radius: 8px; box-shadow: 0 0 0 2px var(--go); } .row.moving .grip { cursor: grabbing; }
@@ -241,12 +241,17 @@ a { color: var(--go); }
   </section>
   <section>
     <h2>Normal picture mode</h2>
-    <p>Used for IPTV channels and games you haven’t set. Antenna channels normally use Fast.</p>
+    <p>Used for IPTV channels on Auto and for games. Auto changes a channel by itself when it keeps stopping. Antenna channels normally use Fast.</p>
     <select id="default_preset" class="wide" aria-label="Normal picture mode"></select>
+  </section>
+  <section>
+    <h2>Channels that Auto changed</h2>
+    <p>These kept stopping, so Auto plays them another way. It goes back to normal after two weeks without trouble. Select Forget to start over now.</p>
+    <div id="auto"></div>
   </section>
   <details>
     <summary>Stops by channel <small id="historyCount"></small></summary>
-    <p>Last 90 days, worst first. Try Smooth on a channel that stops often.</p>
+    <p>Last 90 days, worst first. Auto takes care of a channel that stops often, unless you chose its picture mode yourself.</p>
     <div id="history"></div>
   </details>
   <details>
@@ -418,7 +423,7 @@ function channelRow(c, antenna) {
   return opened.has(key) ? [row, options(c, key, antenna, put, reload)] : [row];
 }
 function options(c, key, antenna, put, reload) {
-  const mode = modes(c.preset, "Normal");
+  const mode = modes(c.preset, antenna ? "Normal" : "Auto");
   mode.onchange = () => put({ preset: mode.value || null });
   const box = make("div", { className: "more" }, make("label", {}, "Picture mode", mode));
   if (antenna) {
@@ -658,6 +663,16 @@ function drawHistory(rows) {
   $("history").replaceChildren(...rows.map(r => make("div", { className: "row" }, make("span", { className: "name", textContent: r.number.startsWith("ant:") ? `${r.name} (antenna ${r.number.slice(4)})` : r.name }),
     make("span", { textContent: `${r.stops} ${r.stops === 1 ? "stop" : "stops"} in ${r.watched < 3600 ? Math.round(r.watched / 60) + " min" : (r.watched / 3600).toFixed(1) + " hours"}` }))));
 }
+// What Auto does now for the channels that kept stopping.
+function drawAuto(rows) {
+  if (!rows.length) { $("auto").textContent = "None. Every channel on Auto plays the normal way."; return; }
+  $("auto").replaceChildren(...rows.map(r => {
+    const forget = make("button", { textContent: "Forget", ariaLabel: "Forget what Auto learned about " + r.name });
+    forget.onclick = () => save(async () => { await call("api/auto/" + encodeURIComponent(r.key), "DELETE"); rows = await call("api/auto"); }, () => drawAuto(rows));
+    const does = MODES.find(([k]) => k === r.preset)[1] + (r.feed ? ", and tries another feed first" : "");
+    return make("div", { className: "row" }, make("span", { className: "name" }, r.name, make("small", { textContent: does })), forget);
+  }));
+}
 $("find").oninput = drawChannels;
 $("all").onclick = () => { showAll = true; drawChannels(); };
 $("kind").onclick = e => { if (e.target.dataset.kind) { kind = e.target.dataset.kind; showAll = false; drawChannels(); } };
@@ -876,7 +891,7 @@ $("reset").onclick = e => {
 };
 (async () => {
   try {
-    const [s, sp, sv, c, h, a, manager, antenna] = await Promise.all([call("api/settings"), call("api/sports"), call("api/services"), call("api/channels"), call("api/history"), call("api/antenna"), call("api/source/manager"), call("api/source/antenna"), loadPeople(), call("api/tmdb").then(drawTmdb), call("api/characters").then(x => characters = x.characters)]);
+    const [s, sp, sv, c, h, a, manager, antenna] = await Promise.all([call("api/settings"), call("api/sports"), call("api/services"), call("api/channels"), call("api/history"), call("api/antenna"), call("api/source/manager"), call("api/source/antenna"), loadPeople(), call("api/tmdb").then(drawTmdb), call("api/characters").then(x => characters = x.characters), call("api/auto").then(drawAuto)]);
     settings = s; sports = sp; services = sv; channels = c.channels; stations = a.channels;
     drawSource("manager", manager); drawSource("antenna", antenna); drawSettings(); drawPeople(); drawHistory(h);
     if (!manager.address && !location.hash) location.hash = "sources";

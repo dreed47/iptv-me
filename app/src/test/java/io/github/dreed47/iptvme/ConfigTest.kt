@@ -125,6 +125,34 @@ class ConfigTest {
         assertEquals(listOf(Preset.SMOOTH, null), changed.all.map { it.preset })
     }
 
+    @Test fun autoUsesWhatTheServerLearned() {
+        val c = parseConfig(
+            """{"manager_url":"http://tv.example:5102","settings":{"default_preset":"BALANCED"},"channels":[
+            {"number":"7","name":"A","preset":null,"auto":{"preset":"SMOOTH","feed":2}},
+            {"number":"8","name":"B","preset":"FAST","auto":{"preset":"SMOOTH","feed":1}},
+            {"number":"9","name":"C","preset":null}]}"""
+        )
+        val (learned, chosen, normal) = c.channels
+        assertEquals(Preset.SMOOTH, learned.preset(c.settings))
+        assertEquals("http://tv.example:5102/auto/v7?cushion=30&backup=2", learned.url(c.managerUrl, 30))
+        assertEquals(Preset.FAST, chosen.preset(c.settings))
+        assertEquals("http://tv.example:5102/auto/v8?cushion=3", chosen.url(c.managerUrl, 3))
+        assertEquals(Preset.BALANCED, normal.preset(c.settings))
+        // Back to Auto works at once, and a choice turns off the other feed.
+        assertEquals(1, c.withPreset("8", null).channels[1].feed)
+        assertEquals(0, c.withPreset("7", Preset.FAST).channels[0].feed)
+    }
+
+    @Test fun autoSaysWhatItDoes() {
+        val c = Channel("7", "A", "/auto/v7")
+        assertEquals("Auto: uses Balanced, and changes by itself if this channel keeps stopping.", c.autoHint(Preset.BALANCED))
+        assertEquals("Auto: this channel kept stopping, so it uses Smooth.", c.copy(auto = Auto(Preset.SMOOTH, 0)).autoHint(Preset.SMOOTH))
+        assertEquals(true, c.copy(auto = Auto(Preset.SMOOTH, 1)).autoHint(Preset.SMOOTH)!!.contains("another feed"))
+        assertNull(c.copy(preset = Preset.FAST).autoHint(Preset.FAST))
+        assertNull(c.copy(antenna = true).autoHint(Preset.FAST))
+        assertNull(c.copy(number = Playing.GAME).autoHint(Preset.SMOOTH))
+    }
+
     @Test fun readsPictures() {
         val c = parseConfig(
             """{"manager_url":"http://tv.example:5102","settings":{"default_preset":"BALANCED"},

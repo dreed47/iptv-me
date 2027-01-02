@@ -101,8 +101,9 @@ class Server(val address: String, private val person: String? = null) {
         request("PUT", "/api/movies/$id/place", JSONObject().put("position", position).put("length", length), 8_000)
     }
 
-    fun savePreset(key: String, preset: Preset) = later {
-        request("PUT", "/api/channels/${URLEncoder.encode(key, "UTF-8")}", JSONObject().put("preset", preset.name), 8_000)
+    /** No [preset] is Auto. */
+    fun savePreset(key: String, preset: Preset?) = later {
+        request("PUT", "/api/channels/${URLEncoder.encode(key, "UTF-8")}", JSONObject().put("preset", preset?.name ?: JSONObject.NULL), 8_000)
     }
 
     fun teams(sport: Sport): List<Team> = parseTeams(request("GET", "/api/sports", null, 15_000), sport)
@@ -127,7 +128,7 @@ class Server(val address: String, private val person: String? = null) {
     /** Sends the stop counts for one viewing. Losing one only leaves a gap in the history page. */
     fun saveSession(id: String, channel: Channel, preset: Preset, s: Status) = later {
         val body = JSONObject().put("id", id).put("number", channel.key).put("name", channel.name)
-            .put("preset", preset.name).put("watched", s.watchedSeconds).put("stops", s.stops).put("stopped", s.stoppedSeconds)
+            .put("preset", preset.name).put("feed", channel.feed).put("watched", s.watchedSeconds).put("stops", s.stops).put("stopped", s.stoppedSeconds)
         request("POST", "/api/sessions", body, 8_000)
     }
 

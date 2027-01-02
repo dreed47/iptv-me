@@ -3,6 +3,12 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.56
+
+- New picture mode: Auto. When an IPTV channel keeps stopping, Auto holds more of it ready the next time you open it. If it still stops, Auto tries another feed of that channel, which needs IPTV Manager 0.10. After two weeks without trouble, the channel goes back to normal.
+- Every IPTV channel without a picture mode of its own is now on Auto. If you chose Fast, Balanced or Smooth for a channel, your choice stays. To change it, press OK while you watch, then select More.
+- The settings page lists the channels that Auto changed. Select Forget to make Auto start over on one.
+
 ## 0.55
 
 - Check for updates on the settings page now looks for a new version of IPTV Manager too. If there is one, you can update at once and no longer wait for the next check.

@@ -1016,19 +1016,19 @@ private fun App(
             }
         } else if (now != null && c != null) {
             if (visible) {
-                val channel = now.option.channel
-                val preset = when {
-                    channel.number == Playing.GAME -> gamePreset
-                    else -> (c.all.find { it.key == channel.key } ?: channel).preset(c.settings)
-                }
+                // What Auto learns while the channel plays waits for the next time, so the picture never restarts by itself.
+                val opened = now.option.channel
+                val chosen = (c.all.find { it.key == opened.key } ?: opened).preset
+                val channel = if (opened.preset == chosen) opened else opened.copy(preset = chosen)
+                val preset = if (channel.number == Playing.GAME) gamePreset else channel.preset(c.settings)
                 PlayerScreen(
-                    now, c, preset, server,
+                    now, channel, c, preset, server,
                     shows = if (now.isGame) emptyList() else guide?.get(channel.key) ?: emptyList(),
                     guide ?: emptyMap(),
                     onPreset = { p ->
                         if (channel.number == Playing.GAME) {
-                            gamePreset = p
-                            save("preset.games", p.name)
+                            gamePreset = p ?: c.settings.defaultPreset
+                            save("preset.games", gamePreset.name)
                         } else if (c.all.none { it.key == channel.key }) {      // found, not added: only for now
                             playing = Playing.channel(channel.copy(preset = p))
                         } else {

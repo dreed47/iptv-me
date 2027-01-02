@@ -204,6 +204,51 @@ class ServerTest(unittest.TestCase):
         h = self.http.get("/api/history").json()
         self.assertEqual([(r["number"], r["sessions"], r["stops_per_hour"]) for r in h], [("72", 1, 8.0), ("9", 1, 1.0)])
 
+    def watched(self, number, name, stops, preset="BALANCED", feed=None, hours=1, days_ago=0):
+        store = Store(os.path.join(self.tmp.name, "iptv-me.db"))
+        id = f"session-{number}-{preset}-{feed}-{days_ago}"
+        body = {"id": id, "number": number, "name": name, "preset": preset, "watched": hours * 3600, "stops": stops, "stopped": 0}
+        r = self.http.post("/api/sessions", json=body if feed is None else {**body, "feed": feed})
+        self.assertEqual(r.status_code, 200)
+        with store._db() as con:
+            con.execute("UPDATE sessions SET started = started - ? WHERE id = ?", (days_ago * 86400, id))
+
+    def auto(self, number):
+        return next(c.get("auto") for c in self.client().get("/api/config").json()["channels"] if c["number"] == number)
+
+    def test_auto_changes_a_channel_that_keeps_stopping_and_forgets_it(self):
+        first, other = self.client().get("/api/config").json()["channels"][:2]
+        number, name = first["number"], main.clean_name(first["name"])
+        self.watched(number, name, 1)                                  # the app before 0.56 sends no feed
+        self.assertIsNone(self.auto(number))
+        self.watched(number, name, 3, days_ago=1)
+        self.assertEqual(self.auto(number), {"preset": "SMOOTH", "feed": 0})
+        self.watched(number, name, 4, "SMOOTH", 0)
+        self.assertEqual(self.auto(number), {"preset": "SMOOTH", "feed": 1})
+        self.assertIsNone(self.auto(other["number"]))
+        row, = self.http.get("/api/auto").json()
+        self.assertEqual((row["key"], row["name"], row["feed"], row["stops"]), (number, name, 1, 8))
+
+        self.http.put(f"/api/channels/{number}", json={"preset": "FAST"})      # a choice wins, and Auto keeps what it knows
+        self.assertEqual(self.http.get("/api/auto").json(), [])
+        self.http.put(f"/api/channels/{number}", json={"preset": None})
+        self.assertEqual(len(self.http.get("/api/auto").json()), 1)
+
+        self.assertEqual(self.http.delete(f"/api/auto/{number}").status_code, 200)
+        self.assertIsNone(self.auto(number))
+        self.assertEqual(self.http.get("/api/auto").json(), [])
+        self.assertEqual(self.http.get("/api/history").json()[0]["stops"], 8)  # the list of stops stays
+
+    def test_auto_leaves_the_antenna_and_games_alone(self):
+        for number in ("ant:8.1", "Game"):
+            self.watched(number, "n", 20)
+        self.assertEqual(self.http.get("/api/auto").json(), [])
+
+    def test_auto_does_not_blame_another_channel_with_the_same_number(self):
+        number = self.client().get("/api/config").json()["channels"][0]["number"]
+        self.watched(number, "Something else", 9)
+        self.assertIsNone(self.auto(number))
+
     def test_setting_from_another_version_is_ignored(self):
         store = Store(os.path.join(self.tmp.name, "iptv-me.db"))
         with store._db() as con:

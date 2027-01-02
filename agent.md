@@ -169,8 +169,9 @@ For kids, suggest the children's channels in the lineup, and let the parent say 
 Nothing is allowed until it's on that list. The parent sets the PIN on the web page, under
 **Profiles**; don't choose one or ask for it in chat.
 
-Leave the buffer settings alone. If a channel stops often, set that channel to `SMOOTH`:
-`PUT /api/channels/NUMBER` with `{"preset":"SMOOTH"}`.
+Leave the buffer settings alone. A channel without a picture mode of its own is on Auto: after it stops often, it gets a
+bigger cushion, then another feed. `GET /api/auto` lists those channels, and `DELETE /api/auto/KEY` makes Auto start over
+on one. To choose a picture mode yourself: `PUT /api/channels/NUMBER` with `{"preset":"SMOOTH"}`. `null` is Auto.
 
 **Check:** `GET /api/config?person=ID` shows the right favorites for each profile.
 
@@ -262,7 +263,7 @@ Tell the user, in a few lines:
 | The app can't reach the server | Open `$ME` on a phone on the same Wi-Fi. If that fails, check the firewall and that the TV isn't on a guest network. |
 | Channels are listed but don't play | Test IPTV Manager from step 2: `STREAM_ENGINE=engine`, the stream limit, and that `$MANAGER` is a LAN address. |
 | "Needs STREAM_ENGINE=engine" | Add it to IPTV Manager's `.env` and run `docker compose up -d` there. |
-| A channel stops often | Set it to `SMOOTH`, or choose another copy of it in IPTV Manager. |
+| A channel stops often | Auto changes it after a few stops, the next time it opens (other feeds need IPTV Manager 0.10). If that isn't enough, choose another copy of it in IPTV Manager. |
 | A channel is missing | Search for it on the TV and hold OK to add it for one profile, or add it to the lineup in IPTV Manager for everyone. |
 | Home shows no channels, only **Search for a channel** | That is normal when the lineup in IPTV Manager is empty. Search on the TV, or add channels to the lineup for everyone. |
 | "IPTV Manager doesn't answer" | The settings server can't reach IPTV Manager. Check that it runs, and its address under **Sources** on `$ME/settings`. |

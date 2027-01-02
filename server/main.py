@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 import nearby
+import tuning
 from adding import Adding, fetch_channels, fetch_current, fetch_kept_guide, wanted
 from because import Because
 from button import Button, ask_manager
@@ -238,6 +239,7 @@ class Session(BaseModel):
     number: str = Field(min_length=1, max_length=20)
     name: str = Field(max_length=200)
     preset: str
+    feed: int = Field(default=0, ge=0, le=9)                # 0 is the channel's own. Apps before 0.56 don't say.
     watched: float = Field(ge=0, le=7 * 86400)
     stops: int = Field(ge=0, le=100_000)
     stopped: float = Field(ge=0, le=7 * 86400)
@@ -766,6 +768,13 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             added, favorites = adding.of(person["id"], merged)
             channels += with_pictures(store.merge(added), rows)
             favorites = list(favorites)
+        found = auto_choices()
+
+        def auto(r):
+            """What the TV app uses for a channel without a picture mode of its own. Apps before 0.56 skip it."""
+            choice = found.get((r.get("key", r["number"]), clean_name(r["name"])))
+            return {"auto": {"preset": choice["preset"], "feed": choice["feed"]}} if choice else {}
+
         return {
             "version": updates.version,         # the TV app says so when it needs a newer server
             "beta": updates.beta,               # and offers this home new versions before everybody else
@@ -773,7 +782,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             "settings": store.settings(),
             "channels": [
                 {**{k: r[k] for k in ("key", "path", "tag") if r.get(k) and (k != "tag" or "path" in r)}, "number": r["number"], "name": r["name"], "preset": r["preset"],
-                 "favorite": r.get("key", r["number"]) in favorites, "image": r.get("image")}
+                 "favorite": r.get("key", r["number"]) in favorites, "image": r.get("image"), **auto(r)}
                 for r in channels
             ],
             "antenna": [
@@ -1336,6 +1345,23 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         owned = iter(with_library([role for role in roles if role["id"]], library, shows, base, person["id"]))
         roles = [next(owned) if role["id"] else role for role in roles]
         return {**found, "groups": grouped(roles), "credit": CREDIT}
+
+    def auto_choices():
+        return tuning.learned(store.viewing(2 * tuning.DAYS), store.settings()["default_preset"])
+
+    @app.get("/api/auto")
+    def auto_list():
+        """The channels that Auto plays another way because they kept stopping. Not those with a picture mode of their own."""
+        chosen = {number for number, c in store.channel_choices().items() if c["preset"]}
+        rows = [{"key": key, "name": name, **choice} for (key, name), choice in auto_choices().items() if key not in chosen]
+        return sorted(rows, key=lambda r: (-r["feed"], r["name"]))
+
+    @app.delete("/api/auto/{key}")
+    def forget(key: str):
+        if len(key) > 20:
+            raise HTTPException(422, "channel number is too long")
+        store.forget_viewing(key)
+        return {"ok": True}
 
     @app.get("/api/history")
     def history():

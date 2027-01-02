@@ -69,21 +69,21 @@ data class Playing(val options: List<Option>, val index: Int = 0, val title: Str
  */
 @Composable
 fun PlayerScreen(
-    playing: Playing, config: Config, preset: Preset, server: Server, shows: List<Show>, guide: Guide,
-    onPreset: (Preset) -> Unit, captions: Boolean, onCaptions: (Boolean) -> Unit, onFavorite: (() -> Unit)?, onOther: () -> Unit, onClose: () -> Unit,
+    playing: Playing, channel: Channel, config: Config, preset: Preset, server: Server, shows: List<Show>, guide: Guide,
+    onPreset: (Preset?) -> Unit, captions: Boolean, onCaptions: (Boolean) -> Unit, onFavorite: (() -> Unit)?, onOther: () -> Unit, onClose: () -> Unit,
     onStep: (Int) -> Unit, onPick: (Channel) -> Unit, covered: Boolean, onCast: ((Show) -> Unit)?,
 ) {
     val context = LocalContext.current
-    val channel = playing.option.channel
-    var restarts by remember(channel) { mutableIntStateOf(0) }
-    var menu by remember(channel) { mutableStateOf(false) }
-    var more by remember(channel, menu) { mutableStateOf(false) }          // the second part of the menu
-    var wasMore by remember(channel, menu) { mutableStateOf(false) }       // Back from there goes to its button
-    var list by remember(channel) { mutableStateOf(false) }
+    val opened = playing.option            // stays the same when only the picture mode of the channel changes
+    var restarts by remember(opened) { mutableIntStateOf(0) }
+    var menu by remember(opened) { mutableStateOf(false) }
+    var more by remember(opened, menu) { mutableStateOf(false) }          // the second part of the menu
+    var wasMore by remember(opened, menu) { mutableStateOf(false) }       // Back from there goes to its button
+    var list by remember(opened) { mutableStateOf(false) }
     val channels = config.beside(channel)
     val now = rememberNow()
-    val live = remember(channel, preset, restarts) {
-        val url = channel.url(config.managerUrl, config.settings.seconds.getValue(preset))
+    val url = channel.url(config.managerUrl, config.settings.seconds.getValue(preset))
+    val live = remember(opened, url, preset, restarts) {
         LivePlayer(context, url, channel, preset, config.settings, captions) { id, s -> server.saveSession(id, channel, preset, s) }
     }
     DisposableEffect(live) { onDispose { live.release() } }
@@ -146,7 +146,7 @@ fun PlayerScreen(
                 TimeBar((now - show.start) / (show.end - show.start).coerceAtLeast(1).toFloat(), Modifier.weight(1f).clip(RoundedCornerShape(4.dp)), 8)
                 Text(clock(show.end), color = white, fontSize = 18.sp)
             }
-            if (more) MoreButtons(preset, s, onPreset = { onPreset(it); menu = false }) { restarts++; menu = false }
+            if (more) MoreButtons(channel, preset, s, onPreset = { onPreset(it); menu = false }) { restarts++; menu = false }
             else {
                 val first = remember { FocusRequester() }
                 val last = remember { FocusRequester() }
@@ -175,17 +175,30 @@ fun PlayerScreen(
     }
 }
 
+/** What Auto does on this channel, or nothing when somebody chose a picture mode. */
+fun Channel.autoHint(preset: Preset): String? = when {
+    this.preset != null || antenna || number == Playing.GAME -> null
+    feed > 0 -> "Auto: this channel kept stopping, so it uses ${preset.label} and tries another feed first."
+    auto != null -> "Auto: this channel kept stopping, so it uses ${preset.label}."
+    else -> "Auto: uses ${preset.label}, and changes by itself if this channel keeps stopping."
+}
+
 /** What viewers seldom need: how smoothly the channel plays, and a fresh start for it. */
 @Composable
-private fun MoreButtons(preset: Preset, s: Status, onPreset: (Preset) -> Unit, onRestart: () -> Unit) {
+private fun MoreButtons(channel: Channel, preset: Preset, s: Status, onPreset: (Preset?) -> Unit, onRestart: () -> Unit) {
     val focus = remember { FocusRequester() }
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        // A game has one picture mode for all games, and the antenna needs no help.
+        val canAuto = channel.number != Playing.GAME && !channel.antenna
+        val auto = canAuto && channel.preset == null
+        if (canAuto) PlayerButton("Auto", if (auto) Modifier.focusRequester(focus) else Modifier, auto) { onPreset(null) }
         Preset.entries.forEach { p ->
-            PlayerButton(p.label, if (p == preset) Modifier.focusRequester(focus) else Modifier, p == preset) { onPreset(p) }
+            val on = !auto && p == preset
+            PlayerButton(p.label, if (on) Modifier.focusRequester(focus) else Modifier, on) { onPreset(p) }
         }
         PlayerButton("Restart stream", onPick = onRestart)
     }
-    Text("${preset.label}: ${preset.hint}", color = quiet, fontSize = 16.sp)
+    Text(channel.autoHint(preset) ?: "${preset.label}: ${preset.hint}", color = quiet, fontSize = 16.sp)
     Text(
         "Held ready: %.0f seconds.  Stops: %d in %.0f min (%.0f seconds in all)."
             .format(s.aheadSeconds, s.stops, s.watchedSeconds / 60, s.stoppedSeconds),

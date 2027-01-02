@@ -221,7 +221,8 @@ class Store:
                     preset TEXT NOT NULL,
                     watched REAL NOT NULL,
                     stops INTEGER NOT NULL,
-                    stopped REAL NOT NULL
+                    stopped REAL NOT NULL,
+                    feed INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS movie_details (id TEXT PRIMARY KEY, at REAL NOT NULL, ok INTEGER NOT NULL, value TEXT);
@@ -244,12 +245,16 @@ class Store:
             con.execute("ALTER TABLE people ADD COLUMN text TEXT NOT NULL DEFAULT 'normal'")     # made before 0.24
         if "image" not in columns("added_channels"):
             con.execute("ALTER TABLE added_channels ADD COLUMN image TEXT")     # made before 0.37
+        if "feed" not in columns("sessions"):
+            con.execute("ALTER TABLE sessions ADD COLUMN feed INTEGER NOT NULL DEFAULT 0")     # made before 0.56
         if not con.execute("SELECT 1 FROM people").fetchone():
             con.execute("INSERT INTO people (name) VALUES ('Me')")
         first = con.execute("SELECT MIN(id) FROM people WHERE NOT kids").fetchone()[0]
         saved = columns("channels")
         if "network" not in saved:
             con.execute("ALTER TABLE channels ADD COLUMN network TEXT")   # made before 0.3
+        if "forgotten" not in saved:
+            con.execute("ALTER TABLE channels ADD COLUMN forgotten REAL")   # made before 0.56
         unordered = "place" not in columns("favorites")                    # made before 0.17
         if unordered:
             con.execute("ALTER TABLE favorites ADD COLUMN place INTEGER NOT NULL DEFAULT 0")
@@ -539,7 +544,7 @@ class Store:
         """The provider gave these channels other numbers: {old key: new key}. Two can trade places."""
         with self._db() as con:
             con.execute("BEGIN IMMEDIATE")
-            for table, column in (("added_channels", "key"), ("favorites", "number"), ("channels", "number")):
+            for table, column in (("added_channels", "key"), ("favorites", "number"), ("channels", "number"), ("sessions", "number")):
                 for old in moved:
                     con.execute(f"UPDATE {table} SET {column} = ? WHERE {column} = ?", (f"moving {old}", old))
                 for old, new in moved.items():
@@ -588,13 +593,27 @@ class Store:
     def save_session(self, s):
         with self._db() as con:
             con.execute(
-                """INSERT INTO sessions (id, started, number, name, preset, watched, stops, stopped)
-                   VALUES (:id, :started, :number, :name, :preset, :watched, :stops, :stopped)
+                """INSERT INTO sessions (id, started, number, name, preset, watched, stops, stopped, feed)
+                   VALUES (:id, :started, :number, :name, :preset, :watched, :stops, :stopped, :feed)
                    ON CONFLICT(id) DO UPDATE SET preset = excluded.preset, watched = excluded.watched,
                      stops = excluded.stops, stopped = excluded.stopped""",
                 {**s, "started": time.time() - s["watched"]},
             )
             con.execute("DELETE FROM sessions WHERE started < ?", (time.time() - HISTORY_DAYS * 86400,))
+
+    def viewing(self, days):
+        """Recent sessions of IPTV channels, without what was watched before a channel was forgotten."""
+        with self._db() as con:
+            return [dict(r) for r in con.execute(
+                """SELECT s.* FROM sessions s LEFT JOIN channels c ON c.number = s.number
+                   WHERE s.started + s.watched > ? AND s.started > COALESCE(c.forgotten, 0)
+                     AND s.number NOT LIKE 'ant:%' AND s.number != 'Game'""", (time.time() - days * 86400,))]
+
+    def forget_viewing(self, number):
+        """Auto starts over on this channel. The list of stops stays."""
+        with self._db() as con:
+            con.execute("INSERT OR IGNORE INTO channels (number) VALUES (?)", (number,))
+            con.execute("UPDATE channels SET forgotten = ? WHERE number = ?", (time.time(), number))
 
     def history(self):
         """Per channel, most stops per hour first."""

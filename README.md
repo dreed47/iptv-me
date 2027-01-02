@@ -107,7 +107,14 @@ While you watch a channel:
 - Left opens a list of channels over the picture, with what's on now and next. Your favorites are at
   the top. The channel keeps playing until you press OK on another one. Back closes the list.
 - OK opens a menu: Add favorite, Turn captions on, (in games) Try another channel, and More. **More**
-  has Fast, Balanced, Smooth and Restart stream.
+  has Auto, Fast, Balanced, Smooth and Restart stream.
+
+Every IPTV channel starts on **Auto**. When a channel keeps stopping, Auto holds more of it ready the
+next time you open it. If it still stops, Auto tries another feed of the same channel first, which
+needs IPTV Manager 0.10 or newer. After two weeks without trouble, the channel goes back to normal.
+Auto learns only from what you watch: it doesn't test channels in the background. If you choose Fast,
+Balanced or Smooth for a channel, your choice stays. The settings page lists the channels that Auto
+changed, each with a **Forget** button to start over.
 
 Captions show only when the channel carries them, and stay on or off for every channel until you
 change them. Change everything else on the settings server's web page.

@@ -15,6 +15,9 @@ enum class Preset(val label: String, val hint: String) {
     SMOOTH("Smooth", "Longest wait. Fewest stops. Best for big games."),
 }
 
+/** What Auto does on a channel that kept stopping. [feed] 0 is the channel's own feed, 1 and 2 are others to try first. */
+data class Auto(val preset: Preset, val feed: Int)
+
 /** Something to play. [path] is relative to IPTV Manager, or a whole address for an antenna channel. */
 data class Channel(
     val number: String, val name: String, val path: String, val preset: Preset? = null,
@@ -25,6 +28,7 @@ data class Channel(
     val favorite: Boolean = false,
     val place: Int = 0,                    // where a favorite stands among the favorites
     val tag: String? = null,               // which copy a found or added channel is: "US 4K"
+    val auto: Auto? = null,                // what the settings server learned, for a channel that kept stopping
 ) {
     /** True for a channel from outside the house list. A viewer has it only while it is a favorite. */
     val added get() = key.startsWith("feed:")
@@ -35,9 +39,14 @@ data class Channel(
     val badge get() = network ?: name.take(1).uppercase()
 
     /** The antenna arrives without provider drops, so it needs no big cushion and starts fast. */
-    fun preset(settings: Settings): Preset = preset ?: if (antenna) Preset.FAST else settings.defaultPreset
+    fun preset(settings: Settings): Preset = 
+        preset ?: if (antenna) Preset.FAST else auto?.preset ?: settings.defaultPreset
 
-    fun url(managerUrl: String, cushion: Int): String = if (antenna) path else "$managerUrl$path?cushion=$cushion"
+    /** A picture mode that somebody chose plays the channel's own feed. */
+    val feed get() = if (preset != null || antenna) 0 else auto?.feed ?: 0
+
+    fun url(managerUrl: String, cushion: Int): String =
+        if (antenna) path else "$managerUrl$path?cushion=$cushion" + if (feed > 0) "&backup=$feed" else ""
 }
 
 data class Settings(
@@ -92,7 +101,7 @@ data class Config(
         return copy(teams = teams + (sport.key to if (on) others + team else others))
     }
 
-    fun withPreset(key: String, p: Preset): Config {
+    fun withPreset(key: String, p: Preset?): Config {
         fun List<Channel>.set() = map { if (it.key == key) it.copy(preset = p) else it }
         return copy(channels = channels.set(), antenna = antenna.set())
     }
@@ -211,7 +220,8 @@ fun parseConfig(json: String): Config {
 private fun channels(o: JSONObject): List<Channel> = o.getJSONArray("channels").objects().map {
     val number = it.getString("number")
     Channel(number, cleanName(it.getString("name")), it.optString("path").ifEmpty { "/auto/v$number" }, preset(it.optString("preset")),
-        it.optString("key").ifEmpty { number }, image = it.text("image"), favorite = it.optBoolean("favorite"), tag = it.text("tag")?.ifEmpty { null })
+        it.optString("key").ifEmpty { number }, image = it.text("image"), favorite = it.optBoolean("favorite"), tag = it.text("tag")?.ifEmpty { null },
+        auto = it.optJSONObject("auto")?.let { a -> preset(a.optString("preset"))?.let { p -> Auto(p, a.optInt("feed")) } })
 }
 
 /** What the provider has for a channel search. */
