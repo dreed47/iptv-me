@@ -304,6 +304,10 @@ To give it an icon next to your other apps (the page shows these steps on a phon
 
 Everyone on your home network sees the same page.
 
+When your provider refuses a subscription, for example because it ran out, this page and the settings page say so, with
+what to do about it. If you have a second subscription from the same provider, TV plays on that one in the meantime.
+This needs IPTV Manager 0.11 or newer.
+
 ### Use your phone as a remote
 
 Open IPTV Me on a TV, and then tap **Remote** at the bottom of the page. The remote slides up over the page. To close it,

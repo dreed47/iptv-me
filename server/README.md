@@ -35,6 +35,7 @@ Only video for the Watch page goes through this server.
   changed). `GET /health` also has the version
 - Page and app ask GitHub right away: `POST /api/update/check` with the header `X-IPTV-Me: 1`.
   The answer also has `answered`, which is false if GitHub didn't reply
+- Page shows the subscriptions that the provider refuses: `GET /api/problems`, from IPTV Manager 0.11 or newer
 
 ## Run
 

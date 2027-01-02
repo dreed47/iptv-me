@@ -43,6 +43,7 @@ a:focus-visible { outline: 3px solid var(--go); outline-offset: 3px; }
 #watch { background: var(--go); border-color: var(--go); color: var(--on-go); }
 #watch span { color: inherit; }
 #update { background: var(--card); border-radius: 14px; padding: 14px 16px; }
+#problems { display: grid; gap: 12px; background: var(--card); border: 2px solid light-dark(#b3261e, #ff8a80); border-radius: 14px; padding: 14px 16px; }
 #update p { display: flex; gap: 12px; margin-top: 12px; }
 #update button { flex: 1; min-height: 48px; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px;
   background: none; color: inherit; font: inherit; font-weight: 600; }
@@ -95,6 +96,7 @@ nav b { font-size: 17px; } nav span { font-size: 14px; }
 <header><img src="/static/icon-192.png?v=2" alt=""><h1>IPTV Me</h1></header>
 <div id="now" role="status"><div><span>Looking at your TVs…</span></div></div>
 <a class="big" id="cast" href="/settings#cast"><b>Cast</b><span id="castText">Look up any show, movie or actor</span></a>
+<div id="problems" role="status" hidden></div>
 <div id="update" hidden>
   <div role="status"><b id="updateTitle"></b><span id="updateText"></span></div>
   <p id="updateButtons"><button type="button" id="yes"></button><button type="button" id="no" hidden>Not now</button></p>
@@ -202,6 +204,18 @@ function drawTip() {
 
 // Update now is there only when both apps were installed with one command. That computer does the work,
 // and this server restarts meanwhile, so no answer is normal then.
+// A subscription that the provider refuses. Quiet when IPTV Manager is older or doesn't answer.
+async function loadProblems() {
+  let found;
+  try { found = (await get("/api/problems")).problems; } catch { return; }
+  $("problems").replaceChildren(...found.map(one => {
+    const line = document.createElement("p"), name = document.createElement("b");
+    name.textContent = one.name;
+    line.append(name, `${one.message} ${one.covered ? "Your other subscription plays instead. " : ""}To fix it, select Server.`);
+    return line;
+  }));
+  $("problems").hidden = !found.length;
+}
 let updating = false, checking;
 function drawUpdate(title, text, yes, no) {
   $("updateTitle").textContent = title;
@@ -366,10 +380,11 @@ drawTip();
 drawNow();
 findTvs();
 loadUpdate();
+loadProblems();
 findServer();
 setInterval(drawNow, 15000);
 setInterval(findTvs, 5000);
-document.addEventListener("visibilitychange", () => { drawNow(); findTvs(); });
+document.addEventListener("visibilitychange", () => { drawNow(); findTvs(); if (!document.hidden) loadProblems(); });
 </script>
 </body>
 </html>

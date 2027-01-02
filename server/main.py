@@ -569,6 +569,14 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         said = ask(sources["manager"].address(), "/api/update?beta=" + ("on" if updates.beta else "off"))
         return {**manager_updates.compare(said), "command": str(said.get("command") or "")[:200]}
 
+    @app.get("/api/problems")
+    def problems():
+        """The subscriptions that the provider refuses, as IPTV Manager 0.11 or newer tells them."""
+        said = ask(sources["manager"].address(), "/api/accounts/problems").get("problems")
+        return {"problems": [{"name": str(one.get("name") or "")[:80], "message": str(one.get("message") or "")[:300],
+                              "covered": one.get("covered") is True}
+                             for one in (said if isinstance(said, list) else [])[:20] if isinstance(one, dict)]}
+
     def newer():
         """The apps that have a newer release. Both came with one install, so one press updates both."""
         both = (("IPTV Me", updates.state()), ("IPTV Manager", manager_update()))

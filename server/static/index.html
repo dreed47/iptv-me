@@ -61,6 +61,10 @@ h3 { font-size: 1rem; margin: 0 0 8px; }
 .grip { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .row.moving { background: var(--bg); border-radius: 8px; box-shadow: 0 0 0 2px var(--go); } .row.moving .grip { cursor: grabbing; }
 .warn { color: var(--bad); }
+#problems { border: 2px solid var(--bad); border-radius: 12px; padding: 12px 14px; margin-bottom: 16px; }
+#problems p { margin: 0; color: inherit; }
+#problems p + p { margin-top: 12px; }
+#problems b { display: block; }
 .source { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .source input:not([type=checkbox]) { flex: 1 1 260px; min-width: 0; }
 section > details { background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 14px 0; margin: 0; }
@@ -103,6 +107,7 @@ a { color: var(--go); }
   </nav>
 </header>
 <main>
+<div id="problems" role="status" hidden></div>
 <div id="updateTop"></div>
 <div id="cast-page" role="tabpanel" aria-labelledby="tab-cast" hidden>
   <div id="castHome">
@@ -812,6 +817,18 @@ TABS.forEach((t, i) => {
   };
 });
 // Quiet when GitHub can't be reached: an update can wait.
+// A subscription that the provider refuses. Quiet when IPTV Manager is older or doesn't answer.
+async function loadProblems() {
+  let found;
+  try { found = (await call("api/problems")).problems; } catch { return; }
+  $("problems").replaceChildren(...found.map(one => {
+    const line = document.createElement("p"), name = document.createElement("b");
+    name.textContent = one.name;
+    line.append(name, `${one.message} ${one.covered ? "Your other subscription plays instead. " : ""}To fix it, open IPTV Manager.`);
+    return line;
+  }));
+  $("problems").hidden = !found.length;
+}
 async function loadUpdate() {
   try {
     drawUpdate(await call("api/update"));
@@ -834,6 +851,7 @@ function drawUpdate(u) {
   $("update").hidden = false;
 }
 loadUpdate();
+loadProblems();
 function checkedText(u) {
   const m = u.manager;
   const silent = "The server didn’t get an answer from GitHub. Check its internet connection, or try again later.";

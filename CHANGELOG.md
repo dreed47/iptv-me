@@ -3,6 +3,10 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.58
+
+- When your provider refuses a subscription, for example because it ran out, the main page and the settings page now say so. If you have a second subscription from the same provider, TV plays on that one in the meantime. This needs IPTV Manager 0.11.
+
 ## 0.57
 
 - You can pause live TV, on IPTV and antenna channels. Press Play/Pause, or press OK and select More, then Pause. Press Play/Pause again to go on where you stopped.

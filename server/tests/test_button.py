@@ -49,6 +49,15 @@ class ButtonTest(unittest.TestCase):
         self.assertIn("/api/update?beta=on", self.asked)
         self.assertEqual(self.http.put("/api/settings", json={"changes": {"beta": "yes"}}, headers=MINE).status_code, 422)
 
+    def test_passes_on_a_refused_subscription(self):
+        self.assertEqual(self.http.get("/api/problems").json(), {"problems": []})      # an older IPTV Manager
+        self.manager["/api/accounts/problems"] = {"problems": [
+            {"id": 2, "name": "Second", "message": "The subscription ended.", "covered": True, "url": "http://provider.test/secret"}, "odd"]}
+        self.assertEqual(self.http.get("/api/problems").json(), {"problems": [
+            {"name": "Second", "message": "The subscription ended.", "covered": True}]})
+        self.manager["/api/accounts/problems"] = {"problems": "odd"}
+        self.assertEqual(self.http.get("/api/problems").json(), {"problems": []})
+
     def says(self, text):
         with open(os.path.join(self.folder, "said", "state"), "w", encoding="utf-8") as f:
             f.write(text)
