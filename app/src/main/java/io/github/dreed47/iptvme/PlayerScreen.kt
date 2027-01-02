@@ -6,6 +6,8 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -28,6 +30,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
+import kotlinx.coroutines.delay
 
 /** What is on: one channel, or a game (which has a [title]) with several places to find it. */
 data class Playing(val options: List<Option>, val index: Int = 0, val title: String? = null) {
@@ -65,8 +69,10 @@ data class Playing(val options: List<Option>, val index: Int = 0, val title: Str
 
 /**
  * Up and Down change the channel, Left opens the list of channels, and OK opens the menu. The picture keeps playing under
- * both. Live TV can't wait, so the sound goes on while the screen is [covered] by the Cast pages.
+ * both, also while the screen is [covered] by the Cast pages. Play/Pause pauses. After a pause the picture is behind live:
+ * then Left goes back and Right goes ahead, until the viewer goes to live.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlayerScreen(
     playing: Playing, channel: Channel, config: Config, preset: Preset, server: Server, shows: List<Show>, guide: Guide,
@@ -81,16 +87,23 @@ fun PlayerScreen(
     var wasMore by remember(opened, menu) { mutableStateOf(false) }       // Back from there goes to its button
     var list by remember(opened) { mutableStateOf(false) }
     val channels = config.beside(channel)
-    val now = rememberNow()
     val url = channel.url(config.managerUrl, config.settings.seconds.getValue(preset))
     val live = remember(opened, url, preset, restarts) {
         LivePlayer(context, url, channel, preset, config.settings, captions) { id, s -> server.saveSession(id, channel, preset, s) }
     }
     DisposableEffect(live) { onDispose { live.release() } }
+    val s = live.status
+    val now = rememberNow() - s.behindSeconds            // behind live, an earlier show may still be on
+    var presses by remember(live) { mutableIntStateOf(0) }
+    var bar by remember(live) { mutableStateOf(false) }   // how far behind live, for a moment
+    LaunchedEffect(live, presses) { if (presses > 0) { bar = true; delay(4_000); bar = false } }
+    fun play() { live.play(); presses++ }
+    fun skip(seconds: Int) { live.skip(seconds); presses++ }
 
     val screen = remember { FocusRequester() }
     BackHandler {
         when {
+            s.paused -> play()
             list -> list = false
             more -> more = false
             menu -> menu = false
@@ -98,15 +111,36 @@ fun PlayerScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent { e ->
+        val up = e.type == KeyEventType.KeyUp
+        when {
+            covered -> false
+            e.key == Key.MediaPlayPause || e.key == (if (s.paused) Key.MediaPlay else Key.MediaPause) -> {
+                if (up && s.paused) play() else if (up) { menu = false; list = false; live.pause() }
+                true
+            }
+            s.paused && e.key == Key.ChannelUp -> { if (up) onStep(1); true }
+            s.paused && e.key == Key.ChannelDown -> { if (up) onStep(-1); true }
+            else -> false
+        }
+    }) {
         AndroidView(
-            factory = { PlayerView(it).apply { useController = false; isFocusable = false } },
+            factory = { PlayerView(it).apply { useController = false; isFocusable = false; setKeepContentOnPlayerReset(true) } },
             update = { it.player = live.player },
             modifier = Modifier.fillMaxSize(),
         )
         Box(
             Modifier.fillMaxSize().focusRequester(screen).onKeyEvent { e ->
-                if (menu || list || covered || e.type != KeyEventType.KeyUp) return@onKeyEvent false
+                if (menu || list || covered || s.paused) return@onKeyEvent false
+                if (s.canGoBack) {                       // holding the button keeps skipping
+                    val seconds = when (e.key) {
+                        Key.DirectionLeft, Key.MediaRewind -> -10
+                        Key.DirectionRight, Key.MediaFastForward -> 30
+                        else -> 0
+                    }
+                    if (seconds != 0) { if (e.type == KeyEventType.KeyDown) skip(seconds); return@onKeyEvent true }
+                }
+                if (e.type != KeyEventType.KeyUp) return@onKeyEvent false
                 when (e.key) {
                     Key.DirectionCenter, Key.Enter, Key.Menu -> { menu = true; true }
                     Key.DirectionUp, Key.ChannelUp -> { onStep(1); true }
@@ -114,11 +148,10 @@ fun PlayerScreen(
                     Key.DirectionLeft -> { list = channels.isNotEmpty(); true }
                     else -> false
                 }
-            }.focusable(!menu && !list && !covered)
+            }.focusable(!menu && !list && !covered && !s.paused)
         )
-        LaunchedEffect(menu, list, channel, covered) { if (!menu && !list && !covered) runCatching { screen.requestFocus() } }
+        LaunchedEffect(menu, list, channel, covered, s.paused) { if (!menu && !list && !covered && !s.paused) runCatching { screen.requestFocus() } }
 
-        val s = live.status
         if (s.message.isNotEmpty()) {
             Text(
                 s.message, Modifier.align(Alignment.TopCenter).padding(top = 40.dp)
@@ -130,7 +163,22 @@ fun PlayerScreen(
             list = false
             if (c.key != channel.key) onPick(c)
         }
-        if (menu) PlayerPanel(Modifier.align(Alignment.BottomCenter)) {
+        if (s.paused && !covered) PlayerPanel(Modifier.align(Alignment.BottomCenter)) {
+            val first = remember { FocusRequester() }
+            val show = shows.nowAndNext(now).first
+            Text(show?.title ?: playing.heading, color = white, fontSize = 26.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (s.behindSeconds < 1) "Paused" else "Paused, ${behindLive(s.behindSeconds)}", color = white, fontSize = 20.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                PlayerButton("Play", Modifier.focusRequester(first)) { play() }
+                PlayerButton("Go to live") { live.goLive() }
+            }
+            Text(pausedText(s), color = quiet, fontSize = 16.sp)
+            LaunchedEffect(Unit) { first.requestSoon() }
+        } else if (!menu && !list && !covered && s.canGoBack && (bar || s.skipping)) PlayerPanel(Modifier.align(Alignment.BottomCenter)) {
+            Text(behindLive(s.behindSeconds), color = white, fontSize = 26.sp)
+            Text("$BEHIND_HINT To go to live, press OK.", color = quiet, fontSize = 16.sp)
+        }
+        if (menu && !s.paused) PlayerPanel(Modifier.align(Alignment.BottomCenter)) {
             val (show, next) = shows.nowAndNext(now)
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!playing.isGame) ChannelPicture(channel, 108.dp, 72.dp)
@@ -146,16 +194,20 @@ fun PlayerScreen(
                 TimeBar((now - show.start) / (show.end - show.start).coerceAtLeast(1).toFloat(), Modifier.weight(1f).clip(RoundedCornerShape(4.dp)), 8)
                 Text(clock(show.end), color = white, fontSize = 18.sp)
             }
-            if (more) MoreButtons(channel, preset, s, onPreset = { onPreset(it); menu = false }) { restarts++; menu = false }
+            if (more) MoreButtons(channel, preset, s, onPreset = { onPreset(it); menu = false }, onPause = { menu = false; live.pause() }) { restarts++; menu = false }
             else {
                 val first = remember { FocusRequester() }
                 val last = remember { FocusRequester() }
                 // The words on this button change when it is pressed, and it stays open to show that.
                 val favorite = config.all.any { it.key == channel.key && it.favorite }
                 val canFavorite = !playing.isGame && onFavorite != null
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (canFavorite) PlayerButton(if (favorite) "★ Remove favorite" else "☆ Add favorite", Modifier.focusRequester(first)) { onFavorite?.invoke() }
-                    PlayerButton(if (captions) "Turn captions off" else "Turn captions on", if (canFavorite) Modifier else Modifier.focusRequester(first)) {
+                // Behind live, OK twice goes to live. Otherwise the menu starts on the favorite, or the captions.
+                val behind = remember { s.canGoBack }
+                val favoriteFirst = canFavorite && !behind
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (behind) PlayerButton("Go to live", Modifier.focusRequester(first)) { menu = false; live.goLive() }
+                    if (canFavorite) PlayerButton(if (favorite) "★ Remove favorite" else "☆ Add favorite", if (favoriteFirst) Modifier.focusRequester(first) else Modifier) { onFavorite?.invoke() }
+                    PlayerButton(if (captions) "Turn captions off" else "Turn captions on", if (canFavorite || behind) Modifier else Modifier.focusRequester(first)) {
                         live.showCaptions(!captions)
                         onCaptions(!captions)
                         menu = false
@@ -165,7 +217,8 @@ fun PlayerScreen(
                     PlayerButton("More", Modifier.focusRequester(last)) { more = true; wasMore = true }
                 }
                 Text(
-                    if (playing.options.size > 1) "Other channel: ${playing.next.note}"
+                    if (s.canGoBack) "${behindLive(s.behindSeconds)}. While you watch: Left goes back 10 seconds. Right goes ahead 30 seconds."
+                    else if (playing.options.size > 1) "Other channel: ${playing.next.note}"
                     else "While you watch: Left opens the channel list. Up and Down change the channel.",
                     color = quiet, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
@@ -174,6 +227,8 @@ fun PlayerScreen(
         }
     }
 }
+
+private const val BEHIND_HINT = "Left: back 10 seconds. Right: ahead 30 seconds."
 
 /** What Auto does on this channel, or nothing when somebody chose a picture mode. */
 fun Channel.autoHint(preset: Preset): String? = when {
@@ -184,10 +239,11 @@ fun Channel.autoHint(preset: Preset): String? = when {
 }
 
 /** What viewers seldom need: how smoothly the channel plays, and a fresh start for it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MoreButtons(channel: Channel, preset: Preset, s: Status, onPreset: (Preset?) -> Unit, onRestart: () -> Unit) {
+private fun MoreButtons(channel: Channel, preset: Preset, s: Status, onPreset: (Preset?) -> Unit, onPause: () -> Unit, onRestart: () -> Unit) {
     val focus = remember { FocusRequester() }
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // A game has one picture mode for all games, and the antenna needs no help.
         val canAuto = channel.number != Playing.GAME && !channel.antenna
         val auto = canAuto && channel.preset == null
@@ -196,6 +252,7 @@ private fun MoreButtons(channel: Channel, preset: Preset, s: Status, onPreset: (
             val on = !auto && p == preset
             PlayerButton(p.label, if (on) Modifier.focusRequester(focus) else Modifier, on) { onPreset(p) }
         }
+        PlayerButton("Pause", onPick = onPause)
         PlayerButton("Restart stream", onPick = onRestart)
     }
     Text(channel.autoHint(preset) ?: "${preset.label}: ${preset.hint}", color = quiet, fontSize = 16.sp)

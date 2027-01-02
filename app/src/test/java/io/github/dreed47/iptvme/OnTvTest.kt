@@ -13,6 +13,11 @@ class OnTvTest {
         assertFalse(o.has("season"))
     }
 
+    @Test fun `live TV and games can pause`() {
+        val game = Playing(listOf(Playing.Option(channel)), title = "Reds at Blues")
+        for (p in listOf(Playing.channel(channel), game)) assertEquals(true, OnTv.live("Den", p).json().getBoolean("pauses"))
+    }
+
     @Test fun `a game sends only its title`() {
         val o = OnTv.live("Den", Playing(listOf(Playing.Option(channel)), title = "Reds at Blues")).json()
         assertEquals(listOf("game", "", "Reds at Blues"), listOf("kind", "id", "title").map { o.getString(it) })

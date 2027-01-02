@@ -274,6 +274,7 @@ class OnTv(BaseModel):
     detail: str = Field(default="", max_length=300)
     season: int | None = Field(default=None, ge=0, le=9999)
     episode: int | None = Field(default=None, ge=0, le=99999)
+    pauses: bool = False                                    # live TV that can pause. Older TV apps can't and don't say
 
 
 class Place(BaseModel):
@@ -1272,8 +1273,9 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         if not store.settings()["remote"]:
             return {"on": False, "tvs": []}
         names, plays = store.tv_names(), playing.now()
-        # The kind tells the page whether Play/Pause does anything: the app can't pause live TV.
-        return {"on": True, "tvs": [{"id": tv, "name": names.get(name, name), "kind": plays[tv]["kind"] if tv in plays else None}
+        # The page needs to know whether Play/Pause does anything: TV apps before 0.57 can't pause live TV.
+        return {"on": True, "tvs": [{"id": tv, "name": names.get(name, name), "kind": plays[tv]["kind"] if tv in plays else None,
+                                     "pauses": tv in plays and (plays[tv]["kind"] in ("movie", "series") or plays[tv]["pauses"])}
                                     for tv, name in remote.tvs().items()]}
 
     # These two are async because a TV waits in the first one. A waiting TV must not use up a thread.

@@ -107,7 +107,17 @@ While you watch a channel:
 - Left opens a list of channels over the picture, with what's on now and next. Your favorites are at
   the top. The channel keeps playing until you press OK on another one. Back closes the list.
 - OK opens a menu: Add favorite, Turn captions on, (in games) Try another channel, and More. **More**
-  has Auto, Fast, Balanced, Smooth and Restart stream.
+  has Auto, Fast, Balanced, Smooth, Pause and Restart stream.
+- Play/Pause pauses the channel. Press it again to go on where you stopped.
+
+While a channel is paused, the TV saves it in its own storage, so this works the same for IPTV and antenna
+channels. A pause can last up to 30 minutes, or less when the TV has little free space: the screen says how
+long. After that the TV stops saving and lets go of the stream. Play then shows what was saved and goes to
+live. A paused channel still uses one of your provider's streams or an antenna tuner until then.
+
+After a pause you are behind live. Left then goes back 10 seconds, but not to before the pause, and Right
+skips ahead 30 seconds. To catch up, press OK and select **Go to live**. That, or changing the channel,
+deletes what was saved.
 
 Every IPTV channel starts on **Auto**. When a channel keeps stopping, Auto holds more of it ready the
 next time you open it. If it still stops, Auto tries another feed of the same channel first, which
@@ -301,7 +311,7 @@ swipe it down or tap outside it. With more than one TV on, tap the one to contro
 so you can type on your phone instead of on the TV.
 
 - It works only while IPTV Me is on the screen. It can't turn the TV on, and can't control other apps or the home screen.
-- **Play/Pause** works for movies and series. Live TV can't pause, so the button is off then.
+- **Play/Pause** works for movies, series and live TV. With a TV app before 0.57 live TV can't pause, so the button is off then.
 - It can't hold a button down, so the menus that open with a long press need the TV's own remote.
 - The volume buttons change the TV's own volume. With [Button Guard](https://github.com/dreed47/button-guard) 0.7 or
   later set to a speaker, they change that speaker.

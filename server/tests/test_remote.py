@@ -134,7 +134,7 @@ class RemoteTest(unittest.TestCase):
         for body in ({"key": "ok"}, {"search": "  show \n a "}):
             taps = []
             thread = self.listening(taps)
-            self.assertEqual(self.http.get("/api/remote").json()["tvs"], [{"id": TV, "name": "Den", "kind": None}])
+            self.assertEqual(self.http.get("/api/remote").json()["tvs"], [{"id": TV, "name": "Den", "kind": None, "pauses": False}])
             self.assertEqual(self.http.post(f"/api/remote/{TV}", json=body, headers=OWN).status_code, 200)
             thread.join(5)
             self.assertEqual(taps, [{"search": "show a"} if "search" in body else body])
@@ -146,7 +146,11 @@ class RemoteTest(unittest.TestCase):
         for kind in ("live", "movie"):
             said = self.http.put(f"/api/playing/{TV}", params={"person": person}, json={"tv": "Den", "kind": kind, "id": "1", "title": "Show", "detail": ""})
             self.assertEqual(said.status_code, 200)
-            self.assertEqual(self.http.get("/api/remote").json()["tvs"][0]["kind"], kind)
+            tv = self.http.get("/api/remote").json()["tvs"][0]
+            self.assertEqual((tv["kind"], tv["pauses"]), (kind, kind == "movie"))      # this TV app is an older one
+        for kind in ("live", "game"):
+            self.http.put(f"/api/playing/{TV}", params={"person": person}, json={"tv": "Den", "kind": kind, "title": "Show", "pauses": True})
+            self.assertTrue(self.http.get("/api/remote").json()["tvs"][0]["pauses"])
         self.http.delete(f"/api/playing/{TV}")
         self.assertIsNone(self.http.get("/api/remote").json()["tvs"][0]["kind"])
         self.http.post(f"/api/remote/{TV}", json={"key": "ok"}, headers=OWN)

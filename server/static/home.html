@@ -270,10 +270,10 @@ function drawRemote() {
   $("keys").hidden = !tvs.length;
   if (!tvs.length) openFind(false);
   for (const b of $("remote").querySelectorAll("#keys button, #find button")) b.disabled = !there;
-  // Only a movie or an episode can pause. The button says why it does nothing for the rest.
+  // An older TV app can't pause live TV. The button says why it does nothing then.
   const live = there && (tv.kind === "live" || tv.kind === "game"), play = $("keys").querySelector("[data-key=play]");
-  play.disabled = !there || !(tv.kind === "movie" || tv.kind === "series");
-  play.textContent = live ? "Live TV can’t pause" : "Play or pause";
+  play.disabled = !there || !tv.pauses;
+  play.textContent = live && !tv.pauses ? "Live TV can’t pause" : "Play or pause";
   const next = JSON.stringify([tvs.map(t => [t.id, t.name]), chosen]);
   if (next === tvsShown) return;         // so a button that has the focus keeps it
   tvsShown = next;

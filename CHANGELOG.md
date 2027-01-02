@@ -3,6 +3,13 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.57
+
+- You can pause live TV, on IPTV and antenna channels. Press Play/Pause, or press OK and select More, then Pause. Press Play/Pause again to go on where you stopped.
+- After a pause, Left goes back 10 seconds and Right skips ahead 30 seconds. To catch up, press OK and select Go to live.
+- A pause can last up to 30 minutes, or less when the TV has little free space. After that, Play shows what was saved and then goes to live. Changing the channel deletes what was saved.
+- Play or pause in the phone remote works for live TV too.
+
 ## 0.56
 
 - New picture mode: Auto. When an IPTV channel keeps stopping, Auto holds more of it ready the next time you open it. If it still stops, Auto tries another feed of that channel, which needs IPTV Manager 0.10. After two weeks without trouble, the channel goes back to normal.
