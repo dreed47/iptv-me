@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -70,9 +71,12 @@ fun parsePeople(json: String): People {
 
 private val faces = listOf(Color(0xFF2F6FB0), Color(0xFF9A4F9E), Color(0xFFB5572B), Color(0xFF3C7F4C), Color(0xFF7A6A1E), Color(0xFF8C3A4B))
 
-/** Asks who is watching. The person with the id [last] has the focus, so the usual choice is one press. */
+/**
+ * Asks who is watching. The person with the id [last] has the focus, so the usual choice is one press.
+ * At the bottom is a button that looks for a newer version with [onCheck], which returns what to tell the viewer.
+ */
 @Composable
-fun WhoScreen(address: String, people: List<Person>, last: String?, problem: String, onAddress: () -> Unit, onPick: (Person) -> Unit) {
+fun WhoScreen(address: String, people: List<Person>, last: String?, problem: String, onAddress: () -> Unit, onCheck: (suspend () -> String)?, onPick: (Person) -> Unit) {
     val focus = remember { FocusRequester() }
     val start = remember { people.indexOfFirst { it.id == last }.coerceAtLeast(0) }
     Column(Modifier.fillMaxSize().padding(top = 90.dp), Arrangement.spacedBy(36.dp), Alignment.CenterHorizontally) {
@@ -101,8 +105,28 @@ fun WhoScreen(address: String, people: List<Person>, last: String?, problem: Str
             Text(problem, color = quiet, fontSize = 20.sp)
             Button(onAddress) { Text("Change address", fontSize = 20.sp) }
         }
+        if (onCheck != null) {
+            Spacer(Modifier.weight(1f))
+            CheckForUpdates(onCheck)
+        }
     }
     LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; runCatching { focus.requestFocus() } }
+}
+
+@Composable
+private fun CheckForUpdates(onCheck: suspend () -> String) {
+    var said by remember { mutableStateOf("You have version ${BuildConfig.VERSION_NAME}") }
+    var checking by remember { mutableStateOf(false) }
+    if (checking) LaunchedEffect(Unit) {
+        said = "Checking…"
+        said = onCheck()
+        checking = false
+    }
+    Row(Modifier.padding(bottom = 36.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Text(said, color = quiet, fontSize = 16.sp)
+        // It stays enabled while it works: a button that turns off loses the focus.
+        Button({ checking = true }) { Text("Check for updates", fontSize = 16.sp) }
+    }
 }
 
 private const val PIN_LENGTH = 4

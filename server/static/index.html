@@ -12,7 +12,8 @@
 <style>
 :root { color-scheme: light dark; --bg: light-dark(#f4f6f8, #14181d); --card: light-dark(#fff, #1e242b);
   --ink: light-dark(#1a2129, #e8ecf0); --soft: light-dark(#55616e, #a3afbb); --line: light-dark(#d5dbe1, #36404a);
-  --go: light-dark(#0b6b57, #5fd0b4); --on-go: light-dark(#fff, #0d1a17); --bad: light-dark(#a32c1c, #ff9c8a); }
+  --go: light-dark(#0b6b57, #5fd0b4); --on-go: light-dark(#fff, #0d1a17); --bad: light-dark(#a32c1c, #ff9c8a);
+  --good-dot: light-dark(#23843b, #4cc26a); --fair-dot: light-dark(#d79a00, #f2c230); --poor-dot: light-dark(#c62f1d, #ff6b57); }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.5 system-ui, sans-serif; }
 [hidden] { display: none !important; }
@@ -57,18 +58,23 @@ h3 { font-size: 1rem; margin: 0 0 8px; }
 .row .name small { display: block; font-size: 15px; }
 .row label { padding: 0; min-height: 44px; flex: 1; min-width: 0; justify-content: flex-start; cursor: pointer; }
 .row > button { width: 48px; } #auto .row > button { width: auto; }
-.more { padding: 4px 0 14px 42px; } .more select, .more button { min-width: 150px; }
+.dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; }
+.dot.good { background: var(--good-dot); } .dot.fair { background: var(--fair-dot); } .dot.poor { background: var(--poor-dot); }
+.more { padding: 4px 0 14px 42px; } .more p { margin: 0 0 8px; } .more select, .more button { min-width: 150px; }
 .grip { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .row.moving { background: var(--bg); border-radius: 8px; box-shadow: 0 0 0 2px var(--go); } .row.moving .grip { cursor: grabbing; }
 .warn { color: var(--bad); }
+.works { color: var(--good-dot); }
+#versions { list-style: none; margin: 0 0 16px; padding: 0; } #versions li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+#versions small { flex-basis: 100%; color: var(--soft); font-size: 16px; } #versions .old { color: var(--bad); font-weight: 600; } #checked { margin: 12px 0 0; }
 #problems { border: 2px solid var(--bad); border-radius: 12px; padding: 12px 14px; margin-bottom: 16px; }
 #problems p { margin: 0; color: inherit; }
 #problems p + p { margin-top: 12px; }
 #problems b { display: block; }
 .source { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .source input:not([type=checkbox]) { flex: 1 1 260px; min-width: 0; }
-section > details { background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 14px 0; margin: 0; }
-section > details summary { font-size: 19px; }
+section > details, details > details { background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 14px 0; margin: 0; }
+section > details summary, details > details summary { font-size: 19px; }
 #newPerson { margin-top: 14px; }
 .person input { flex: 1; min-width: 0; } .row.person > button { width: auto; }
 .row.person > .face { width: 60px; height: 60px; }
@@ -87,7 +93,8 @@ section > details summary { font-size: 19px; }
 .cast small { color: var(--soft); font-size: 15px; } .cast .have { color: var(--go); font-weight: 600; }
 #castNav { position: sticky; top: var(--head, 0px); z-index: 1; display: flex; gap: 10px; padding: 8px 0; margin-bottom: 6px; background: var(--card); } #tvs { flex-wrap: wrap; }
 .tvName { margin: 0 0 12px; } .tvName form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; } .tvName input { flex: 1 1 180px; min-width: 0; } .tvName small { color: var(--soft); }
-#foundManagers { display: grid; gap: 8px; justify-items: start; margin: 8px 0; }
+#foundManagers, #foundAntennas { display: grid; gap: 8px; justify-items: start; margin: 8px 0; }
+.found { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 #managerStatus, #antennaStatus, #tmdbStatus { min-height: 1.5em; margin-bottom: 6px; }
 a { color: var(--go); }
 #note { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 8px; }
@@ -102,8 +109,8 @@ a { color: var(--go); }
     <button role="tab" id="tab-channels" aria-controls="channels-page">Channels</button>
     <button role="tab" id="tab-profiles" aria-controls="profiles-page">Profiles</button>
     <button role="tab" id="tab-sports" aria-controls="sports-page">Sports</button>
-    <button role="tab" id="tab-playback" aria-controls="playback-page">Playback</button>
-    <button role="tab" id="tab-sources" aria-controls="sources-page">Sources</button>
+    <button role="tab" id="tab-playback" aria-controls="playback-page">TV app</button>
+    <button role="tab" id="tab-sources" aria-controls="sources-page">System</button>
   </nav>
 </header>
 <main>
@@ -138,6 +145,7 @@ a { color: var(--go); }
     <input type="search" id="find" placeholder="Find by name or number" aria-label="Find a channel">
     <p class="tip">Untick a channel to hide it on the TV. Select ⋯ to change its picture mode or make it a favorite.</p>
     <p class="tip">Watch series and news in a browser, for example on an iPad: <a href="/watch">open the Watch page</a>.</p>
+    <p id="notice" hidden></p>
     <div id="channels"></div>
     <button id="all" class="wide" hidden></button>
   </section>
@@ -198,6 +206,11 @@ a { color: var(--go); }
 
 <div id="playback-page" role="tabpanel" aria-labelledby="tab-playback" hidden>
   <section>
+    <h2>Normal picture mode</h2>
+    <p>Used for IPTV channels on Auto and for games. Auto changes a channel by itself when it keeps stopping. Antenna channels normally use Fast.</p>
+    <select id="default_preset" class="wide" aria-label="Normal picture mode"></select>
+  </section>
+  <section>
     <h2>Language</h2>
     <p>For movies and series: the sound, the subtitles, and the titles in the streaming rows. The rows change in about a minute. To add titles in another language, change it in IPTV Manager too.</p>
     <select id="language" class="wide" aria-label="Language">
@@ -229,14 +242,24 @@ a { color: var(--go); }
     <div id="services"></div>
   </section>
   <section>
-    <h2>Remote</h2>
-    <label class="row"><span>Show a remote on the phone page</span><input type="checkbox" id="remote"></label>
-    <p>It presses buttons in the IPTV Me app while the app is open on a TV. Anyone on your home network can use it.</p>
-  </section>
-  <section>
     <h2>Screensaver</h2>
     <label class="row"><span>Show pictures from your library</span><input type="checkbox" id="screensaver"></label>
     <p>It starts after five minutes without a button press in the app, never while something plays. Any button closes it.</p>
+  </section>
+  <section>
+    <h2>Phone remote</h2>
+    <label class="row"><span>Show a remote on the phone page</span><input type="checkbox" id="remote"></label>
+    <p>It presses buttons in the IPTV Me app while the app is open on a TV. Anyone on your home network can use it.</p>
+  </section>
+</div>
+
+<div id="sources-page" role="tabpanel" aria-labelledby="tab-sources" hidden>
+  <section>
+    <h2>Versions</h2>
+    <p>IPTV Me has separate parts, and each one has its own updates.</p>
+    <ul id="versions"></ul>
+    <button type="button" id="check">Check all versions</button>
+    <p id="checked" role="status">This only checks. It doesn’t install anything.</p>
   </section>
   <section>
     <h2>Beta versions</h2>
@@ -244,30 +267,18 @@ a { color: var(--go); }
     <p class="warn">A beta is a new version that isn’t finished testing. It can stop TV from working until the next version comes.</p>
     <p>This is for IPTV Me on every TV, and for this server. You still choose when to install. If you turn it off, you keep the version you have until a newer official one comes.</p>
   </section>
-  <section>
-    <h2>Normal picture mode</h2>
-    <p>Used for IPTV channels on Auto and for games. Auto changes a channel by itself when it keeps stopping. Antenna channels normally use Fast.</p>
-    <select id="default_preset" class="wide" aria-label="Normal picture mode"></select>
-  </section>
-  <section>
-    <h2>Channels that Auto changed</h2>
-    <p>These kept stopping, so Auto plays them another way. It goes back to normal after two weeks without trouble. Select Forget to start over now.</p>
-    <div id="auto"></div>
-  </section>
-  <details>
-    <summary>Stops by channel <small id="historyCount"></small></summary>
-    <p>Last 90 days, worst first. Auto takes care of a channel that stops often, unless you chose its picture mode yourself.</p>
-    <div id="history"></div>
-  </details>
-  <details>
-    <summary>Advanced <small>waiting and reconnect times</small></summary>
-    <p>Changes save by themselves.</p>
-    <div id="advanced"></div>
-    <button id="reset" class="wide">Reset to normal</button>
-  </details>
-</div>
-
-<div id="sources-page" role="tabpanel" aria-labelledby="tab-sources" hidden>
+  <div id="updateEnd">
+    <details id="update" hidden>
+      <summary><span id="updateTitle"></span> <small id="updateState"></small></summary>
+      <p id="updateNotes"></p>
+      <div id="updateHow" hidden>
+        <p id="updateButton" hidden>To update this server, open <a href="/">the main page</a> and select <b>Update now</b>.</p>
+        <p id="updateRun">To update this server, run this on the computer that hosts it, when nobody is watching:</p>
+        <p><code id="updateCommand">iptv-me/server/update.sh</code></p>
+        <p>Your settings stay. To update the TV app, open IPTV Me on the TV and select <b>Update</b>.</p>
+      </div>
+    </details>
+  </div>
   <section>
     <h2>IPTV</h2>
     <p>Channels come from IPTV Manager. Your provider’s addresses and logins stay there.</p>
@@ -282,32 +293,37 @@ a { color: var(--go); }
     <a id="openManager" target="_blank" rel="noopener" hidden>Open IPTV Manager to change provider feeds</a>
   </section>
   <section>
-    <h2>Antenna</h2>
-    <p>Your HDHomeRun’s address. Optional: save it empty to remove the antenna.</p>
+    <h2>Antenna (optional)</h2>
+    <p>Get free local channels from your own TV antenna. You need an HDHomeRun, a small box that connects the antenna to your home network. IPTV Me can’t use an antenna that’s plugged into the TV.</p>
+    <p>Antenna channels appear beside your IPTV channels and don’t use your IPTV subscription.</p>
     <form class="source" id="antenna">
       <input type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="300" placeholder="http://192.168.1.11" aria-label="HDHomeRun address">
       <button type="button">Test</button>
       <button type="submit">Save</button>
     </form>
     <p id="antennaStatus" role="status"></p>
+    <button type="button" id="findAntenna">Find it for me</button>
+    <button type="button" id="removeAntenna" hidden>Remove antenna</button>
+    <div id="foundAntennas"></div>
   </section>
-</div>
-<div id="updateEnd">
-  <details id="update" hidden>
-    <summary><span id="updateTitle"></span> <small id="updateState"></small></summary>
-    <p id="updateNotes"></p>
-    <div id="updateHow" hidden>
-      <p id="updateButton" hidden>To update this server, open <a href="/">the main page</a> and select <b>Update now</b>.</p>
-      <p id="updateRun">To update this server, run this on the computer that hosts it, when nobody is watching:</p>
-      <p><code id="updateCommand">iptv-me/server/update.sh</code></p>
-      <p>Your settings stay. To update the TV app, open IPTV Me on the TV and select <b>Update</b>.</p>
-    </div>
+  <details>
+    <summary>Troubleshooting <small>channels that stop, waiting times</small></summary>
+    <h3>Channels that Auto changed</h3>
+    <p>These kept stopping, so Auto plays them another way. It goes back to normal after two weeks without trouble. Select Forget to start over now.</p>
+    <div id="auto" style="margin-bottom:.9rem"></div>
+    <details>
+      <summary>Stops by channel <small id="historyCount"></small></summary>
+      <p>Last 90 days, worst first. Auto takes care of a channel that stops often, unless you chose its picture mode yourself.</p>
+      <div id="history"></div>
+    </details>
+    <details>
+      <summary>Advanced <small>waiting and reconnect times</small></summary>
+      <p>Changes save by themselves.</p>
+      <div id="advanced"></div>
+      <button id="reset" class="wide">Reset to normal</button>
+    </details>
   </details>
 </div>
-<p id="version"></p>
-<button type="button" id="check">Check for updates</button>
-<p id="checked" role="status"></p>
-<p id="checkedMain" hidden><a href="/">Open the main page</a></p>
 <p>The streaming rows on the TV and the cast use the TMDB API but are not endorsed or certified by TMDB. Streaming data from JustWatch.</p>
 </main>
 <div id="note" role="status" hidden></div>
@@ -321,7 +337,7 @@ const ADVANCED = [
   ["catch_up_speed", "Speed while filling up (1 is full speed)", 0.9, 0.99, 0.01],
   ["retry_seconds", "Seconds before the first reconnect", 1, 30, 1]];
 const FIRST = 40;
-let people = [], characters = [], picking = null, crop = null, hasPin = false, kids = null, settings, sports, services, channels = [], stations = [], noteTimer, kind = "iptv", showAll = false;
+let people = [], characters = [], picking = null, crop = null, hasPin = false, kids = null, settings, sports, services, channels = [], stations = [], noteTimer, kind = "iptv", showAll = false, notice = null;
 const opened = new Set();  // channels whose options are open
 
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -379,30 +395,42 @@ function drawSettings() {
     return make("label", {}, label, input);
   }));
 }
-async function findManager() {
-  const button = $("findManager"), found = $("foundManagers");
-  button.disabled = true; found.replaceChildren(); sourceStatus("manager", "Looking on your home network. This takes a few seconds…");
+const FIND = {
+  manager: { button: "findManager", found: "foundManagers", none: "No IPTV Manager found on this network. Check that it runs, or type its address.",
+    row: address => [address, make("button", { type: "button" }, `Use ${address}`)] },
+  antenna: { button: "findAntenna", found: "foundAntennas", none: "No HDHomeRun found. Check that it’s on and connected to your router.",
+    row: box => [box.address, make("button", { type: "button", ariaLabel: `Use ${box.name} at ${box.address}` }, "Use this"),
+      `${box.name}, ${tunersText(box.tuners)} `, make("small", {}, box.address)] } };
+const tunersText = n => n === 1 ? "1 tuner" : `${n} tuners`;
+async function findSource(kind) {
+  const { button: id, found: list, none, row } = FIND[kind], button = $(id), found = $(list);
+  button.disabled = true; found.replaceChildren(); sourceStatus(kind, "Looking on your home network. This takes a few seconds…");
   try {
-    const r = await call("api/source/manager/find", "POST");
-    sourceStatus("manager", r.found.length ? "Found. Select one to use it." : r.looked ? "No IPTV Manager found on this network. Check that it runs, or type its address."
-      : "Open this page at the computer’s address on your network, such as http://192.168.1.10:5110, and try again. Or type IPTV Manager’s address.", !r.found.length);
-    found.replaceChildren(...r.found.map(address => make("button", { type: "button", onclick: () => {
-      found.replaceChildren(); $("manager").querySelector("input").value = address; $("manager").requestSubmit(); } }, `Use ${address}`)));
-  } catch (e) { sourceStatus("manager", (e instanceof TypeError ? "Can’t reach this server" : e.message) + ".", true); }
+    const r = await call(`api/source/${kind}/find`, "POST");
+    sourceStatus(kind, r.found.length ? "Found. Select one to use it." : r.looked ? none
+      : "Open this page at the computer’s address on your network, such as http://192.168.1.10:5110, and try again. Or type the address.", !r.found.length);
+    found.replaceChildren(...r.found.map(one => {
+      const [address, use, ...about] = row(one);
+      use.onclick = () => { found.replaceChildren(); $(kind).querySelector("input").value = address; $(kind).requestSubmit(); };
+      return about.length ? make("div", { className: "found" }, make("span", {}, ...about), use) : use;
+    }));
+  } catch (e) { sourceStatus(kind, (e instanceof TypeError ? "Can’t reach this server" : e.message) + ".", true); }
   button.disabled = false;
 }
-$("findManager").onclick = findManager;
+Object.keys(FIND).forEach(kind => $(FIND[kind].button).onclick = () => findSource(kind));
+$("removeAntenna").onclick = () => { $("foundAntennas").replaceChildren(); $("antenna").querySelector("input").value = ""; $("antenna").requestSubmit(); };
 const SOURCES = {
   manager: { down: "IPTV Manager isn’t answering. The TV uses the last channel list.", empty: "Select Find it for me, or enter IPTV Manager’s address.",
-    reload: async () => { channels = (await call("api/channels")).channels; drawChannels(); } },
-  antenna: { down: "The HDHomeRun isn’t answering. The TV uses the last channel list.", empty: "No antenna set.",
+    reload: async () => { const c = await call("api/channels"); channels = c.channels; notice = c.notice; drawChannels(); } },
+  antenna: { down: "The HDHomeRun isn’t answering. The TV uses the last channel list.", empty: "No antenna set. Select Find it for me, or enter your HDHomeRun’s address.",
     reload: async () => { stations = (await call("api/antenna")).channels; drawChannels(); } } };
 function drawSource(kind, s) {
   $(kind).querySelector("input").value = s.address;
   if (kind === "manager") { $("openManager").hidden = !s.address; if (s.address) $("openManager").href = s.address; }
-  sourceStatus(kind, s.ok ? `Connected. ${s.channels} channels.` : s.address ? SOURCES[kind].down : SOURCES[kind].empty, !s.ok && (s.address || kind === "manager"));
+  else $("removeAntenna").hidden = !s.address;
+  sourceStatus(kind, s.ok ? `Connected. ${s.channels} channels${s.tuners ? ", " + tunersText(s.tuners) : ""}.` : s.address ? SOURCES[kind].down : SOURCES[kind].empty, !s.ok && (s.address || kind === "manager"), s.ok);
 }
-function sourceStatus(kind, text, bad) { $(kind + "Status").textContent = text; $(kind + "Status").className = bad ? "warn" : ""; }
+function sourceStatus(kind, text, bad, works) { $(kind + "Status").textContent = text; $(kind + "Status").className = bad ? "warn" : works ? "works" : ""; }
 async function trySource(kind, method, path, done) {
   const form = $(kind), buttons = form.querySelectorAll("button");
   buttons.forEach(b => b.disabled = true); sourceStatus(kind, "Checking…");
@@ -411,10 +439,14 @@ async function trySource(kind, method, path, done) {
   buttons.forEach(b => b.disabled = false);
 }
 Object.keys(SOURCES).forEach(kind => {
-  $(kind).querySelector("button[type=button]").onclick = () => trySource(kind, "POST", "/test", r => sourceStatus(kind, `It works. ${r.channels} channels. Select Save to use it.`));
+  $(kind).querySelector("button[type=button]").onclick = () => trySource(kind, "POST", "/test", r => sourceStatus(kind, `It works. ${r.channels} channels. Select Save to use it.`, false, true));
   $(kind).onsubmit = e => { e.preventDefault(); trySource(kind, "PUT", "", async r => { drawSource(kind, r); note("Saved"); await SOURCES[kind].reload(); }); };
 });
 // One line for a channel, with its other settings behind the ⋯ button.
+const GRADES = { good: "Good", fair: "Fair", poor: "Poor" };
+const dot = level => make("span", { className: "dot " + level });
+// How well the channel played lately, in words, because a color alone doesn't tell everybody.
+const gradeLine = g => g ? make("p", {}, dot(g.level), `${GRADES[g.level]}: ${g.reason}.`, g.tip ? " " + g.tip : "") : make("p", {}, "Not enough viewing yet for a grade.");
 function channelRow(c, antenna) {
   const key = c.key ?? c.number, reload = SOURCES[antenna ? "antenna" : "manager"].reload;
   const put = (change, who = "") => save(async () => { await call("api/channels/" + encodeURIComponent(key) + who, "PUT", change); await reload(); }, drawChannels);
@@ -424,13 +456,13 @@ function channelRow(c, antenna) {
   const more = make("button", { textContent: "⋯", ariaLabel: "Options for " + c.name, ariaExpanded: String(opened.has(key)) });
   more.onclick = () => { opened.has(key) ? opened.delete(key) : opened.add(key); drawChannels(); };
   const row = make("div", { className: "row" + (c.shown ? "" : " off") },
-    make("label", {}, shown, make("span", { className: "name" }, c.name, make("small", { textContent: facts.join(" · ") }))), more);
+    make("label", {}, shown, make("span", { className: "name" }, c.name, make("small", {}, facts.join(" · "), ...(c.grade ? [facts.length ? " · " : "", dot(c.grade.level), GRADES[c.grade.level]] : [])))), more);
   return opened.has(key) ? [row, options(c, key, antenna, put, reload)] : [row];
 }
 function options(c, key, antenna, put, reload) {
   const mode = modes(c.preset, antenna ? "Normal" : "Auto");
   mode.onchange = () => put({ preset: mode.value || null });
-  const box = make("div", { className: "more" }, make("label", {}, "Picture mode", mode));
+  const box = make("div", { className: "more" }, gradeLine(c.grade), make("label", {}, "Picture mode", mode));
   if (antenna) {
     const s = make("select");
     s.append(new Option(c.guess ? c.guess + " (found)" : "No network", ""), ...["Fox", "CBS", "NBC", "ABC"].filter(n => n !== c.guess).map(n => new Option(n, n)));
@@ -455,6 +487,7 @@ function drawChannels() {
     b.textContent = `${b.dataset.kind === "iptv" ? "IPTV" : "Antenna"} (${count[b.dataset.kind]})`;
   });
   const antenna = kind === "antenna", all = antenna ? stations : channels;
+  $("notice").hidden = antenna || !notice; $("notice").textContent = notice ?? "";
   const want = $("find").value.trim().toLowerCase();
   const rows = all.filter(c => !want || c.name.toLowerCase().includes(want) || c.number.startsWith(want));
   const cut = !want && !showAll && rows.length > FIRST + 5;
@@ -835,7 +868,6 @@ async function loadUpdate() {
   } catch { }
 }
 function drawUpdate(u) {
-  $("version").textContent = `IPTV Me ${u.version}`;
   $("update").hidden = true;
   if (!u.available && !u.notes) return;
   $("updateTitle").textContent = u.available ? "Update available" : "What’s new";
@@ -852,23 +884,41 @@ function drawUpdate(u) {
 }
 loadUpdate();
 loadProblems();
-function checkedText(u) {
-  const m = u.manager;
-  const silent = "The server didn’t get an answer from GitHub. Check its internet connection, or try again later.";
-  const text = [];
-  if (u.available) text.push(`IPTV Me ${u.latest} is ready. See the top of this page.`);
-  if (m?.available) text.push(`IPTV Manager ${m.latest} is ready. ` + (u.button ? "To update, select Update now on the main page."
-    : `To update it, run ${m.command || "its update.sh"} on the computer that hosts it, when nobody is watching.`));
-  if (!u.answered || (m && !m.answered)) text.push(silent);
-  else if (m && !m.version) text.push((u.available ? "" : "You have the newest version of IPTV Me. ") + "IPTV Manager didn’t say which version it has.");
-  else if (!text.length) text.push(m ? `You have the newest versions: IPTV Me ${u.version} and IPTV Manager ${m.version}.` : "You have the newest version.");
-  return text.join(" ");
+// One line for each part, with where to update it.
+function drawVersions(v) {
+  const line = (name, part, where) => {
+    const li = document.createElement("li"), title = document.createElement("b"), state = document.createElement("span");
+    title.textContent = name;
+    state.textContent = part.available ? `${part.version || "Before 0.59"}, update to ${part.latest}` : part.version || "";
+    state.className = part.available ? "old" : "";
+    li.append(title, state);
+    const more = document.createElement("small");
+    if (part.available) more.append(...[where].flat());
+    else if (part.unknown) more.append(part.unknown);
+    else if (part.behind) more.append(part.latest ? "Older than the server. The TV gets the update when it’s published." : "Older than the server.");
+    else if (part.latest) more.append("Up to date");
+    if (more.childNodes.length) li.append(more);
+    return li;
+  };
+  const main = () => { const a = document.createElement("a"); a.href = "/"; a.textContent = "main page"; return a; };
+  const run = (command, fallback) => v.button ? ["Open the ", main(), " and select Update now. It updates both servers."]
+    : `Run ${command || fallback} on the computer that hosts it, when nobody is watching.`;
+  const lines = [line("IPTV Me server", v.server, run(v.command, "iptv-me/server/update.sh"))];
+  if (v.manager) lines.push(line("IPTV Manager server", { ...v.manager, unknown: v.manager.version ? "" : "It didn’t say which version it has." },
+    run(v.manager.command, "its update.sh")));
+  for (const tv of v.tvs) lines.push(line(`TV app on ${tv.name}`, { ...tv, unknown: tv.version ? "" : "Older than 0.59, so it can’t say its version." },
+    `Open IPTV Me on this TV and select Update to ${tv.latest} in the menu bar.`));
+  if (!v.tvs.length) lines.push(line("TV app", { unknown: "Open IPTV Me on a TV to see its version here." }));
+  $("versions").replaceChildren(...lines);
 }
+async function loadVersions() {
+  try { drawVersions(await call("api/versions")); } catch { }
+}
+loadVersions();
 // The button always gets an answer, also when there is nothing new or GitHub can't be reached.
 $("check").onclick = async () => {
   const say = text => { $("checked").textContent = text; };
   $("check").disabled = true;
-  $("checkedMain").hidden = true;
   say("Checking…");
   try {
     const r = await fetch("api/update/check", { method: "POST", headers: { "X-IPTV-Me": "1" }, signal: AbortSignal.timeout(45000) });
@@ -876,12 +926,11 @@ $("check").onclick = async () => {
     if (!r.ok) say(String(u.detail));
     else {
       drawUpdate(u);
-      say(checkedText(u));
-      $("checkedMain").hidden = !(u.button && u.manager?.available);
-      if (u.available) {
-        $("update").open = true;
-        $("update").scrollIntoView({ block: "center" });
-      }
+      const v = await call("api/versions");
+      drawVersions(v);
+      const old = [v.server, v.manager, ...v.tvs].filter(part => part?.available).length;
+      say(!u.answered || (u.manager && !u.manager.answered) ? "The server didn’t get an answer from GitHub. Check its internet connection, or try again later."
+        : old ? `Checked. ${old === 1 ? "One part has" : old + " parts have"} an update.` : "Checked. There are no new updates.");
     }
   } catch { say("The IPTV Me server doesn’t answer."); }
   $("check").disabled = false;
@@ -910,9 +959,10 @@ $("reset").onclick = e => {
 (async () => {
   try {
     const [s, sp, sv, c, h, a, manager, antenna] = await Promise.all([call("api/settings"), call("api/sports"), call("api/services"), call("api/channels"), call("api/history"), call("api/antenna"), call("api/source/manager"), call("api/source/antenna"), loadPeople(), call("api/tmdb").then(drawTmdb), call("api/characters").then(x => characters = x.characters), call("api/auto").then(drawAuto)]);
-    settings = s; sports = sp; services = sv; channels = c.channels; stations = a.channels;
+    settings = s; sports = sp; services = sv; channels = c.channels; notice = c.notice; stations = a.channels;
     drawSource("manager", manager); drawSource("antenna", antenna); drawSettings(); drawPeople(); drawHistory(h);
-    if (!manager.address && !location.hash) location.hash = "sources";
+    // Nothing works before this address is set, so a new home sees it first.
+    if (!manager.address) { $("sources-page").prepend($("manager").closest("section")); if (!location.hash) location.hash = "sources"; }
   } catch { note("Can’t load the settings. Reload the page to try again."); }
 })();
 </script>

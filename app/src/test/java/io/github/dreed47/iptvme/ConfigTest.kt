@@ -31,7 +31,7 @@ class ConfigTest {
         assertEquals(false, parseConfig("""{$none,"manager_ok":false}""").managerOk)
         val page = "http://10.0.0.5:5110"
         assertEquals(true, noChannels(true, kids = false, page).startsWith("No channels yet. Search"))
-        assertEquals("IPTV Manager doesn't answer. To check its address, open $page and choose Preferences, then Sources.", noChannels(false, kids = false, page))
+        assertEquals("IPTV Manager doesn't answer. To check its address, open $page and choose Preferences, then System.", noChannels(false, kids = false, page))
         assertEquals("No channels yet. A grown-up can add them: open $page and choose Preferences.", noChannels(true, kids = true, page))
     }
 
@@ -141,6 +141,25 @@ class ConfigTest {
         // Back to Auto works at once, and a choice turns off the other feed.
         assertEquals(1, c.withPreset("8", null).channels[1].feed)
         assertEquals(0, c.withPreset("7", Preset.FAST).channels[0].feed)
+    }
+
+    @Test fun gradesComeFromTheServer() {
+        val c = parseConfig(
+            """{"manager_url":"http://tv.example:5102","settings":{"default_preset":"BALANCED"},"channels":[
+            {"number":"7","name":"A","grade":{"level":"poor","reason":"26 stops in 1 hour 44 minutes","tip":"Try Auto."}},
+            {"number":"8","name":"B","grade":{"level":"good","reason":"No stops in 2 hours","tip":null}},
+            {"number":"9","name":"C","grade":null},
+            {"number":"10","name":"D"},
+            {"number":"11","name":"E","grade":{"level":"later","reason":"?"}}],
+            "antenna":[{"key":"ant:8.1","number":"8.1","name":"F","url":"http://tv.example/8","grade":{"level":"fair","reason":"2 stops in 1 hour"}}]}"""
+        )
+        val lines = c.channels.associate { it.number to it.grade?.line }
+        assertEquals("Poor: 26 stops in 1 hour 44 minutes. Try Auto.", lines["7"])
+        assertEquals("Good: No stops in 2 hours.", lines["8"])
+        assertEquals("Not enough viewing yet for a grade.", lines["9"])
+        assertNull(lines["10"])                 // a server before 0.59
+        assertNull(lines["11"])                 // a grade from a newer server
+        assertEquals(Grade.Level.FAIR, c.antenna[0].grade?.level)
     }
 
     @Test fun autoSaysWhatItDoes() {

@@ -137,6 +137,11 @@ class Server(val address: String, private val person: String? = null) {
         if (on == null) request("DELETE", "/api/playing/$tv", null, 8_000) else request("PUT", "/api/playing/$tv", on.json(), 8_000)
     }
 
+    /** Tells the version of this app, so the settings page can list what needs an update. */
+    fun sayVersion(tv: String) = later {
+        request("PUT", "/api/versions/tv", JSONObject().put("tv", tv.take(60)).put("version", BuildConfig.VERSION_NAME), 8_000)
+    }
+
     private fun later(work: () -> Unit) {
         background.execute {
             try {

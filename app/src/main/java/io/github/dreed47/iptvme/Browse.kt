@@ -149,7 +149,7 @@ fun MenuScreen(title: String, items: List<Pair<String, () -> Unit>>, note: Strin
 fun noChannels(managerOk: Boolean, kids: Boolean, address: String) = when {
     kids -> "No channels yet. A grown-up can add them: open $address and choose Preferences."
     managerOk -> "No channels yet. Search for a channel to start. Hold OK on one to keep it."
-    else -> "IPTV Manager doesn't answer. To check its address, open $address and choose Preferences, then Sources."
+    else -> "IPTV Manager doesn't answer. To check its address, open $address and choose Preferences, then System."
 }
 
 /** What Home explains now. First things first: nothing before there is a channel. Each goes away when it is in use. */
@@ -167,7 +167,7 @@ fun HelpBlock(help: Help, address: String, modifier: Modifier, onOpen: (() -> Un
     val (title, text) = when (help) {
         Help.WATCHLIST -> "Your watchlist" to "Want to save a movie or series for later? Hold OK on it. It then waits for you here."
         Help.STREAMING -> "Popular on Netflix, Prime Video and others" to
-            "Rows with what's popular can show here. They need a free key. On your phone, open $address, choose Preferences, then Playback, and find Streaming rows."
+            "Rows with what's popular can show here. They need a free key. On your phone, open $address, choose Preferences, then TV app, and find Streaming rows."
         Help.TEAMS -> "Your teams" to "Tell IPTV Me which teams you follow. Their games then come first on the Sports page."
     }
     Row(
@@ -320,7 +320,10 @@ fun ChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold:
             ChannelPicture(c, 96.dp, 64.dp, c.favorite && onHold != null)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 val (show, next) = (guide[c.key] ?: emptyList()).nowAndNext(now)
-                Text(c.label, fontSize = 16.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(c.label, Modifier.weight(1f, fill = false), fontSize = 16.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    PoorMark(c)
+                }
                 if (show != null) {
                     Text(show.title, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Until ${clock(show.end)}", fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1)
@@ -333,6 +336,23 @@ fun ChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, onHold:
             }
         }
     }
+}
+
+val Grade.Level.color get() = when (this) {
+    Grade.Level.GOOD -> Color(0xFF4CC26A)
+    Grade.Level.FAIR -> Color(0xFFF2C230)
+    Grade.Level.POOR -> Color(0xFFFF6B57)
+    Grade.Level.NONE -> quiet
+}
+
+/** Warns before a viewer picks a channel that keeps stopping. The other grades are on the player's More menu. */
+@Composable
+private fun PoorMark(c: Channel) {
+    if (c.grade?.level != Grade.Level.POOR) return
+    Text(
+        Grade.Level.POOR.label, Modifier.padding(start = 8.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFFB3261E)).padding(horizontal = 6.dp),
+        color = white, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+    )
 }
 
 /** One channel in less room: no times, and nothing about what is next. */
@@ -348,10 +368,13 @@ fun SmallChannelTile(c: Channel, guide: Guide, now: Long, modifier: Modifier, on
             ChannelPicture(c, 54.dp, 40.dp, c.favorite && onHold != null)
             Column(Modifier.padding(start = 8.dp).weight(1f)) {
                 val (show, _) = (guide[c.key] ?: emptyList()).nowAndNext(now)
-                Text(
-                    c.label, fontSize = 14.sp, lineHeight = 17.sp,
-                    maxLines = if (show == null) 2 else 1, overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        c.label, Modifier.weight(1f, fill = false), fontSize = 14.sp, lineHeight = 17.sp,
+                        maxLines = if (show == null) 2 else 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    PoorMark(c)
+                }
                 if (show != null) Text(show.title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

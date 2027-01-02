@@ -123,7 +123,7 @@ cp sample.env .env
 Set `IPTV_MANAGER_URL` in `.env` to `$MANAGER`. It must be the LAN address, because the TV uses it
 too; `localhost` is refused. Change `APP_PORT` if 5110 is taken. For the streaming rows, let the
 user put their key from [themoviedb.org](https://www.themoviedb.org/settings/api) in `.env` as
-`TMDB_KEY`, or paste it later on the settings page, under **Playback**. Then:
+`TMDB_KEY`, or paste it later on the settings page, under **TV app**. Then:
 
 ```sh
 docker compose up -d --build
@@ -133,7 +133,8 @@ docker compose up -d --build
 
 **Check:** `$ME/health` answers, and `$ME/api/channels` lists the channels from IPTV Manager.
 
-For an HDHomeRun, test its address, then save it:
+For an HDHomeRun, `POST $ME/api/source/antenna/find` lists each box on the home network with its address, name, and
+number of tuners. Test its address, then save it:
 
 ```sh
 curl -s -X POST -H 'Content-Type: application/json' \
@@ -172,6 +173,8 @@ Nothing is allowed until it's on that list. The parent sets the PIN on the web p
 Leave the buffer settings alone. A channel without a picture mode of its own is on Auto: after it stops often, it gets a
 bigger cushion, then another feed. `GET /api/auto` lists those channels, and `DELETE /api/auto/KEY` makes Auto start over
 on one. To choose a picture mode yourself: `PUT /api/channels/NUMBER` with `{"preset":"SMOOTH"}`. `null` is Auto.
+`GET /api/channels` and `GET /api/antenna` give each channel a `grade` (`good`, `fair` or `poor`, with a reason and sometimes
+a tip), or `null` before 30 minutes of viewing. `notice` in `/api/channels` is set when most graded channels stop often.
 
 **Check:** `GET /api/config?person=ID` shows the right favorites for each profile.
 
@@ -252,6 +255,7 @@ Tell the user, in a few lines:
 - how many people can watch at once
 - how to update the app: the menu bar on the TV shows a button when a new version is ready. The first time, the TV
   asks if IPTV Me may install apps. Some TVs then close the app: open it and choose **Update to** again
+- what needs an update: **Versions** on the settings page, under **System**, lists both servers and the app on each TV
 - how to update the servers: each web page says when a new version is ready. After the one-command install,
   **Update now** on `$ME` updates both. Otherwise, when nobody is watching, run
   `iptv-me/server/update.sh` or IPTV Manager's `update.sh`. Give the full paths on their computer
@@ -263,15 +267,15 @@ Tell the user, in a few lines:
 | The app can't reach the server | Open `$ME` on a phone on the same Wi-Fi. If that fails, check the firewall and that the TV isn't on a guest network. |
 | Channels are listed but don't play | Test IPTV Manager from step 2: `STREAM_ENGINE=engine`, the stream limit, and that `$MANAGER` is a LAN address. |
 | "Needs STREAM_ENGINE=engine" | Add it to IPTV Manager's `.env` and run `docker compose up -d` there. |
-| A channel stops often | Auto changes it after a few stops, the next time it opens (other feeds need IPTV Manager 0.10). If that isn't enough, choose another copy of it in IPTV Manager. |
+| A channel stops often | See its grade and tip on the settings page. Auto changes it after a few stops, the next time it opens (other feeds need IPTV Manager 0.10). If that isn't enough, choose another copy of it in IPTV Manager. |
 | A channel is missing | Search for it on the TV and hold OK to add it for one profile, or add it to the lineup in IPTV Manager for everyone. |
 | Home shows no channels, only **Search for a channel** | That is normal when the lineup in IPTV Manager is empty. Search on the TV, or add channels to the lineup for everyone. |
-| "IPTV Manager doesn't answer" | The settings server can't reach IPTV Manager. Check that it runs, and its address under **Sources** on `$ME/settings`. |
+| "IPTV Manager doesn't answer" | The settings server can't reach IPTV Manager. Check that it runs, and its address under **System** on `$ME/settings`. |
 | A channel you added from **Search** shows a letter, not a logo | The provider has no logo for it, or IPTV Manager is too old to send it. After an update, logos of channels added earlier can take a few hours. |
 | No guide for a channel | Choose its guide in IPTV Manager, at `/epg/channel-map`. A channel added from **Search** finds its guide by name, and says **No guide** when there is none. |
 | The app says that it needs a newer server | Run `iptv-me/server/update.sh` when nobody is watching. |
 | The Watch page says that another device is watching | One device can use it at a time. Stop the other one, or wait 40 seconds after it is closed. |
-| No streaming rows | Open the settings page, **Playback**, **Streaming rows**: it asks for a TMDB key when there is none. The first build of the rows takes a while. |
+| No streaming rows | Open the settings page, **TV app**, **Streaming rows**: it asks for a TMDB key when there is none. The first build of the rows takes a while. |
 | **Movies** or **Series** is empty | That page shows the library, the watchlist and the streaming rows. Pick titles on IPTV Manager's `/library` page, or search for a title in the app and play it. |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The app on the TV was built by hand, so it has another signing key. Remove it and install the published one. Ask first: this erases what is stored on the TV, such as the server address and captions choice. |
 

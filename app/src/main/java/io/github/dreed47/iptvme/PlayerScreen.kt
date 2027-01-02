@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -238,11 +240,19 @@ fun Channel.autoHint(preset: Preset): String? = when {
     else -> "Auto: uses ${preset.label}, and changes by itself if this channel keeps stopping."
 }
 
+/** A colored dot, and the same in words, because a color alone doesn't tell everybody. */
+@Composable
+private fun GradeLine(grade: Grade) = Row(verticalAlignment = Alignment.CenterVertically) {
+    if (grade.level != Grade.Level.NONE) Box(Modifier.padding(end = 10.dp).size(14.dp).clip(CircleShape).background(grade.level.color))
+    Text(grade.line, color = white, fontSize = 18.sp)
+}
+
 /** What viewers seldom need: how smoothly the channel plays, and a fresh start for it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MoreButtons(channel: Channel, preset: Preset, s: Status, onPreset: (Preset?) -> Unit, onPause: () -> Unit, onRestart: () -> Unit) {
     val focus = remember { FocusRequester() }
+    channel.grade?.takeIf { channel.number != Playing.GAME }?.let { GradeLine(it) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // A game has one picture mode for all games, and the antenna needs no help.
         val canAuto = channel.number != Playing.GAME && !channel.antenna

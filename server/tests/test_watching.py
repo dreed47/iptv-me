@@ -8,6 +8,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
@@ -223,7 +224,8 @@ class PageTest(unittest.TestCase):
 
     def test_an_antenna_channel_needs_none_of_the_providers_streams(self):
         self.assertEqual(self.get("channel/ant:13.1/live.m3u8?person=1").status_code, 404)       # no antenna yet
-        self.assertEqual(self.http.put("/api/source/antenna", json={"address": "10.0.0.9"}).status_code, 200)
+        with mock.patch("nearby.tuners", return_value=None):
+            self.assertEqual(self.http.put("/api/source/antenna", json={"address": "10.0.0.9"}).status_code, 200)
         self.player._room = lambda base: False
         reply = self.get("channel/ant:13.1/live.m3u8?person=1")
         self.assertEqual(reply.status_code, 200, reply.text)

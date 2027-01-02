@@ -180,7 +180,8 @@ private fun Household(
     request: String?, visit: Int, mic: Int, held: Int, press: ButtonPress?, onPressed: () -> Unit, visible: Boolean, untouched: Untouched,
     idle: Idle, remote: @Composable (Server) -> Unit,
 ) {
-    val prefs = LocalContext.current.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     var address by remember { mutableStateOf(prefs.getString("server", null) ?: fullAddress(BuildConfig.SERVER)) }
     var changing by remember { mutableStateOf(false) }
     val server = remember(address) { Server(address) }
@@ -191,10 +192,14 @@ private fun Household(
     var person by remember(visit) { mutableStateOf(if (request != null && visit == 0) people?.find(last) else null) }
     var asking by remember(visit) { mutableStateOf<Person?>(null) }        // who waits for the PIN
     var tried by remember(visit, address) { mutableStateOf(false) }
+    var choosing by remember(visit, address) { mutableStateOf(false) }     // the viewer opened the profiles, so show even a single one
+    var updating by remember(visit) { mutableStateOf<Release?>(null) }
     var problem by remember(visit, address) { mutableStateOf("") }
 
     fun enter(p: Person) {
         asking = null
+        choosing = false
+        updating = null
         person = p
         last = p.id
         locked = p.kids
@@ -223,7 +228,7 @@ private fun Household(
     }
     // With one person there is nothing to ask.
     LaunchedEffect(people, tried, person == null) {
-        if (tried && person == null && asking == null) people?.all?.singleOrNull()?.let { pick(it) }
+        if (tried && !choosing && person == null && asking == null) people?.all?.singleOrNull()?.let { pick(it) }
     }
     // A button for one profile. The profile that is open already stays as it is. A button for a profile that is gone, or
     // for none, asks who is watching.
@@ -242,6 +247,9 @@ private fun Household(
         }
         onPressed()
     }
+    val only = people?.all?.singleOrNull()
+    BackHandler(choosing && person == null && asking == null && only != null) { only?.let { pick(it) } }
+    BackHandler(updating != null) { updating = null }
     BackHandler(changing && address.isNotEmpty()) { changing = false }
     remote(server)
 
@@ -263,14 +271,24 @@ private fun Household(
             p != null -> key(p.id, address, visit) {
                 App(
                     request, mic, held, press, onPressed, visible, untouched, idle, address, p, alone = !p.kids && everyone?.size == 1,
-                    onSwitch = { person = null }, onAddress = { changing = true },
+                    onSwitch = { choosing = true; person = null }, onGone = { person = null }, onAddress = { changing = true },
                 )
             }
             waiting != null -> PinScreen(waiting.name, server, onBack = { asking = null }) { enter(waiting) }
-            everyone == null || (!tried && (everyone.size == 1 || wanted != null)) -> key(problem.isEmpty()) {
+            everyone == null || (!tried && !choosing && (everyone.size == 1 || wanted != null)) -> key(problem.isEmpty()) {
                 MenuScreen("IPTV Me", if (problem.isEmpty()) emptyList() else listOf("Change address" to { changing = true }), problem.ifEmpty { "Connecting" })
             }
-            else -> key(everyone.map { it.id }) { WhoScreen(address, everyone, last, problem, onAddress = { changing = true }) { pick(it) } }
+            updating != null -> updating?.let { UpdateScreen(it) { updating = null } }
+            else -> key(everyone.map { it.id }) {
+                // After the kids, this screen shows nothing about updates, like the rest of their app.
+                val check: (suspend () -> String)? = if (locked) null else { {
+                    val beta = prefs.getString("config.$last", null)?.let { runCatching { parseConfig(it) }.getOrNull() }?.beta == true
+                    val said = withContext(Dispatchers.IO) { Updates.check(context, beta) }
+                    if (said == null) updating = Updates.offer()
+                    said.orEmpty()
+                } }
+                WhoScreen(address, everyone, last, problem, onAddress = { changing = true }, onCheck = check) { pick(it) }
+            }
         }
         // Without a profile there is nothing to show but the time.
         if (address.isEmpty() || changing || p == null) Screensaver(idle, visible && prefs.getBoolean("screensaver", true), emptyList()) { null }
@@ -287,14 +305,14 @@ private const val SPORTS = "Sports"
 private const val LEAVE = "Press Back again to close IPTV Me"
 
 /**
- * The app for one [person]. [alone] means that there is nobody to switch to. [mic] counts up with each press of the mic
+ * The app for one [person]. [alone] means that there is nobody to switch to. [onSwitch] shows the profiles, and [onGone] leaves one that was removed. [mic] counts up with each press of the mic
  * button, and [held] each time Back is held down. [press] is a button that another app passed on, until [onPressed].
  */
 @Composable
 private fun App(
     request: String?, mic: Int, held: Int, press: ButtonPress?, onPressed: () -> Unit, visible: Boolean, untouched: Untouched, idle: Idle,
     address: String, person: Person, alone: Boolean,
-    onSwitch: () -> Unit, onAddress: () -> Unit,
+    onSwitch: () -> Unit, onGone: () -> Unit, onAddress: () -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -394,10 +412,11 @@ private fun App(
                 config = parseConfig(text).also { prefs.edit().putBoolean("screensaver", it.settings.screensaver).apply() }
                 save("config.${person.id}", text)
                 problem = ""
+                server.sayVersion(tvName(context))
                 break
             } catch (e: IOException) {
                 if (e is ServerSaid && e.noSuchPerson) {
-                    onSwitch()                       // removed on the web page
+                    onGone()                         // removed on the web page
                     break
                 }
                 problem = "Can't reach the settings server. Still trying."
@@ -1084,13 +1103,6 @@ private fun App(
                             config = config?.let { now -> now.copy(helps = now.helps - it) }
                             server.hideHelp(it)
                         },
-                        onCheck = if (kids) null else { {
-                            val said = withContext(Dispatchers.IO) { Updates.check(context, beta) }
-                            offer = Updates.offer()
-                            news = Updates.news(context)
-                            if (said == null) screen = Screen.UPDATE
-                            said.orEmpty()
-                        } },
                     ) {
                         if (it is Series) openShow(it.id, Screen.HOME)
                         else {
@@ -1230,7 +1242,7 @@ private fun App(
                         }
                     },
                 ),
-                current, within = screen in listOf(Screen.GAMES, Screen.TEAM_SPORTS, Screen.TEAMS), update, if (alone) null else ProfileButton(person.name, person.picture?.let { address + it }, onSwitch),
+                current, within = screen in listOf(Screen.GAMES, Screen.TEAM_SPORTS, Screen.TEAMS), update, ProfileButton(person.name, person.picture?.let { address + it }, onSwitch),
             ) { content() }
         }
         if (note.isNotEmpty() && (!busy || book.view != null || noteOnTop)) Text(

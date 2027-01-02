@@ -53,7 +53,8 @@ class InsideTest(unittest.TestCase):
             self.assertEqual(inside.reach(other), other)
 
     def test_the_antenna_has_no_inside_address(self):
-        self.client().put("/api/source/antenna", json={"address": "http://10.0.0.9", "inside": INSIDE})
+        with mock.patch("nearby.tuners", return_value=None):
+            self.client().put("/api/source/antenna", json={"address": "http://10.0.0.9", "inside": INSIDE})
         self.assertEqual(inside.reach("http://10.0.0.9/discover.json"), "http://10.0.0.9/discover.json")
 
     def test_every_request_to_iptv_manager_uses_it(self):

@@ -4,6 +4,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -239,6 +240,21 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.http.get("/api/auto").json(), [])
         self.assertEqual(self.http.get("/api/history").json()[0]["stops"], 8)  # the list of stops stays
 
+    def test_grades_go_to_the_tv_and_the_settings_page(self):
+        first, other = self.client().get("/api/config").json()["channels"][:2]
+        number = first["number"]
+        self.watched(number, main.clean_name(first["name"]), 26, hours=104 / 60)
+        self.watched("Game", "n", 20)
+        for path in ("/api/config", "/api/channels"):
+            rows = {c["number"]: c["grade"] for c in self.http.get(path).json()["channels"]}
+            self.assertEqual(rows[number], {"level": "poor", "reason": "26 stops in 1 hour 44 minutes", "tip": None})
+            self.assertIsNone(rows[other["number"]])
+        self.assertIsNone(self.http.get("/api/channels").json()["notice"])
+        self.http.put(f"/api/channels/{number}", json={"preset": "FAST"})
+        self.assertIn("Try Auto", self.http.get("/api/channels").json()["channels"][0]["grade"]["tip"])
+        self.http.delete(f"/api/auto/{number}")
+        self.assertIsNone(self.http.get("/api/channels").json()["channels"][0]["grade"])
+
     def test_auto_leaves_the_antenna_and_games_alone(self):
         for number in ("ant:8.1", "Game"):
             self.watched(number, "n", 20)
@@ -275,8 +291,11 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.client().get("/api/config").json()["manager_url"], "http://10.0.0.5:5102")
 
     def add_antenna(self):
-        r = self.http.put("/api/source/antenna", json={"address": "10.0.0.9"})
-        self.assertEqual(r.json(), {"address": "http://10.0.0.9", "ok": True, "channels": 3})
+        with mock.patch("nearby.tuners", return_value=4):
+            r = self.http.put("/api/source/antenna", json={"address": "10.0.0.9"})
+            want = {"address": "http://10.0.0.9", "ok": True, "channels": 3, "tuners": 4}
+            self.assertEqual(r.json(), want)
+            self.assertEqual(self.http.get("/api/source/antenna").json(), want)
 
     def test_antenna_is_optional_and_separate_from_iptv(self):
         self.assertEqual(self.http.get("/api/config").json()["antenna"], [])
@@ -284,7 +303,7 @@ class ServerTest(unittest.TestCase):
         config = self.http.get("/api/config").json()
         self.assertEqual(config["antenna"][0], {
             "key": "ant:8.1", "number": "8.1", "name": "FOX", "url": "http://10.0.0.9:5004/auto/v8.1", "preset": None,
-            "network": "Fox", "favorite": False, "image": None})
+            "network": "Fox", "favorite": False, "image": None, "grade": None})
         self.assertEqual([c["number"] for c in config["antenna"]], ["8.1", "9", "19.1"])   # the locked one is gone
         self.http.put("/api/channels/ant:9", json={"shown": False})
         self.http.put("/api/channels/ant:8.1", json={"preset": "SMOOTH"})
@@ -326,9 +345,9 @@ class ServerTest(unittest.TestCase):
         self.stations = None
         http = self.client()
         self.assertEqual(len(http.get("/api/config").json()["antenna"]), 3)
-        self.assertEqual(http.get("/api/source/antenna").json(), {"address": "http://10.0.0.9", "ok": False, "channels": 3})
+        self.assertEqual(http.get("/api/source/antenna").json(), {"address": "http://10.0.0.9", "ok": False, "channels": 3, "tuners": None})
         self.assertEqual(http.put("/api/source/antenna", json={"address": "10.0.0.8"}).status_code, 422)
-        http.put("/api/source/antenna", json={"address": ""})
+        self.assertEqual(http.put("/api/source/antenna", json={"address": ""}).json(), {"address": "", "ok": False, "channels": 0, "tuners": None})
         self.assertEqual(self.client().get("/api/config").json()["antenna"], [])
         self.assertEqual(http.get("/api/source/radio").status_code, 404)
 

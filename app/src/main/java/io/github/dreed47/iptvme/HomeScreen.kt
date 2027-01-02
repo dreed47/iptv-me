@@ -70,7 +70,6 @@ val Title.homeKey get() = (if (this is Series) "s:" else "m:") + id
  * streaming services. Above them come a [problem], if any, and [notices], buttons such as the one to change the address. It always opens at the top.
  * Back further down goes to the menu bar and calls [onTop].
  * A viewer without any channels gets the [empty] text and a button for [onSearch] in their place.
- * At the end is a button that looks for a newer version with [onCheck], which returns what to tell the viewer.
  * Holding OK on a title calls [onList], and in "Continue watching" it asks first, because there it can also call [onPutAway]. After a favorite moves, [onOrder] gets the new order.
  */
 @Composable
@@ -79,7 +78,7 @@ fun HomeScreen(
     listed: List<Title>, streaming: Streaming, helps: List<Help>, address: String, empty: String, onSearch: (() -> Unit)?,
     onTop: () -> Unit, onChannel: (Channel) -> Unit, onFavorite: ((Channel) -> Unit)?, onOrder: (List<String>) -> Unit, onList: (Title) -> Unit,
     onPutAway: (Title) -> Unit,
-    onTeams: () -> Unit, onHide: (Help) -> Unit, onCheck: (suspend () -> String)?, onTitle: (Title) -> Unit,
+    onTeams: () -> Unit, onHide: (Help) -> Unit, onTitle: (Title) -> Unit,
 ) {
     val moving = remember { Moving() }
     var asked by remember { mutableStateOf<Channel?>(null) }        // the favorite whose menu is open
@@ -230,26 +229,9 @@ fun HomeScreen(
             }
         }
         help(Help.STREAMING)
-        if (onCheck != null) item(key = "check") { CheckForUpdates(onCheck) }
     }
     } }
     LaunchedEffect(Unit) { bar?.arrive(focus) ?: focus.requestSoon() }
-}
-
-@Composable
-private fun CheckForUpdates(onCheck: suspend () -> String) {
-    var said by remember { mutableStateOf("You have version ${BuildConfig.VERSION_NAME}") }
-    var checking by remember { mutableStateOf(false) }
-    if (checking) LaunchedEffect(Unit) {
-        said = "Checking…"
-        said = onCheck()
-        checking = false
-    }
-    Row(Modifier.padding(horizontal = 48.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-        // It stays enabled while it works: a button that turns off loses the focus.
-        Button({ checking = true }) { Text("Check for updates", fontSize = 18.sp) }
-        Text(said, color = quiet, fontSize = 18.sp)
-    }
 }
 
 /**

@@ -4,6 +4,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -11,6 +12,7 @@ import main
 import updates
 from button import ANSWER_SECONDS, LONGEST_SECONDS, Button
 from fastapi.testclient import TestClient
+from store import Store
 
 MINE = {"X-IPTV-Me": "1"}
 PAGE = "/api/update/button"
@@ -103,6 +105,32 @@ class ButtonTest(unittest.TestCase):
         self.manager = {}
         said = self.http.post("/api/update/check", headers=MINE).json()["manager"]
         self.assertEqual((said["version"], said["available"]), (None, False))
+
+    def test_the_list_of_versions_has_both_servers_and_each_tv(self):
+        say = lambda tv, version, **more: self.http.put("/api/versions/tv", json={"tv": tv, "version": version}, **more).status_code
+        self.latest = "0.60"
+        self.manager["/api/update?beta=off"] = {"version": "0.4", "latest": "0.4", "available": False, "command": "sh up.sh"}
+        said = self.http.get("/api/versions").json()
+        self.assertEqual(said["server"], {"version": "0.18", "latest": "0.60", "available": True})
+        self.assertEqual((said["manager"]["version"], said["manager"]["available"], said["tvs"]), ("0.4", False, []))
+        self.assertEqual(say("Den", "0.18"), 403)                       # not for a page of another website
+        for odd in ("", "new", "<b>1", "0.1.2.3.4.5"):
+            self.assertEqual(say("Den", odd, headers=MINE), 422)
+        self.assertEqual([say("Den", "0.59", headers=MINE), say("Attic", "0.60", headers=MINE), say("Den", "0.60", headers=MINE)], [200] * 3)
+        say("Bedroom", "0.59", headers=MINE)
+        # An app from before 0.59 says what it plays, but not its version.
+        self.http.put("/api/playing/tv-in-the-cellar", json={"tv": "Cellar", "kind": "movie", "title": "A movie"})
+        tvs = self.http.get("/api/versions").json()["tvs"]
+        self.assertEqual([(t["name"], t["version"], t["available"]) for t in tvs],
+                         [("Attic", "0.60", False), ("Bedroom", "0.59", True), ("Cellar", None, True), ("Den", "0.60", False)])
+
+    def test_a_tv_that_is_gone_drops_out_of_the_versions(self):
+        store = Store(os.path.join(self.folder, "versions.db"))
+        with patch("store.time.time", return_value=1000.0):
+            store.save_tv_version("Old", "0.59")
+        with patch("store.time.time", return_value=1000.0 + 61 * 86400):
+            store.save_tv_version("New", "0.59")
+            self.assertEqual(store.tv_versions(), {"New": "0.59"})
 
     def test_a_press_leaves_an_empty_file(self):
         self.says("ready\n")

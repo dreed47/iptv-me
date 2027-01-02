@@ -147,6 +147,10 @@ def character_address(character):
     return f"/static/characters/{character}.png?v={CHARACTERS_VERSION}"
 
 
+TV_DAYS = 60                # a TV that hasn't opened the app for this long isn't in the list of versions
+TVS = 20
+
+
 class Store:
     def __init__(self, path):
         self.path = path
@@ -205,6 +209,11 @@ class Store:
                 CREATE TABLE IF NOT EXISTS tv_names (
                     tv TEXT PRIMARY KEY,
                     name TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS tv_versions (
+                    tv TEXT PRIMARY KEY,
+                    version TEXT NOT NULL,
+                    at REAL NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS kids_choices (
                     kind TEXT NOT NULL,
@@ -601,13 +610,13 @@ class Store:
             )
             con.execute("DELETE FROM sessions WHERE started < ?", (time.time() - HISTORY_DAYS * 86400,))
 
-    def viewing(self, days):
-        """Recent sessions of IPTV channels, without what was watched before a channel was forgotten."""
+    def viewing(self, days, antenna=False):
+        """Recent sessions of IPTV channels, without what was watched before a channel was forgotten. Games are on any channel."""
         with self._db() as con:
             return [dict(r) for r in con.execute(
                 """SELECT s.* FROM sessions s LEFT JOIN channels c ON c.number = s.number
                    WHERE s.started + s.watched > ? AND s.started > COALESCE(c.forgotten, 0)
-                     AND s.number NOT LIKE 'ant:%' AND s.number != 'Game'""", (time.time() - days * 86400,))]
+                     AND (? OR s.number NOT LIKE 'ant:%') AND s.number != 'Game'""", (time.time() - days * 86400, antenna))]
 
     def forget_viewing(self, number):
         """Auto starts over on this channel. The list of stops stays."""
@@ -712,6 +721,17 @@ class Store:
                 con.execute("INSERT OR REPLACE INTO tv_names VALUES (?, ?)", (tv, name))
             else:
                 con.execute("DELETE FROM tv_names WHERE tv = ?", (tv,))
+
+    def tv_versions(self):
+        """The version of the app on each TV, by the name the TV gives itself. A TV that is gone drops out after a while."""
+        with self._db() as con:
+            return {r["tv"]: r["version"] for r in con.execute(
+                "SELECT tv, version FROM tv_versions WHERE at > ? ORDER BY at DESC LIMIT ?", (time.time() - TV_DAYS * 86400, TVS))}
+
+    def save_tv_version(self, tv, version):
+        with self._db() as con:
+            con.execute("INSERT OR REPLACE INTO tv_versions VALUES (?, ?, ?)", (tv, version, time.time()))
+            con.execute("DELETE FROM tv_versions WHERE tv NOT IN (SELECT tv FROM tv_versions ORDER BY at DESC LIMIT ?)", (TVS,))
 
     def in_use(self, kind):
         """The titles somebody has on a watchlist or has started, by id."""

@@ -41,7 +41,9 @@ The profiles, channels, movies, series and game schedule in these pictures are m
   The [one command](#set-up-with-one-command) installs it for you. Otherwise, install it first. Its setup takes you from your provider's login to a channel that plays, and its last
   page brings you here with the address you need. A new install works as it is. An older one needs
   `STREAM_ENGINE=engine` in its `.env`.
-- Optional: an HDHomeRun tuner for antenna channels.
+- Optional: an HDHomeRun for free antenna channels. It's a small box that connects a TV antenna to your home network.
+  On the settings page, under **System**, select **Find it for me** in **Antenna**. An antenna that's plugged into the
+  TV doesn't work with IPTV Me.
 - Optional: a free TMDB key for the streaming rows, **Cast**, suggestions of similar titles, and
   episode names and descriptions that your provider leaves out, and how many episodes a season has in all.
 
@@ -79,7 +81,7 @@ favorites, and the TV app. See [agent.md](agent.md).
 1. Set up [IPTV Manager](https://github.com/dreed47/iptv-manager#get-started). You don't need to pick
    channels there: you can find and add them on the TV.
 2. Install the server: see [server/README.md](server/README.md#run). Open
-   `http://<this computer's address>:5110`, choose **Preferences**, and under **Sources** select
+   `http://<this computer's address>:5110`, choose **Preferences**, and under **System** select
    **Find it for me**, or enter IPTV Manager's address.
 3. Put the app on the TV: see [Install it on the TV](agent.md#step-6-install-it-on-the-tv).
 4. Open **IPTV Me** on the TV, and press OK on the server it finds. If it finds none, select
@@ -125,6 +127,17 @@ needs IPTV Manager 0.10 or newer. After two weeks without trouble, the channel g
 Auto learns only from what you watch: it doesn't test channels in the background. If you choose Fast,
 Balanced or Smooth for a channel, your choice stays. The settings page lists the channels that Auto
 changed, each with a **Forget** button to start over.
+
+Each channel also has a grade, so you know when you can't win. It comes from the stops while you watched the channel
+in the last two weeks, and recent days count more:
+
+- **Good:** fewer than 1 stop an hour.
+- **Fair:** 1 to 5 stops an hour.
+- **Poor:** more than 5 stops an hour.
+
+More shows the grade with the reason, for example "Poor: 26 stops in 1 hour 44 minutes", and says when more buffering
+won't help or when most channels stop, which points to your internet. A channel gets its first grade after 30 minutes
+of viewing. Lists on the TV mark only the Poor channels. The settings page shows all the grades. Games have no grade.
 
 Captions show only when the channel carries them, and stay on or off for every channel until you
 change them. Change everything else on the settings server's web page.
@@ -219,10 +232,10 @@ listed with your game goes first, and one listed with another game is left out. 
 listings don't say, the channel has the note "may show a different game".
 
 The streaming rows list only titles your IPTV provider has, and play them from there. They need
-a free TMDB key. To add it, open the settings page on your phone, choose **Playback**, and
+a free TMDB key. To add it, open the settings page on your phone, choose **TV app**, and
 follow the steps under **Streaming rows**. Titles play in regular HD, and their
 page offers 4K when there is a 4K version. To hide the rows of a
-service, use the settings page, under **Playback**.
+service, use the settings page, under **TV app**.
 
 There are three ways to get to a movie or series:
 
@@ -261,12 +274,12 @@ only the channels, movies and series you allow, plus streaming rows rated up to 
 a PIN there too, so children can't switch to someone else. It locks only this app, not the TV.
 
 Everything is in English until you choose another **Language** on the settings page, under
-**Playback**. It sets the sound and subtitles of movies and series, and the titles in the
+**TV app**. It sets the sound and subtitles of movies and series, and the titles in the
 streaming rows.
 
 After five minutes without a button press, the app shows a **screensaver**: pictures from your library, with the time
 and your team's next game. It never starts while something plays, any button closes it, and after 30 minutes the TV may go
-to sleep. A kids profile sees only what it is allowed to see. To turn it off, use the settings page, under **Playback**.
+to sleep. A kids profile sees only what it is allowed to see. To turn it off, use the settings page, under **TV app**.
 
 A title you add or remove in IPTV Manager shows up the next time you open the list. The server
 looks for new episodes every night at 5 AM, every 12 hours, and within 5 minutes after you press
@@ -319,7 +332,7 @@ so you can type on your phone instead of on the TV.
 - It can't hold a button down, so the menus that open with a long press need the TV's own remote.
 - The volume buttons change the TV's own volume. With [Button Guard](https://github.com/dreed47/button-guard) 0.7 or
   later set to a speaker, they change that speaker.
-- Anyone on your home network can use it. To turn it off, use the settings page, under **Playback**.
+- Anyone on your home network can use it. To turn it off, use the settings page, under **TV app**.
 
 ## Watch on an iPad
 
@@ -353,12 +366,17 @@ number, next to your profile. It shows what changed, and installs only when you 
 install apps. Some TVs then close the app: open it and choose **Update to** again. The app closes to update; open it again, and **What's new** is in the same place in the menu bar. Kids profiles
 don't see these buttons.
 
-The app looks for a new version by itself when you open it, and a few times a day. To look now, go to the end of Home and
-choose **Check for updates**.
+The app looks for a new version by itself when you open it, and a few times a day. To look now, choose your profile
+in the menu bar: **Check for updates** is at the bottom of the screen with the profiles. A kids profile doesn't show it.
 
 **The settings server:** the settings page says when a new version is ready. The server looks every 6 hours. To look now,
-choose **Check for updates** at the end of the settings page. It looks for a new IPTV Manager too, so **Update now** (see
+choose **Check all versions** on the settings page, under **System**. It looks for a new IPTV Manager too, so **Update now** (see
 below) is there at once, without the 6 hours. Nothing updates by itself.
+
+**What needs an update:** the list **Versions** on the settings page, under **System**, shows the version of the server, of IPTV
+Manager, and of the app on each TV, and where to update each one. A TV is in the list after you open IPTV Me 0.59 or
+newer on it. An older app shows only while it's open. A TV that doesn't open IPTV Me for 60 days drops out.
+
 Update when nobody is watching.
 
 If you installed with one command, choose **Update now** on the server's main page. It updates the server and
@@ -378,7 +396,7 @@ iptv-me/server/update.sh
 You can update the server first and the app later. If you update the app first and it needs a newer
 server, it tells you on Home. IPTV Manager has its own updates: see its Dashboard.
 
-**Beta versions:** to try new versions before everybody else, open the settings page, choose **Playback**, and turn on
+**Beta versions:** to try new versions before everybody else, open the settings page, choose **System**, and turn on
 **Get beta versions**. A beta can have problems, and can stop TV from working until the next version. The switch is for
 the TV app and the server. With the one-command install it covers IPTV Manager too, from version 0.8. If you set it up
 another way, run `iptv-me/server/update.sh --beta` to get a beta of the server. After you turn the switch off, you keep

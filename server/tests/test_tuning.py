@@ -59,6 +59,66 @@ class TuningTest(unittest.TestCase):
         self.assertEqual(tuning.learned(rows, "BALANCED", NOW), {("7", "A"): {"preset": "SMOOTH", "feed": 0, "stops": 3, "watched": 3600}})
 
 
+class GradeTest(unittest.TestCase):
+    def grade(self, *sessions, presets=None, key="7"):
+        return tuning.grades([{**s, "number": key} for s in sessions], presets or {}, "BALANCED", NOW).get((key, "A"))
+
+    def level(self, *sessions, **how):
+        return (self.grade(*sessions, **how) or {"level": None})["level"]
+
+    def test_no_grade_before_half_an_hour(self):
+        self.assertIsNone(self.grade(seen("BALANCED", 0, 20, hours=0.49)))
+        self.assertEqual(self.level(seen("BALANCED", 0, 20, hours=0.5)), "poor")
+        self.assertIsNone(self.grade(seen("BALANCED", 0, 20, days_ago=15)))
+
+    def test_levels(self):
+        self.assertEqual(self.level(seen("BALANCED", 0, 0)), "good")
+        self.assertEqual(self.level(seen("BALANCED", 0, 1, hours=0.5)), "good")        # one stop is bad luck
+        self.assertEqual(self.level(seen("BALANCED", 0, 2, hours=2.5)), "good")
+        self.assertEqual(self.level(seen("BALANCED", 0, 2, hours=2)), "fair")
+        self.assertEqual(self.level(seen("BALANCED", 0, 5)), "fair")
+        self.assertEqual(self.level(seen("BALANCED", 0, 6)), "poor")
+
+    def test_a_channel_that_was_fixed_recovers(self):
+        bad = seen("BALANCED", 0, 8, days_ago=12)
+        self.assertEqual(self.level(bad), "poor")
+        self.assertEqual(self.level(bad, seen("BALANCED", 0, 0), seen("SMOOTH", 0, 0)), "good")
+
+    def test_the_way_it_plays_now_counts(self):
+        bad = seen("BALANCED", 0, 20)
+        self.assertEqual(self.level(bad), "poor")
+        self.assertEqual(self.level(bad, seen("SMOOTH", 0, 0, hours=0.4)), "poor")     # not long enough yet
+        self.assertEqual(self.grade(bad, seen("SMOOTH", 0, 0)), {"level": "good", "reason": "No stops in 1 hour", "tip": None})
+        self.assertEqual(self.level(bad, seen("SMOOTH", 0, 0), presets={"7": "BALANCED"}), "poor")
+
+    def test_tips(self):
+        bad = seen("BALANCED", 0, 20)
+        self.assertIsNone(self.grade(bad)["tip"])                                       # Auto still has things to try
+        self.assertIn("Try Auto", self.grade(bad, presets={"7": "BALANCED"})["tip"])
+        self.assertIsNone(self.grade(bad, presets={"feed:1": "BALANCED"}, key="feed:1")["tip"])
+        self.assertIn("antenna", self.grade(bad, key="ant:8.1")["tip"])
+        every = [seen("SMOOTH", feed, 9) for feed in range(3)]
+        self.assertIn("feed is bad", self.grade(bad, *every)["tip"])
+        self.assertIn("feed is bad", self.grade(bad, *every, presets={"7": "SMOOTH"})["tip"])
+        self.assertIn("feed is bad", self.grade(bad, every[0], key="feed:1")["tip"])
+
+    def test_most_channels_stopping_is_the_internet(self):
+        def tips(*stops, key=""):
+            rows = [{**seen("BALANCED", 0, n), "number": f"{key}{i}"} for i, n in enumerate(stops)]
+            return [g["tip"] for g in tuning.grades(rows, {}, "BALANCED", NOW).values()]
+        self.assertEqual(tips(9, 3, 9, 0), [tuning.MOST_STOP] * 3 + [None])
+        self.assertEqual(tips(9, 3, 9, 0, 0, 0), [None] * 6)                            # half isn't most
+        self.assertEqual(tips(9, 9), [None] * 2)                                        # too few to tell
+        self.assertNotIn(tuning.MOST_STOP, tips(9, 9, 9, key="ant:"))
+
+    def test_reason(self):
+        self.assertEqual(tuning.reason(26, 6240), "26 stops in 1 hour 44 minutes")
+        self.assertEqual(tuning.reason(1, 1800), "1 stop in 30 minutes")
+        self.assertEqual(tuning.reason(0, 7200), "No stops in 2 hours")
+        self.assertEqual(tuning.reason(2, 7170), "2 stops in 2 hours")                  # not "1 hour 60 minutes"
+        self.assertEqual(tuning.reason(3, 12.5 * 3600), "3 stops in 12 hours")
+
+
 class ViewingTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

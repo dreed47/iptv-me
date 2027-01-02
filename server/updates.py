@@ -16,6 +16,7 @@ ME, MANAGER = "iptv-me", "iptv-manager"
 RELEASES = "https://github.com/dreed47/iptv-me/releases"
 FRESH_SECONDS = 6 * 3600
 RETRY_SECONDS = 900
+FIRST_TO_SAY = (0, 59)      # the first TV app that says its version
 PRESS_SECONDS = 120         # GitHub answers 60 questions an hour for a whole home, and a press asks about two apps
 PRESS_RETRY_SECONDS = 10
 MAX_BYTES = 1_000_000
@@ -83,6 +84,12 @@ class Updates:
         latest = max((v for v in (said.get("latest"), self._latest) if numbers(v)), key=numbers, default=None)
         return {"version": said["version"] if mine else None, "latest": latest,
                 "available": bool(numbers(latest) > mine if latest and mine else latest and said.get("available") is True)}
+
+    def tv(self, version):
+        """The app on a TV. It comes with the same release as this server. None is an app too old to say its version."""
+        mine, latest = numbers(version) or (0,), numbers(self._latest)
+        return {"version": version, "latest": self._latest, "available": bool(latest and latest > mine and latest >= FIRST_TO_SAY),
+                "behind": mine < numbers(self.version)}
 
     def _refresh(self, pressed=False):
         with self._lock:

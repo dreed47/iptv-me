@@ -88,7 +88,7 @@ class AddingTest(unittest.TestCase):
         self.assertEqual([c["name"] for c in mine["channels"]], ["NEWS ONE HD", "FILMS", "Garden"])
         self.assertEqual(mine["channels"][2], {
             "key": "feed:102", "path": "/api/tv/channels/102/stream", "tag": "US", "number": "", "name": "Garden",
-            "preset": None, "favorite": True, "image": None})
+            "preset": None, "favorite": True, "image": None, "grade": None})
         self.assertEqual(mine["favorites"], ["feed:102"])
         for who in ("Other", "Small"):
             self.assertNotIn("Garden", [c["name"] for c in self.config(who)["channels"]])

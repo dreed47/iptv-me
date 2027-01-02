@@ -18,6 +18,13 @@ enum class Preset(val label: String, val hint: String) {
 /** What Auto does on a channel that kept stopping. [feed] 0 is the channel's own feed, 1 and 2 are others to try first. */
 data class Auto(val preset: Preset, val feed: Int)
 
+/** How well a channel played lately. The settings server makes the words. */
+data class Grade(val level: Level, val reason: String = "", val tip: String? = null) {
+    enum class Level(val label: String) { GOOD("Good"), FAIR("Fair"), POOR("Poor"), NONE("") }
+
+    val line get() = if (level == Level.NONE) "Not enough viewing yet for a grade." else listOfNotNull("${level.label}: $reason.", tip).joinToString(" ")
+}
+
 /** Something to play. [path] is relative to IPTV Manager, or a whole address for an antenna channel. */
 data class Channel(
     val number: String, val name: String, val path: String, val preset: Preset? = null,
@@ -29,6 +36,7 @@ data class Channel(
     val place: Int = 0,                    // where a favorite stands among the favorites
     val tag: String? = null,               // which copy a found or added channel is: "US 4K"
     val auto: Auto? = null,                // what the settings server learned, for a channel that kept stopping
+    val grade: Grade? = null,              // null from a settings server before 0.59
 ) {
     /** True for a channel from outside the house list. A viewer has it only while it is a favorite. */
     val added get() = key.startsWith("feed:")
@@ -221,7 +229,8 @@ private fun channels(o: JSONObject): List<Channel> = o.getJSONArray("channels").
     val number = it.getString("number")
     Channel(number, cleanName(it.getString("name")), it.optString("path").ifEmpty { "/auto/v$number" }, preset(it.optString("preset")),
         it.optString("key").ifEmpty { number }, image = it.text("image"), favorite = it.optBoolean("favorite"), tag = it.text("tag")?.ifEmpty { null },
-        auto = it.optJSONObject("auto")?.let { a -> preset(a.optString("preset"))?.let { p -> Auto(p, a.optInt("feed")) } })
+        auto = it.optJSONObject("auto")?.let { a -> preset(a.optString("preset"))?.let { p -> Auto(p, a.optInt("feed")) } },
+        grade = grade(it))
 }
 
 /** What the provider has for a channel search. */
@@ -230,7 +239,14 @@ fun parseChannels(json: String): List<Channel> = channels(JSONObject(json))
 /** A settings server from before antennas leaves the list out. */
 private fun antennaChannels(o: JSONObject): List<Channel> = (o.optJSONArray("antenna") ?: JSONArray()).objects().map {
     Channel(it.getString("number"), it.getString("name"), it.getString("url"), preset(it.optString("preset")), it.getString("key"), true,
-        it.text("image"), it.text("network"), it.optBoolean("favorite"))
+        it.text("image"), it.text("network"), it.optBoolean("favorite"), grade = grade(it))
+}
+
+private fun grade(channel: JSONObject): Grade? {
+    if (!channel.has("grade")) return null
+    val o = channel.optJSONObject("grade") ?: return Grade(Grade.Level.NONE)
+    val level = Grade.Level.entries.find { it.name.equals(o.optString("level"), ignoreCase = true) } ?: return null
+    return Grade(level, o.optString("reason"), o.text("tip"))
 }
 
 fun parseGames(json: String): Games {

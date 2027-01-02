@@ -34,7 +34,7 @@ from remote import Full, Remote
 from series import Series, fetch_series, fetch_series_list
 from store import ANTENNA, CHARACTERS, FEED, LANGUAGES, NO_NETWORK, PRESETS, SERVICES, SPORTS, Store, character_address, check_address
 from streaming import CREDIT, KidsStreaming, Streaming, check_key, fetch_tmdb, find_titles, with_library
-from updates import MANAGER, RELEASES, Updates
+from updates import MANAGER, RELEASES, Updates, numbers
 from watching import Player, SmallReplies, routes
 
 logger = logging.getLogger("uvicorn.error")
@@ -243,6 +243,18 @@ class Session(BaseModel):
     watched: float = Field(ge=0, le=7 * 86400)
     stops: int = Field(ge=0, le=100_000)
     stopped: float = Field(ge=0, le=7 * 86400)
+
+
+class TvVersion(BaseModel):
+    tv: str = Field(min_length=1, max_length=60)            # the name the TV gives itself
+    version: str = Field(max_length=30)
+
+    @field_validator("version")
+    @classmethod
+    def plain(cls, version):
+        if not numbers(version):
+            raise ValueError("send a version like 0.59")
+        return version.strip()
 
 
 class TvName(BaseModel):
@@ -784,6 +796,12 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             choice = found.get((r.get("key", r["number"]), clean_name(r["name"])))
             return {"auto": {"preset": choice["preset"], "feed": choice["feed"]}} if choice else {}
 
+        graded = grades()
+
+        def grade(r):
+            """How well the channel played lately, or null after too little viewing. Apps before 0.59 skip it."""
+            return {"grade": grade_of(r, graded)}
+
         return {
             "version": updates.version,         # the TV app says so when it needs a newer server
             "beta": updates.beta,               # and offers this home new versions before everybody else
@@ -791,12 +809,12 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             "settings": store.settings(),
             "channels": [
                 {**{k: r[k] for k in ("key", "path", "tag") if r.get(k) and (k != "tag" or "path" in r)}, "number": r["number"], "name": r["name"], "preset": r["preset"],
-                 "favorite": r.get("key", r["number"]) in favorites, "image": r.get("image"), **auto(r)}
+                 "favorite": r.get("key", r["number"]) in favorites, "image": r.get("image"), **auto(r), **grade(r)}
                 for r in channels
             ],
             "antenna": [
                 {**{k: r[k] for k in ("key", "number", "name", "url", "preset", "network")}, "favorite": r["key"] in favorites,
-                 "image": own.get(r["number"]) or images.get(same_name(r["name"]))}
+                 "image": own.get(r["number"]) or images.get(same_name(r["name"])), **grade(r)}
                 for r in antenna_rows
             ],
             # The order a person chose for their favorites. The kids' channels have none.
@@ -843,17 +861,29 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
             out.update((r["key"], coming(listings[r["key"]])) for r in added if r["key"] in listings)
         return {"channels": out}
 
+    def source_state(kind, address, ok, rows):
+        state = {"address": address, "ok": ok, "channels": len(rows)}
+        if kind == "antenna":
+            state["tuners"] = nearby.tuners(address) if ok and address else None
+        return state
+
     @app.get("/api/source/{kind}")
     def source(kind: str):
         src = source_named(kind)
         rows, fresh = src.channels()
-        return {"address": src.address(), "ok": fresh, "channels": len(rows)}
+        return source_state(kind, src.address(), fresh, rows)
 
     @app.post("/api/source/manager/find")
     def find_manager(request: Request):
         """Every IPTV Manager on the network that this page was opened on."""
         host = request.url.hostname
         return {"found": nearby.find(host), "looked": bool(nearby.around(host))}
+
+    @app.post("/api/source/antenna/find")
+    def find_antenna(request: Request):
+        """Every HDHomeRun on the network that this page was opened on."""
+        host = request.url.hostname
+        return {"found": nearby.find_antennas(host), "looked": bool(nearby.around(host))}
 
     @app.post("/api/source/{kind}/test")
     def test_source(kind: str, body: Address):
@@ -867,7 +897,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         src = source_named(kind)
         if kind == "antenna" and not body.address.strip():
             src.save("", [])                            # an antenna is optional
-            return {"address": "", "ok": False, "channels": 0}
+            return source_state(kind, "", False, [])
         base = checked(check_address, body.address)
         if kind == "manager" and body.inside:
             inside = checked(check_address, body.inside)
@@ -877,7 +907,7 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         else:
             rows = checked(src.read, base)
         src.save(base, rows)
-        return {"address": base, "ok": True, "channels": len(rows)}
+        return source_state(kind, base, True, rows)
 
     @app.get("/api/tmdb")
     def tmdb_state():
@@ -1120,12 +1150,16 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
     @app.get("/api/channels")
     def channels():
         rows, fresh = lineup()
-        return {"channels": with_fans(store.merge(rows)), "manager_ok": fresh}
+        graded = grades()
+        stopping = any(g["tip"] == tuning.MOST_STOP for g in graded.values())
+        return {"channels": [{**r, "grade": grade_of(r, graded)} for r in with_fans(store.merge(rows))], "manager_ok": fresh,
+                "notice": tuning.MOST_STOP if stopping else None}
 
     @app.get("/api/antenna")
     def antenna_channels():
         rows, fresh = stations()
-        return {"channels": with_fans(rows), "ok": fresh}
+        graded = grades()
+        return {"channels": [{**r, "grade": grade_of(r, graded)} for r in with_fans(rows)], "ok": fresh}
 
     def saved_keys(person, numbers):
         """What is saved behind these favorites. A house channel can stand in for one that the person added."""
@@ -1275,6 +1309,24 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
         if not x_iptv_me:
             raise HTTPException(403, "Only the IPTV Me page and the TV app can do this")
 
+    @app.put("/api/versions/tv", dependencies=[Depends(own_page)])
+    def say_version(body: TvVersion):
+        store.save_tv_version(body.tv, body.version)
+        return {"ok": True}
+
+    @app.get("/api/versions")
+    def versions():
+        """Every part that has updates of its own: this server, IPTV Manager, and the app on each TV."""
+        mine = updates.state()
+        names, said = store.tv_names(), store.tv_versions()
+        # An app from before 0.59 doesn't say its version. It shows while it's open.
+        silent = {*remote.tvs().values(), *(what["tv"] for what in playing.now().values())} - set(said)
+        tvs = [{"name": names.get(tv, tv), **updates.tv(version)} for tv, version in [*said.items(), *((tv, None) for tv in silent)]]
+        return {"server": {key: mine[key] for key in ("version", "latest", "available")},
+                "manager": manager_update() if sources["manager"].address() else None,
+                "tvs": sorted(tvs, key=lambda tv: tv["name"].casefold()),
+                "button": button.there(), "command": os.environ.get("UPDATE_COMMAND", "")}
+
     @app.get("/api/remote")
     def remote_tvs():
         """The TVs that the remote can reach: those with the app open."""
@@ -1358,6 +1410,14 @@ def create_app(data_dir, manager_url, fetch=fetch_lineup, antenna=fetch_antenna,
 
     def auto_choices():
         return tuning.learned(store.viewing(2 * tuning.DAYS), store.settings()["default_preset"])
+
+    def grade_of(r, graded):
+        return graded.get((r.get("key", r["number"]), clean_name(r["name"])))
+
+    def grades():
+        """How well each channel played in the last two weeks. No grade before half an hour of viewing."""
+        chosen = {number: c["preset"] for number, c in store.channel_choices().items() if c["preset"]}
+        return tuning.grades(store.viewing(2 * tuning.DAYS, antenna=True), chosen, store.settings()["default_preset"])
 
     @app.get("/api/auto")
     def auto_list():

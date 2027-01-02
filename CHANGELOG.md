@@ -3,6 +3,17 @@
 The newest version comes first. The app and the settings server share one version number.
 The notes of each version appear on the TV and on the settings page, so they are written for viewers.
 
+## 0.59
+
+- Each channel has a grade: Good, Fair or Poor, from how often it stopped while you watched it in the last two weeks. Recent days count more, so a channel that was fixed gets a better grade.
+- To see the grade on the TV, press OK on a channel that plays and select More. It tells you when more buffering won't help.
+- In the channel lists on the TV, a red Poor mark warns you about a channel that keeps stopping.
+- The settings page shows the grades in the list of channels. When most channels stop, it tells you to check your internet.
+- The settings page now lists the version of each part: the two servers and the app on each TV. Each line tells you where to update that part. Check all versions looks for new ones.
+- The settings page is easier to read. TV app, which was Playback, has the everyday choices. System, which was Sources, has the versions, the beta switch, the addresses, and Troubleshooting.
+- On the TV, Check for updates moved from the end of Home to the screen with the profiles. Choose your profile in the menu bar to get there.
+- The settings page can find your HDHomeRun, the small box for antenna channels, so you don't have to know its address. It also explains what you need, and shows how many channels and tuners you have.
+
 ## 0.58
 
 - When your provider refuses a subscription, for example because it ran out, the main page and the settings page now say so. If you have a second subscription from the same provider, TV plays on that one in the meantime. This needs IPTV Manager 0.11.
